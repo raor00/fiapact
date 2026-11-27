@@ -9,8 +9,8 @@ export default function PortfolioPage() {
   return (
     <main>
       <h1>My Pacts (skeleton)</h1>
-      <p>TODO: funded Pacts, amount returned so far, amount outstanding.</p>
-      <p>No yield, no projection, no guaranteed result. Test tokens only.</p>
+      <p>TODO: funded Pacts, amount repaid to me so far, amount outstanding.</p>
+      <p>No outcome is promised. Test tokens only.</p>
     </main>
   );
 }

@@ -13,11 +13,12 @@ export default function MerchantOnboardingPage() {
       <h1>Set up your shop (skeleton)</h1>
       <ol>
         <li>Phone number (TODO: OTP)</li>
-        <li>Business check — KYB (TODO: upload, hash only)</li>
+        {/* TODO(merchant): KYB behind the scenes; on chain only a hash, never the documents. */}
+        <li>Business check (TODO: upload a photo of your registration)</li>
         <li>Connect your POS (TODO)</li>
         <li>Level 1 unlocked with a small demo cap (TODO: design value, not regulatory)</li>
       </ol>
-      <p>No wallet. No blockchain words. Devnet test data only.</p>
+      <p>Piloto de demostración. Datos de prueba.</p>
     </main>
   );
 }

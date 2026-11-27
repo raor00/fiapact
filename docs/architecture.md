@@ -87,6 +87,12 @@ records what happened to it.
 > instructions of this pack. It needs a `initialize_platform` instruction (or a
 > deploy script) before any other instruction can run. Tracked in
 > `docs/STATUS.md` as an open item for Rafael.
+>
+> **The same gap applies to `MerchantProfile` and `FunderProfile`:** the
+> instructions below *read* both attestation accounts, but no instruction creates
+> them. Either dedicated `register_merchant` / `register_funder` instructions
+> restricted to the attestor or compliance role, or an off-chain attestor flow —
+> not decided, not implemented. See `docs/STATUS.md` open question 10.
 
 ### 2.2 `MerchantProfile` (KYB)
 
@@ -230,6 +236,18 @@ stateDiagram-v2
 incoming repayment: money that arrives while frozen still reduces `outstanding`.
 That asymmetry is the whole point — freezing must never make it rational to hide
 a sale.
+
+> **Known coherence gap — not implemented.** The diagram shows
+> `Draft --> Listed: human confirms terms`, but **no instruction performs that
+> transition**. `create_pact` writes `Draft` and `fund_pact` requires `Listed`, so
+> today nothing can become fundable. Two ways out, and Rafael picks one:
+> (a) `create_pact` is called only **after** the off-chain human confirmation and
+> writes `Listed` directly (one fewer instruction, one fewer on-chain step), or
+> (b) a separate `confirm_terms` instruction, signed by the confirming human,
+> moves `Draft → Listed`. Option (b) leaves an on-chain trace of *who* confirmed,
+> which is what the compliance story claims; option (a) is a smaller build. Until
+> this is decided, treat the state machine as aspirational, not as behaviour.
+> Tracked in `docs/STATUS.md` open questions.
 
 ---
 

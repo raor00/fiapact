@@ -78,6 +78,29 @@ implemented.** Solana devnet only, test data only, no real money.
 8. **POS connector.** A real connector is out of scope; the demo may use a seeded
    export, which must be said out loud in the video.
    `docs/onboarding-merchant.md` §6.
+9. **No `Draft -> Listed` transition exists.** `create_pact` writes `Draft` and
+   `fund_pact` requires `Listed`, but no instruction moves a Pact between them
+   after the human confirms the terms. So today nothing can become fundable. Two
+   consistent designs, one decision: (a) `create_pact` runs **after** the
+   off-chain human confirmation and writes `Listed` directly, or (b) a separate
+   `confirm_terms` instruction signed by the confirming human moves
+   `Draft -> Listed`. (b) leaves an on-chain record of *who* confirmed, which is
+   what the compliance story claims; (a) is a smaller build.
+   See `docs/architecture.md` §3 note.
+10. **No instruction initializes `MerchantProfile` / `FunderProfile`.** Later
+    instructions read both accounts, but the pack has no way to create them: the
+    seven instructions assume they already exist. Design decision needed:
+    dedicated bootstrap instruction(s) (`register_merchant`, `register_funder`,
+    issuer-restricted to the attestor / compliance role) **or** an off-chain
+    attestor flow that writes them through a trusted path. This is the same shape
+    of gap as the missing `Config` bootstrap (§1 above), and both must be decided
+    before F1 in `docs/tasks.md` can be honest about its scope.
+11. **`workspace:*` depends on the package manager.** `apps/web`, `apps/merchant`,
+    `packages/sdk` and `services/ai-level` reference each other with
+    `"workspace:*"`, which is a pnpm / Yarn-Berry protocol, **not** npm's. Whoever
+    runs the first install must confirm the package manager and rewrite the
+    protocol if npm is chosen. Nothing was installed for this pack, and no
+    dependency was changed here.
 
 ---
 

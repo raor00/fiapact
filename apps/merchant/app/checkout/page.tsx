@@ -15,7 +15,7 @@ export default function CheckoutPage() {
     <main>
       <h1>Charge a sale (skeleton)</h1>
       <section>
-        <h2>QR (Solana Pay)</h2>
+        <h2>QR</h2>
         <p>TODO: render the QR from the transaction request built by the SDK.</p>
       </section>
       <section>

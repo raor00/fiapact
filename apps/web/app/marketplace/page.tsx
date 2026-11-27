@@ -40,7 +40,7 @@ export default function MarketplacePage() {
   return (
     <main>
       <h1>Pact marketplace (skeleton)</h1>
-      <p>Devnet only. Test data only. Nothing here is a real offer or a return.</p>
+      <p>Devnet only. Test data only. Nothing here is a real offer.</p>
       <ul>
         {STUB_PACTS.map((pact) => (
           <li key={pact.pactId}>
