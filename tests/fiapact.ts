@@ -37,7 +37,11 @@ import {
 
 import * as sdk from "../packages/sdk/src";
 
-const PROGRAM_ID = new PublicKey("Fiapact111111111111111111111111111111111111");
+// Must equal `declare_id!` in programs/fiapact/src/lib.rs and the address in
+// Anchor.toml. It is the address of the build keypair Anchor generated under
+// target/deploy/, synced with `anchor keys sync`, because a placeholder string can
+// never match a real program account.
+const PROGRAM_ID = new PublicKey("2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G");
 
 const USDC = 1_000_000; // 6 decimals
 const PACT_AMOUNT = BigInt(100 * USDC);
@@ -49,7 +53,17 @@ const DISCOUNT_BPS = 500; // 5 % fixed factoring cost
 const REPAY_BPS = 6_000; // 60 % of every sale goes to the funder
 
 describe("fiapact", () => {
-  const provider = anchor.AnchorProvider.env();
+  // The URL and wallet come from the harness environment (ANCHOR_PROVIDER_URL /
+  // ANCHOR_WALLET). The commitment is pinned here: with the provider default
+  // ("processed") a young local validator can hand out a blockhash its own
+  // preflight bank does not know yet, and every send dies with "Blockhash not
+  // found" before the program is even reached. "confirmed" is what the rest of
+  // this suite asserts on anyway.
+  const env = anchor.AnchorProvider.env();
+  const provider = new anchor.AnchorProvider(env.connection, env.wallet, {
+    commitment: "confirmed",
+    preflightCommitment: "confirmed",
+  });
   anchor.setProvider(provider);
   const connection = provider.connection;
 
@@ -82,7 +96,7 @@ describe("fiapact", () => {
 
   const send = async (instruction: TransactionInstruction, ...signers: Keypair[]) => {
     const tx = new Transaction().add(instruction);
-    return provider.sendAndConfirm(tx, signers, { commitment: "confirmed" });
+    return provider.sendAndConfirm(tx, signers);
   };
 
   const airdrop = async (who: Keypair) => {
@@ -988,6 +1002,7 @@ describe("fiapact", () => {
       ),
       "ConstraintTokenMint",
     );
+  });
 
   it("freeze_line freezes the line and one Pact, and cashflow still lands", async () => {
     await ensureMerchant();
@@ -1142,8 +1157,6 @@ describe("fiapact", () => {
       ),
       "UnauthorizedAuthority",
     );
-
-  });
 
   });
 });
