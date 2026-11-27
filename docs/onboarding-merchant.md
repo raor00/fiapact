@@ -136,7 +136,7 @@ be a visible anomaly, not an invisible one.
 
 ## 5. What Carmen is told, in plain language
 
-Approved copy shapes (Spanish, Rioplatense, no jargon):
+Approved copy shapes (plain local Venezuelan Spanish, no jargon):
 
 - "Tu Pact #123 quedó en nivel 1, grado A; se cobra solo."
 - "Tu Pact #123 fue fondeado; la mercancía quedó pagada al proveedor."

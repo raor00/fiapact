@@ -26,7 +26,7 @@ use state::*;
 
 // PLACEHOLDER. Replace with the real devnet program ID after an authorized
 // `anchor deploy` (needs Rafael's GO), and keep Anchor.toml in sync.
-declare_id!("Fiapact11111111111111111111111111111111");
+declare_id!("Fiapact111111111111111111111111111111111111");
 
 #[program]
 pub mod fiapact {

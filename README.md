@@ -131,16 +131,22 @@ program, and the one that declared a mint instead was the exception.
 
 ## 5. Built vs demo vs roadmap
 
-| Piece | This weekend | Status today |
-| --- | --- | --- |
-| Anchor program: `Pact`, escrow vault, `pay_supplier`, `repay_split`, `daily_close`, `freeze_line`, `update_score`, events, devnet deploy | **Built** | ⛔ skeleton only |
-| Pact upload, level rules, human confirmation, funder panel, QR checkout | **Built** | ⛔ skeleton only |
-| Pago Móvil / cash record + daily close (settle or freeze) | **Built** | ⛔ skeleton only |
-| Portable on-chain score visible in both panels | **Built** (public API is roadmap) | ⛔ skeleton only |
-| Virtual card, Coco Pago Móvil off-ramp, rates, WhatsApp/ElevenLabs notices | **Built as a module**, only if the core is green | ⛔ skeleton only |
-| AI agent: proposes, waits for a human, explains every movement | **Extra** — claimed only if it genuinely runs | ⛔ stub (`services/ai-level`) |
-| Second funder on one Pact | **Screen only**, for the demo. The program stays 1 funder ↔ 1 Pact | ⛔ not started |
-| Many funders per Pact, platform buying the risk, Solana Attestation Service, Token-2022 receipts, real card, supplier-less lines, infrastructure API | **Roadmap** — production would also require a licensed partner | ⛔ out of scope |
+| Piece | Built for the hackathon | Demo only | Roadmap | Status today |
+| --- | --- | --- | --- | --- |
+| Anchor program: `Pact`, escrow vault, `pay_supplier`, `repay_split`, `daily_close`, `freeze_line`, `update_score`, events, devnet deploy | ● | — | — | ⛔ skeleton only |
+| Pact upload, level rules, human confirmation, funder panel, QR checkout | ● | — | — | ⛔ skeleton only |
+| Pago Móvil / cash record + daily close (settle or freeze) | ● | — | — | ⛔ skeleton only |
+| Portable on-chain score in both panels (the public API is separate) | ● | — | — | ⛔ skeleton only |
+| Rates (BCV + unofficial parallel, cached) and WhatsApp/ElevenLabs notices | ● only if integrated for real | — | — | ⛔ stubs |
+| AI agent: proposes, waits for a human, explains every movement | ● only if it genuinely runs | — | — | ⛔ stub (`services/ai-level`) |
+| Virtual card module | — | ● simulation only, sandbox | ● real card after company KYB | ⛔ skeleton only |
+| Coco Pago Móvil off-ramp to bolívares | — | ● labelled demo flow (that SDK signs on Polygon/Base, not Solana) | ● real off-ramp with Bs liquidity | ⛔ skeleton only |
+| Second funder on one Pact | — | ● screen only; the program stays 1 funder ↔ 1 Pact | — | ⛔ not started |
+| Many funders per Pact; the platform buys and resells the risk | — | — | ● needs a licensed partner | ⛔ out of scope |
+| Solana Attestation Service, Token-2022 receipt, supplier-less lines, public infrastructure API | — | — | ● | ⛔ out of scope |
+
+`●` = the claim applies · `—` = not claimed. **Nothing is implemented today:** every
+row is skeleton-only, and no row may be advertised as working before it is.
 
 ---
 

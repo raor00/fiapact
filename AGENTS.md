@@ -156,7 +156,7 @@ item does not authorize it.
 ## 4. Conventions
 
 - **Code, comments, commits, branches, PR text:** English. Always.
-- **User-facing product copy:** Spanish (Rioplatense) for the merchant, Spanish or
+- **User-facing product copy:** plain Venezuelan Spanish for the merchant, Spanish or
   English for the funder. Docs for the team: English.
 - **Merchant UI never says** *wallet*, *blockchain*, *on-chain*, *PDA*,
   *transaction*, *hash*. She sees a level, a percentage, a pending close.

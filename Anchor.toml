@@ -13,10 +13,10 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-fiapact = "Fiapact11111111111111111111111111111111" # PLACEHOLDER
+fiapact = "Fiapact111111111111111111111111111111111111" # PLACEHOLDER
 
 [programs.devnet]
-fiapact = "Fiapact11111111111111111111111111111111" # PLACEHOLDER
+fiapact = "Fiapact111111111111111111111111111111111111" # PLACEHOLDER
 
 [registry]
 url = "https://api.apr.dev"

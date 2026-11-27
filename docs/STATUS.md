@@ -91,5 +91,7 @@ implemented.** Solana devnet only, test data only, no real money.
 | Mainnet references in config files | none; `Anchor.toml` is `devnet`, `localnet` allowed |
 | Forbidden company/store references | none; only fictional personas, third-party integration names, and cited public research |
 | Every figure traceable to a source, otherwise `TBD` | checked document by document |
+| Program ID placeholder | base58-decodes to **32 bytes** (43 chars) in `Anchor.toml` ×2 and `declare_id!` |
+| `.env.example` | every assignment is empty; devnet/default notes live only in comments |
 | Brand asset | only `fiapact-board-v3.png` copied; no source markdown copied |
 | `.atl/` untouched | yes (and git-ignored) |

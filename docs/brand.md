@@ -89,7 +89,7 @@ app is a brand, not a system.
 
 ## 4. Tone
 
-- **For the merchant (Spanish, Rioplatense, plain):** short, concrete, no jargon,
+- **For the merchant (plain local Venezuelan Spanish):** short, concrete, no jargon,
   no English. "Tu Pact quedó en nivel 1; se cobra solo." She never reads *wallet*
   or *blockchain*.
 - **For the funder (Spanish or English):** calm, numeric, no promises. "Este Pact
