@@ -1,0 +1,11 @@
+{
+  "name": "@fiapact/ai-level",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fiapact level suggester (optional stub): deterministic rules first, LLM optional, human confirmation mandatory.",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "echo 'TODO: rules unit tests after GO' && exit 0"
+  },
+  "dependencies": {}
+}

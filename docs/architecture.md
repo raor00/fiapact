@@ -1,0 +1,434 @@
+# Architecture — Fiapact pilot
+
+**Pre-hackathon skeleton. No instruction is implemented.** Every body in
+`programs/fiapact/src/lib.rs` returns `Ok(())` with a `TODO(impl)` block.
+
+- Network: **Solana devnet only**. No mainnet RPC and no mainnet mint may appear
+  in any config in this repository.
+- Money: **devnet USDC test tokens only** (Circle devnet mint, public address:
+  `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, per proposal v3 §5).
+  Zero value. Never a real asset.
+- Program framework: Anchor (**version 1.2.2** per proposal v3 §5 —
+  `TODO(rafael-go)` to verify the exact version before the first build).
+- Tests: LiteSVM via `anchor test`.
+
+---
+
+## 1. Components
+
+```mermaid
+flowchart TB
+  subgraph clients["Clients"]
+    WEB["apps/web\nFunder panel\n(email login, marketplace)"]
+    MER["apps/merchant\nMini app + POS\n(no wallet words)"]
+  end
+
+  subgraph offchain["Off-chain services"]
+    API["Backend / API\nvalidates, publishes terms,\nserves Solana Pay tx requests"]
+    AI["services/ai-level\nrules first, LLM optional\nproposes only"]
+    NOTIF["Notifier\nWhatsApp + ElevenLabs"]
+    SCREEN["Screening\nsanctions / PEP\n(hash + verdict only)"]
+    DB[("Off-chain DB\nKYB/KYC files, POS history,\ninvoices — never on chain")]
+  end
+
+  subgraph chain["Solana devnet"]
+    PROG["Fiapact Anchor program"]
+    ACC["Config · MerchantProfile · Score\nFunderProfile · Pact · PactEscrow\nDailyClose · SaleReceipt"]
+    USDC[("Devnet USDC\nSPL token")]
+  end
+
+  subgraph partners["Partner integrations (pilot)"]
+    POLLAR["Pollar\nfunder email login,\nsendPayment on Solana"]
+    COCO["Coco Wallet\noff-ramp Pago Movil\n(Polygon/Base SDK — confirmed Friday)"]
+    FC["Firecrawl\nBCV rate + parallel rate\nlabelled unofficial"]
+  end
+
+  WEB --> API
+  MER --> API
+  WEB --> POLLAR
+  MER --> COCO
+  API --> PROG
+  API --> DB
+  API --> SCREEN
+  API --> AI
+  API --> NOTIF
+  API --> FC
+  PROG --> ACC
+  PROG --> USDC
+```
+
+**The rule that shapes everything:** the program owns the four guarantees
+(custodied escrow, supplier-only disbursement, atomic sale split, freeze on a
+missed close). The backend may *propose*, *explain* and *route*, but it cannot
+move a Pact's money and cannot upgrade a level on its own.
+
+---
+
+## 2. Accounts
+
+All PDAs. `Pact` is the central object; everything else either gates it or
+records what happened to it.
+
+### 2.1 `Config`
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `authority` | `Pubkey` | Platform authority: parameters, pause. Cannot move Pact funds. |
+| `compliance_authority` | `Pubkey` | Officer who issues/revokes attestations and calls `freeze_line`. |
+| `usdc_mint` | `Pubkey` | Devnet USDC mint. Checked on every token CPI. |
+| `paused` | `bool` | Global kill switch: blocks new Pacts and new funding. |
+| `global_pact_cap` | `u64` | Per-Pact cap in base units. **Design value, not regulatory.** |
+| `platform_fee_bps` | `u16` | Fee taken by `repay_split` / `daily_close`. |
+| `bump` | `u8` | PDA bump. |
+
+**Seeds:** `["config"]`
+
+> `TODO(implementation)`: `Config` initialization is not among the seven
+> instructions of this pack. It needs a `initialize_platform` instruction (or a
+> deploy script) before any other instruction can run. Tracked in
+> `docs/STATUS.md` as an open item for Rafael.
+
+### 2.2 `MerchantProfile` (KYB)
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `owner` | `Pubkey` | Merchant wallet (operated by the platform on the merchant's behalf). |
+| `attestor` | `Pubkey` | Who signed the KYB attestation. |
+| `kyb_hash` | `[u8; 32]` | SHA-256 of the KYB file (business ID + salt). **Never the raw ID.** |
+| `tier` | `u8` | Verification tier (0–2). Tier caps are design values. |
+| `level` | `u8` | Confidence level (0–5). |
+| `frozen` | `bool` | Set by `freeze_line`. Blocks new Pacts and upgrades. |
+| `attested_gmv` | `u64` | Attested sales volume, base units. |
+| `expires_at` | `i64` | Attestation expiry (unix seconds). |
+| `bump` | `u8` | PDA bump. |
+
+**Seeds:** `["merchant", merchant_owner]`
+
+### 2.3 `Score` (portable)
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `merchant` | `Pubkey` | Owner. |
+| `level` | `u8` | Current level. |
+| `on_time_payments` | `u32` | Counter. |
+| `closed_pacts` | `u32` | Counter. |
+| `history_hash` | `[u8; 32]` | SHA-256 of the off-chain history export. |
+| `updated_at` | `i64` | Last write. |
+| `bump` | `u8` | PDA bump. |
+
+**Seeds:** `["score", merchant_owner]`
+
+### 2.4 `FunderProfile` (KYC + AML)
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `owner` | `Pubkey` | Funder wallet (created platform-side; the funder never sees it). |
+| `attestor` | `Pubkey` | Who signed the KYC/AML attestation. |
+| `kyc_hash` | `[u8; 32]` | SHA-256 of the KYC file. No documents on chain. |
+| `screening_hash` | `[u8; 32]` | SHA-256 of source-of-funds + sanctions result. |
+| `tier` | `u8` | Verification tier. |
+| `sanctioned` | `bool` | Screening verdict. `true` blocks funding. |
+| `limit_per_pact` | `u64` | Per-Pact cap for this funder. |
+| `screened_at` | `i64` | Screening timestamp. |
+| `expires_at` | `i64` | Attestation expiry. |
+| `bump` | `u8` | PDA bump. |
+
+**Seeds:** `["funder", funder_owner]`
+
+### 2.5 `Pact` — the central object
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `pact_id` | `u64` | Merchant-scoped sequence number ("Pact #123"). |
+| `merchant` | `Pubkey` | Merchant profile owner. |
+| `funder` | `Pubkey` | Set by `fund_pact`. **One funder per Pact this weekend.** |
+| `supplier` | `Pubkey` | Wallet that receives the disbursement. Never the merchant. |
+| `invoice_hash` | `[u8; 32]` | SHA-256 of the closed order. No PII, no line items. |
+| `amount` | `u64` | Principal, base units. |
+| `term_days` | `u16` | Term. |
+| `discount_bps` | `u16` | Discount, published as a Pact term. |
+| `repay_bps` | `u16` | Share of each sale routed to the funder. |
+| `level` | `u8` | Level at creation. |
+| `grade` | `Grade` | `A \| B \| C \| D`. |
+| `state` | `PactState` | `Draft → Listed → Funded → SupplierPaid → Repaying → Repaid` plus `Frozen`, `Defaulted`. |
+| `created_at`, `funded_at`, `closed_at` | `i64` | Timestamps. |
+| `terms_attestor` | `Pubkey` | Attestor signature over the proposed terms. |
+| `bump` | `u8` | PDA bump. |
+
+**Seeds:** `["pact", merchant, pact_id.to_le_bytes()]`
+
+### 2.6 `PactEscrow` — the vault record
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `pact` | `Pubkey` | The Pact. |
+| `mint` | `Pubkey` | Must equal `Config.usdc_mint`. |
+| `deposited` | `u64` | Total funded. |
+| `released_to_supplier` | `u64` | Total disbursed. |
+| `repaid` | `u64` | Total routed back to the funder. |
+| `outstanding` | `u64` | Principal still open. |
+| `bump` | `u8` | PDA bump. |
+
+**Seeds:** `["pact-escrow", pact]`
+
+The **token vault** itself is a plain SPL token account whose authority is the
+PDA `["escrow-authority", pact]`. Only the program can sign for it. That is the
+difference between "the platform holds your money" and "the program holds it".
+
+### 2.7 `DailyClose`
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `pact` | `Pubkey` | The Pact. |
+| `close_date` | `u32` | `yyyymmdd` in **America/Caracas** (UTC-4, no DST). |
+| `pending_amount` | `u64` | Sum of rail-B (Pago Móvil + cash) sales pending settlement. |
+| `settled_amount` | `u64` | Amount actually settled. |
+| `state` | `CloseState` | `Open \| Settled \| Overdue`. |
+| `sale_count` | `u32` | Receipts aggregated. |
+| `opened_at`, `settled_at` | `i64` | Timestamps. |
+| `bump` | `u8` | PDA bump. |
+
+**Seeds:** `["daily-close", pact, close_date.to_le_bytes()]`
+
+### 2.8 `SaleReceipt`
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `pact` | `Pubkey` | The Pact. |
+| `nonce` | `u64` | Unique per Pact. **If the PDA exists, the nonce is burned.** |
+| `amount` | `u64` | Sale amount. |
+| `method` | `SaleMethod` | `SolanaPay \| PagoMovil \| Cash`. |
+| `repay_amount` | `u64` | Routed to the funder. |
+| `fee_amount` | `u64` | Platform fee. |
+| `recorded_at` | `i64` | Timestamp. |
+| `bump` | `u8` | PDA bump. |
+
+**Seeds:** `["sale-receipt", pact, nonce.to_le_bytes()]`
+
+---
+
+## 3. State machine
+
+```mermaid
+stateDiagram-v2
+  [*] --> Draft: create_pact
+  Draft --> Listed: human confirms terms
+  Listed --> Funded: fund_pact
+  Funded --> SupplierPaid: pay_supplier
+  SupplierPaid --> Repaying: repay_split / daily_close
+  Repaying --> Repaying: more sales
+  Repaying --> Repaid: outstanding == 0
+  SupplierPaid --> Frozen: freeze_line (missed close)
+  Repaying --> Frozen: freeze_line (missed close)
+  Repaying --> Defaulted: mark_default (roadmap)
+  Repaid --> [*]
+  Frozen --> Repaying: officer unfreezes after settlement
+  Defaulted --> [*]
+```
+
+`Frozen` **blocks new Pacts and level upgrades.** It does **not** block an
+incoming repayment: money that arrives while frozen still reduces `outstanding`.
+That asymmetry is the whole point — freezing must never make it rational to hide
+a sale.
+
+---
+
+## 4. Instructions
+
+Seven instructions in this pack. Common conventions:
+
+- All amounts are `u64` **base units** (devnet USDC, 6 decimals).
+- All token movement uses `spl_token::transfer_checked` with the mint checked
+  against `Config.usdc_mint` — a wrong mint fails with `WrongMint` before any
+  balance changes.
+- Every state change emits exactly one event.
+
+### 4.1 `create_pact`
+
+| | |
+| --- | --- |
+| **Signers** | `merchant` (the human who uploads the closed order) |
+| **Accounts** | `config` (read), `merchant_profile` (write: counters), `pact` (init), `pact_escrow` (init), `system_program` |
+| **Args** | `pact_id`, `invoice_hash[32]`, `supplier`, `amount`, `term_days`, `discount_bps`, `repay_bps`, `level`, `grade`, `terms_attestor` |
+| **Checks** | `!Config.paused`; merchant profile exists, not frozen, not expired; `amount > 0` and `≤ min(tier_cap, global_pact_cap)`; `supplier != merchant`; `repay_bps` in `(0, 10_000]`; `level ≤ MerchantProfile.level` (no self-upgrade) |
+| **Writes** | `Pact` (`state = Draft`), `PactEscrow` (all counters zero) |
+| **Event** | `PactCreated` |
+| **Errors** | `PlatformPaused`, `MerchantNotVerified`, `LineFrozen`, `ZeroAmount`, `CapExceeded`, `WrongSupplier`, `InvalidRepayTerms` |
+
+### 4.2 `fund_pact`
+
+| | |
+| --- | --- |
+| **Signers** | `funder` |
+| **Accounts** | `config`, `funder_profile` (read), `pact` (write), `pact_escrow` (write), `funder_ata`, `vault`, `escrow_authority` (PDA), `usdc_mint`, `token_program` |
+| **Args** | `amount` |
+| **Checks** | `!Config.paused`; `Pact.state == Listed`; funder profile exists, `!sanctioned`, not expired; `amount ≤ min(FunderProfile.limit_per_pact, Pact.amount)`; `vault.mint == Config.usdc_mint` |
+| **Writes** | USDC `funder_ata → vault`; `Pact.funder`, `state = Funded`, `funded_at`; `PactEscrow.deposited += amount`, `outstanding += amount` |
+| **Event** | `PactFunded` |
+| **Errors** | `PlatformPaused`, `InvalidPactState`, `FunderNotVerified`, `ScreeningRejected`, `CapExceeded`, `WrongMint` |
+
+> One funder per Pact. Multi-funder is **phase 2** and needs a licensed partner;
+> it is not implemented, not even partially, in this weekend's program.
+
+### 4.3 `pay_supplier`
+
+| | |
+| --- | --- |
+| **Signers** | `funder` (platform authority allowed as a fallback operator) |
+| **Accounts** | `config`, `pact` (write), `pact_escrow` (write), `vault`, `supplier` (must equal `Pact.supplier`), `supplier_ata`, `escrow_authority` (PDA), `token_program` |
+| **Args** | none |
+| **Checks** | `Pact.state == Funded`; `supplier.key() == Pact.supplier`; `vault.amount ≥ Pact.amount`; mint matches |
+| **Writes** | USDC `vault → supplier_ata`, signed by the escrow authority PDA; `state = SupplierPaid`; `PactEscrow.released_to_supplier += amount` |
+| **Event** | `SupplierPaid` |
+| **Errors** | `InvalidPactState`, `WrongSupplier`, `InsufficientEscrow`, `WrongMint` |
+
+This is the product, not a detail: the merchant never receives the capital.
+
+### 4.4 `repay_split` — rail A
+
+| | |
+| --- | --- |
+| **Signers** | `payer` (the customer at the counter) |
+| **Accounts** | `config`, `pact` (write), `pact_escrow` (write), `sale_receipt` (init, seeds `["sale-receipt", pact, nonce]`), `payer_ata`, `funder`, `funder_ata`, `fee_authority`, `fee_vault`, `token_program` |
+| **Args** | `nonce`, `amount` |
+| **Checks** | `Pact.state ∈ {SupplierPaid, Repaying}`; receipt PDA absent (replay guard); `nonce` strictly increasing; `amount > 0`; split math has no overflow; split capped at `outstanding` |
+| **Split** | `to_funder = amount * Pact.repay_bps / 10_000`; `fee = amount * Config.platform_fee_bps / 10_000`; remainder stays with the merchant |
+| **Writes** | `payer_ata → funder_ata` and `payer_ata → fee_vault` in the **same transaction**; `SaleReceipt` init; `PactEscrow.repaid/outstanding`; `state = Repaying \| Repaid` |
+| **Event** | `SaleSplit` |
+| **Errors** | `InvalidPactState`, `DuplicateSaleNonce`, `SaleNonceOutOfOrder`, `ZeroAmount`, `MathOverflow`, `InsufficientEscrow` |
+
+Atomicity is the claim: there is no "settlement later" and no operator step.
+
+### 4.5 `daily_close` — rail B
+
+| | |
+| --- | --- |
+| **Signers** | `merchant` |
+| **Accounts** | `config`, `pact` (write), `pact_escrow` (write), `daily_close` (write), `merchant_ata`, `funder`, `funder_ata`, `fee_authority`, `fee_vault`, `token_program` |
+| **Args** | `close_date` (`yyyymmdd`), `settled_amount` |
+| **Checks** | `close_date == today` in America/Caracas; `DailyClose.state == Open`; `settled_amount ≤ merchant_ata.amount`; mint matches |
+| **Writes** | merchant share `merchant_ata → funder_ata` and `→ fee_vault` with the same basis points; `DailyClose.settled_amount`, `state = Settled`; escrow counters; `repay_split`-equivalent event |
+| **Event** | `DayClosed`, plus the split is reflected in `PactEscrow` |
+| **Errors** | `WrongCloseDate`, `CloseAlreadySettled`, `InsufficientEscrow`, `WrongMint` |
+
+If the deadline passes without settlement, `DailyClose.state = Overdue` and an
+officer may call `freeze_line`.
+
+### 4.6 `freeze_line`
+
+| | |
+| --- | --- |
+| **Signers** | `compliance_authority` |
+| **Accounts** | `config` (`has_one = compliance_authority`), `merchant_profile` (write), `pact` (optional, write) |
+| **Args** | `reason_code: u8`, `pact: Option<Pubkey>` |
+| **Checks** | signer is the compliance authority |
+| **Writes** | `MerchantProfile.frozen = true`; optional `Pact.state = Frozen` |
+| **Event** | `LineFrozen` |
+| **Errors** | `UnauthorizedCompliance` |
+
+Never moves tokens. Never callable by the AI agent — the agent has no signer.
+
+### 4.7 `update_score`
+
+| | |
+| --- | --- |
+| **Signers** | `attestor` (must equal `MerchantProfile.attestor`) |
+| **Accounts** | `config`, `merchant_profile` (write), `score` (write, `has_one = merchant`), `merchant` |
+| **Args** | `new_level`, `on_time_payments`, `closed_pacts`, `history_hash[32]` |
+| **Checks** | attestor matches; `!MerchantProfile.frozen`; `new_level` in `(current, MAX_LEVEL]` |
+| **Writes** | `Score` fields, `MerchantProfile.level` |
+| **Event** | `LevelUpdated` |
+| **Errors** | `UnauthorizedAuthority`, `LineFrozen`, `CapExceeded` |
+
+---
+
+## 5. Error codes
+
+Frozen from 6000 upward; never renumber after a released build.
+
+| Range | Source | Examples |
+| --- | --- | --- |
+| 6000–6009 | Platform / config | `PlatformPaused`, `UnauthorizedAuthority`, `UnauthorizedCompliance`, `WrongMint` |
+| 6010–6019 | Onboarding / compliance | `MerchantNotVerified`, `FunderNotVerified`, `ScreeningRejected`, `LineFrozen`, `CapExceeded` |
+| 6020–6029 | Pact lifecycle | `InvalidPactState`, `AlreadyFunded`, `NotFunded`, `NotThePactFunder`, `WrongSupplier`, `TermsNotConfirmed`, `ZeroAmount`, `MathOverflow`, `PactClosed` |
+| 6030–6039 | Settlement | `DuplicateSaleNonce`, `SaleNonceOutOfOrder`, `InvalidRepayTerms`, `CloseAlreadySettled`, `WrongCloseDate`, `InsufficientEscrow` |
+| 6099 | Skeleton | `NotImplemented` |
+
+---
+
+## 6. Events
+
+`ConfigInitialized`, `AttestationIssued`, `PactCreated`, `PactFunded`,
+`SupplierPaid`, `SaleSplit`, `DayClosed`, `LineFrozen`, `LevelUpdated`,
+`ScreeningRecorded`.
+
+No PII in any event: hashes, amounts, states, roles, timestamps. The funder panel
+and an audit page rebuild history from signatures alone, so no indexer is
+required for the demo.
+
+---
+
+## 7. Solana Pay transaction request — `repay_split`
+
+The QR is not a plain transfer. It is a **transaction request**: the wallet asks
+our endpoint to build the transaction, and the split is already inside it.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Customer wallet
+  participant POS as Merchant POS (apps/merchant)
+  participant API as Backend /api/solana-pay/repay
+  participant P as Fiapact program
+  participant F as Funder ATA
+
+  POS->>POS: sale amount + next nonce
+  POS->>POS: render QR with solana:<endpoint?pact&amount&nonce>
+  C->>C: scan QR
+  C->>API: GET transaction request
+  API->>API: validate pact, nonce, amount, repay_bps
+  API->>P: build repay_split (payer = C, funder_ata, fee_vault, receipt PDA)
+  API-->>C: { transaction, message }
+  C->>P: sign + send
+  P->>P: checks (state, replay guard, split math)
+  P->>F: transfer funder share
+  P->>P: fee_vault transfer + SaleReceipt init
+  P-->>C: SaleSplit event
+  API->>POS: sale confirmed (signature)
+  POS->>POS: receipt printed / notice sent
+```
+
+Failure paths that must be visible in the demo, not hidden:
+
+- The customer edits the amount → the endpoint rebuilds with server-side
+  `repay_bps`; the client cannot choose the split.
+- The same nonce is replayed → `DuplicateSaleNonce`, transaction fails, no money
+  moves.
+- The RPC is down → the POS says so plainly. It never marks a sale as paid.
+
+`packages/sdk/src/solana-pay.ts` holds the stubs (`buildRepayQrUri` is real;
+`resolveTransactionRequest` throws).
+
+---
+
+## 8. Off-chain services
+
+| Service | Responsibility | Never does |
+| --- | --- | --- |
+| **Backend / API** | Validate the Pact, publish terms, build Solana Pay requests, serve the panel, screen wallets, hold KYC/KYB files | Move Pact funds; sign for a funder's escrow; upgrade a level |
+| **AI level suggester** (`services/ai-level`) | Rules-first level/amount/grade/term proposal + plain-language reason; optional LLM rewrites *only* the reason | Sign anything, fund, freeze, decide without a human |
+| **Notifier** | WhatsApp text + ElevenLabs voice: funded, percentage paid, close pending, level up | Carry account numbers or key material |
+| **Screening** | Sanctions/PEP check before funding; store `screened_at` + response hash on chain | Store documents or raw responses on chain |
+| **Rates** (optional, Firecrawl) | BCV official rate + parallel rate **labelled unofficial**, cached, with last-good fallback | Block a sale when scraping fails |
+
+---
+
+## 9. Deployment
+
+1. `anchor keys list` → real program ID (needs GO).
+2. Paste it into `Anchor.toml` **and** `declare_id!` in `lib.rs`.
+3. `anchor deploy --provider.cluster devnet` (needs GO, and the shared-VPS
+   compile lock must be free).
+4. Put the address in the README. It is a **program** address, not a token mint:
+   29 of the 30 projects in the May 2026 Top 30 had a deployed program, and the
+   one that declared a mint instead was the exception (proposal v3 §9).

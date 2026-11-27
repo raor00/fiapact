@@ -1,0 +1,10 @@
+# Pinned Rust toolchain for the Anchor program.
+#
+# TODO(rafael-go): confirm the exact toolchain the team installs on the build
+# machine. Anchor 1.2.2 (per proposal v3 §5) is expected to track recent stable
+# Rust (edition 2021, `solana-program` crate). Nothing here is installed by this
+# repository: `cargo` picks it up only if the toolchain already exists locally.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

@@ -1,0 +1,20 @@
+{
+  "name": "@fiapact/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fiapact funder panel (skeleton): email login, Pact marketplace, Pact detail, portfolio.",
+  "scripts": {
+    "dev": "echo 'TODO: next dev after GO' && exit 0",
+    "build": "echo 'TODO: next build after GO' && exit 0",
+    "lint": "echo 'TODO: next lint' && exit 0"
+  },
+  "dependencies": {
+    "@fiapact/sdk": "workspace:*",
+    "next": "TODO_PIN_BEFORE_INSTALL",
+    "react": "TODO_PIN_BEFORE_INSTALL",
+    "react-dom": "TODO_PIN_BEFORE_INSTALL"
+  },
+  "devDependencies": {
+    "typescript": "TODO_PIN_BEFORE_INSTALL"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@fiapact/sdk",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fiapact TypeScript client (skeleton): account types, instruction stubs, Solana Pay helpers.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "echo 'TODO: tsc build after GO' && exit 0"
+  },
+  "dependencies": {
+    "@coral-xyz/anchor": "TODO_PIN_BEFORE_INSTALL",
+    "@solana/spl-token": "TODO_PIN_BEFORE_INSTALL",
+    "@solana/web3.js": "TODO_PIN_BEFORE_INSTALL"
+  },
+  "devDependencies": {
+    "typescript": "TODO_PIN_BEFORE_INSTALL"
+  }
+}

@@ -1,0 +1,123 @@
+# Tasks — Fri 27 / Sat 28 / Sun 29 (Caracas, UTC-4)
+
+**Pre-hackathon skeleton. No task here is started.** This file is the plan of
+record; check items off only when the acceptance criterion is observed.
+
+Owner handles are **placeholders**. Rafael assigns real people.
+
+| Handle | Owns |
+| --- | --- |
+| `@program` | Anchor program, tests, devnet deploy |
+| `@web` | Funder panel, backend API, Solana Pay endpoint |
+| `@merchant` | Merchant mini app, POS flows, daily close UI |
+| `@ai` | Rules engine, optional agent, explanations |
+| `@pitch` | README, video, demo choreography, track claims |
+
+Estimation unit: hours of focused work. These are estimates, not promises.
+
+**Cut order if Friday slips** (from proposal v3 §12): keep one collection rail
+(the POS percentage, which is the engine) and ship a **smaller deployed program**
+rather than a bigger undeployed one. A deployed program is the single strongest
+historical signal: 29 of the 30 Top-30 projects in May 2026 had one.
+
+---
+
+## Friday 27 — the program
+
+Goal by end of day: **a program deployed on devnet** that creates a Pact, funds
+an escrow, pays the supplier, splits a sale and freezes a line.
+
+| ID | Task | Owner | Est. | Depends on | Acceptance criterion |
+| --- | --- | --- | --- | --- | --- |
+| F1 | Scaffold + `Config` bootstrap (`initialize_platform`), devnet params | `@program` | 2h | — | `Config` PDA created on a local validator; `cluster` reads `devnet` in `Anchor.toml` |
+| F2 | `create_pact` + `Pact` / `PactEscrow` init, seeds, caps | `@program` | 3h | F1 | Test creates a Pact; a second call with the same `pact_id` fails; `amount > cap` fails with `CapExceeded` |
+| F3 | `fund_pact` with `transfer_checked` + mint check | `@program` | 2h | F2 | Vault balance increases by exactly `amount`; wrong mint fails with `WrongMint`; unverified funder fails |
+| F4 | `pay_supplier` signed by the escrow PDA | `@program` | 2h | F3 | Supplier ATA increases; merchant ATA unchanged; any other supplier fails with `WrongSupplier` |
+| F5 | `repay_split` + `SaleReceipt` replay guard | `@program` | 3h | F4 | Split math matches basis points; replaying a nonce fails with `DuplicateSaleNonce`; state moves to `Repaying` |
+| F6 | `daily_close` + `DailyClose` date rule (America/Caracas) | `@program` | 2h | F5 | A close for today settles; a close for the wrong date fails; double settle fails |
+| F7 | `freeze_line` + `update_score` | `@program` | 2h | F2 | Non-compliance signer fails; frozen line blocks a new Pact; a repayment still lands while frozen |
+| F8 | Events on every state change + audit page data source | `@program` | 1h | F2–F7 | Every instruction emits exactly one event; no PII field in any event |
+| F9 | LiteSVM tests: happy path + 5 named negative cases | `@program` | 2h | F1–F8 | `anchor test` green, including `frozen_line_rejects_draw` and `over_cap_fails` |
+| F10 | **Deploy to devnet**, paste the program ID in `Anchor.toml` + `lib.rs` | `@program` | 1h | F9, **GO** | `anchor keys list` matches both files; the address resolves on the devnet explorer |
+| F11 | Coco questions at UCV (13:30–17:30): KYC for residents, mini-app qualification, Solana signing, Bs liquidity | `@pitch` + whoever attends | 2h | — | Four answers written down; nothing invented if unanswered |
+
+**Friday risk gate at 16:00:** if F4 and F5 are not green, cut to one rail and
+finish `daily_close` on Saturday (proposal v3 §12). Do not spend Friday night on
+the virtual card.
+
+---
+
+## Saturday 28 — the product around the program
+
+| ID | Task | Owner | Est. | Depends on | Acceptance criterion |
+| --- | --- | --- | --- | --- | --- |
+| S1 | Backend skeleton: Pact validation, terms publication, devnet RPC config | `@web` | 3h | F10 | API returns a listed Pact; the RPC URL contains `devnet`; no key in the repo |
+| S2 | Funder panel: email login (Pollar), KYC gate, marketplace, Pact detail, portfolio | `@web` | 5h | S1 | A funder can log in without a wallet and see a named Pact with its supplier |
+| S3 | Merchant mini app: onboarding, Pact status, QR checkout, daily close | `@merchant` | 5h | S1 | End-to-end demo path works; user-facing strings contain no "wallet"/"blockchain" |
+| S4 | Solana Pay transaction-request endpoint for `repay_split` | `@web` | 3h | F5, S3 | Scanning the QR produces a transaction whose split the client cannot alter |
+| S5 | Rules engine for level/amount/grade/term + human confirmation | `@ai` | 3h | S1 | Same input → same output; the confirmation is required before `create_pact` |
+| S6 | Sanctions/PEP screening before funding, with hash + verdict | `@web` | 2h | F3 | A demo "sanctioned" address is refused on screen; API down means **no funding** |
+| S7 | Audit page: events by signature, linked to the devnet explorer | `@web` | 2h | F8 | Every event of one Pact is visible from its address alone |
+| S8 | Agent (optional): plain-language proposal + per-movement explanation | `@ai` | 4h | S5, green core | The agent cannot change a number; with the model off, rules still work |
+| S9 | Virtual card module (sandbox, simulated) | `@merchant` | 4–6h | S3 | Labelled as a simulation on every screen it appears |
+| S10 | Notices: WhatsApp text + ElevenLabs voice | `@web` | 3h | S3 | A voice note arrives for "funded" and "close pending" |
+| S11 | Rates: BCV official + parallel (labelled unofficial), cached, last-good fallback | `@web` | 2h | S1 | A failed scrape shows "source unavailable" and blocks nothing |
+| S12 | Off-venue demo rehearsal on mobile data | `@pitch` | 1h | S2, S3 | Full flow runs outside the venue network, twice |
+
+**Saturday rule:** S8, S9, S10 and S11 are only started **if the core is green**.
+Each one that lands without the core being green is a net loss for the pitch.
+
+---
+
+## Sunday 29 — polish, proof, submission
+
+| ID | Task | Owner | Est. | Depends on | Acceptance criterion |
+| --- | --- | --- | --- | --- | --- |
+| D1 | Fix whatever the rehearsal broke (second rail, close edge cases) | `@program` / `@web` | 3h | S12 | Two clean consecutive runs |
+| D2 | README final: built vs demo vs roadmap, program address, every number sourced | `@pitch` | 2h | F10 | A stranger can explain the product after 60 seconds of reading |
+| D3 | Video master ≤ 3:00 (+ 2:00 Pollar cut if that track is claimed) | `@pitch` | 3h | S12 | Both cuts exist; the devnet indicator is legible; every on-chain claim shows a signature |
+| D4 | Compliance copy pass: no "bank", no "yield", no "compliant" | `@pitch` | 1h | D2 | `docs/compliance.md` §10 list greps clean |
+| D5 | Track selection: only the tracks that actually run | `@pitch` | 30m | D3 | Each claimed track has a working screen and, where required, a ≤ 2:00 video |
+| D6 | Submission package: repo, live link, program address, video | `@pitch` | 1h | D2–D5, **GO** | Submitted with margin; closing time unpublished, so do not wait for it |
+| D7 | Final secret audit | `@program` | 30m | all | `git grep` for key material, `.env`, keypair JSON returns nothing |
+
+---
+
+## Submission-day checklist
+
+- [ ] Program deployed on **devnet**, address in `README.md` **and** in `Anchor.toml` / `declare_id!`.
+- [ ] Repo has a **remote and is public** — this requires a **separate GO**; there is no remote today.
+- [ ] README: pitch, problem with sources, how it works, stack, setup, built/demo/roadmap.
+- [ ] Live demo link works on a phone with mobile data.
+- [ ] Video ≤ 3:00, or ≤ 2:00 with the Pollar cut, captions on, devnet visible.
+- [ ] Only the tracks in `docs/judging-checklist.md` §3 marked **Yes** are claimed.
+- [ ] No secrets: no keypair, no `.env`, no API key, no seed phrase anywhere in history.
+- [ ] `docs/compliance.md` read once more: pilot disclaimers present, no forbidden words.
+- [ ] Submitted **with margin**. The exact closing time is not published.
+
+---
+
+## Dependencies and critical path
+
+```mermaid
+flowchart LR
+  F1 --> F2 --> F3 --> F4 --> F5 --> F6
+  F2 --> F7
+  F5 --> F8 --> F9 --> F10
+  F10 --> S1
+  S1 --> S2
+  S1 --> S3
+  F5 --> S4
+  S3 --> S4
+  S1 --> S5
+  F3 --> S6
+  F8 --> S7
+  S2 --> S12
+  S3 --> S12
+  S12 --> D3
+  F10 --> D2
+  D2 --> D6
+```
+
+**Critical path:** F1 → F2 → F3 → F4 → F5 → F9 → F10 → S1 → S3 → S12 → D3 → D6.
+Anything not on that path is optional, and the "optional" label is not a joke.

@@ -1,0 +1,82 @@
+# Changelog
+
+All notable changes to this repository. Format loosely follows
+[Keep a Changelog](https://keepachangelog.com/); versions are not released yet.
+
+---
+
+## [Unreleased] — pre-hackathon skeleton
+
+### Added — documentation
+
+- `README.md`: pitch, sourced problem statement, mermaid flow, stack, repo
+  layout, devnet setup, demo placeholders (program ID / live link / video all
+  **TBD**), and a *built vs demo vs roadmap* table.
+- `AGENTS.md`: the seven hard rules verbatim, the GO-gated action list, the repo
+  map, and the conventions.
+- `docs/product-spec.md`: personas (Carmen is a **fictional pilot persona**),
+  user stories with acceptance criteria, MVP / demo-only / roadmap scope and
+  non-goals, and the positioning table against CredIA, FactorBridge and Cashea.
+- `docs/architecture.md`: component diagram, the eight state accounts with fields
+  and PDA seeds, the Pact state machine, the seven instructions (signers,
+  accounts, args, checks, writes, events, errors), the error-code ranges, and the
+  Solana Pay transaction-request sequence for `repay_split`.
+- `docs/data-model.md`: on-chain vs off-chain split, ER diagram, what is hashed
+  and why, time and nonce discipline, retention, and open questions.
+- `docs/onboarding-funder.md` and `docs/onboarding-merchant.md`: sequence and
+  state diagrams, what is collected where, and the failure paths that must be
+  visible instead of silently handled.
+- `docs/compliance.md`: pilot disclaimers, KYC/AML/sanctions and KYB controls,
+  data minimization, human-in-the-loop matrix, explicit non-goals, route to
+  production, and a banned-words table for the pitch.
+- `docs/demo-script.md`: shot-by-shot storyboard, 2:52 master cut and 1:58 Pollar
+  cut, with the on-chain proof required for each claim.
+- `docs/judging-checklist.md`: Solana track qualification items and the partner
+  tracks, each unchecked with where it would be satisfied, plus the May 2026
+  evidence that shapes the prep.
+- `docs/tasks.md`: Friday / Saturday / Sunday breakdown with owner placeholders,
+  estimates, dependencies, acceptance criteria per task, the critical path, and
+  the submission-day checklist.
+- `docs/brand.md`: taglines, palette, tone, and the honest logo status — **v3 has
+  five proposals (Ligadura, Gancho, Módulo, Corte, Por ciento) and Rafael has not
+  picked one**. Plan B name: **Cornerpact**.
+- `docs/STATUS.md`: what this pack did and did not do.
+- `docs/assets/fiapact-board-v3.png`: the five-proposal brand board, copied
+  unmodified from the pilot's brand material (the only asset copied from source).
+
+### Added — skeleton (no implementation)
+
+- Rust workspace (`Cargo.toml`, `rust-toolchain.toml`) and `Anchor.toml` pinned to
+  **devnet** with a clearly marked placeholder program ID.
+- `programs/fiapact/src/lib.rs`: the seven instruction stubs (`create_pact`,
+  `fund_pact`, `pay_supplier`, `repay_split`, `daily_close`, `freeze_line`,
+  `update_score`) with their account contexts, argument structs and
+  `TODO(impl)` check lists. Bodies return `Ok(())`.
+- `programs/fiapact/src/state.rs`: `Config`, `MerchantProfile`, `Score`,
+  `FunderProfile`, `Pact`, `PactEscrow`, `DailyClose`, `SaleReceipt` plus the
+  enums, with the seeds documented per account.
+- `programs/fiapact/src/errors.rs`: error codes frozen from 6000.
+- `programs/fiapact/src/events.rs`: one event per state change, no PII.
+- `tests/fiapact.ts`: one Anchor test per instruction, **all `it.skip`**, each
+  TODO naming the exact assertions.
+- `apps/web/`: Next.js-style funder-panel stubs (landing, login, marketplace,
+  Pact detail, portfolio).
+- `apps/merchant/`: mini-app stubs (onboarding, Pact status, QR checkout, daily
+  close) with the no-wallet-words rule stated in the app's README.
+- `packages/sdk/`: `types.ts` mirroring the on-chain accounts, `pdas.ts` with
+  seeds and split math, `instructions.ts` whose builders all throw, and
+  `solana-pay.ts` with a working URI builder and a stubbed resolver.
+- `services/ai-level/`: rules-first level suggester, deterministic, with an
+  optional LLM path that may only rewrite the explanation.
+- `scripts/setup-devnet.sh` (prints instructions, executes nothing),
+  `scripts/seed-test-data.ts` (fake fixtures, writes nothing), `scripts/README.md`.
+- Repo hygiene: `.gitignore` covering `.env*`, `*keypair*.json`, `id.json`,
+  `target/`, `node_modules/`, `.anchor/`; `.env.example` with every value empty;
+  root `package.json` with npm workspaces; `tsconfig.json`.
+
+### Explicitly not done
+
+- No implementation, no deploy, no keypair, no airdrop, no `npm install`, no
+  pinned dependency versions, no git remote, no push, no submission.
+- No logo chosen, no name locked, no level caps signed off. Those are Rafael's
+  decisions, recorded as **TBD** where they matter.

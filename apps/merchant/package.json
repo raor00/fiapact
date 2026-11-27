@@ -1,0 +1,14 @@
+{
+  "name": "@fiapact/merchant",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fiapact merchant mini app (skeleton): onboarding, Pact status, QR checkout, daily close.",
+  "scripts": {
+    "dev": "echo 'TODO: mini app dev server after GO' && exit 0",
+    "build": "echo 'TODO: build after GO' && exit 0",
+    "lint": "echo 'TODO: lint' && exit 0"
+  },
+  "dependencies": {
+    "@fiapact/sdk": "workspace:*"
+  }
+}

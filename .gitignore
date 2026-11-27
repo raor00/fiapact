@@ -1,0 +1,49 @@
+# ---------------------------------------------------------------------------
+# Secrets and key material — never commit any of these.
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*keypair*.json
+keypair*.json
+id.json
+**/id.json
+
+# ---------------------------------------------------------------------------
+# Rust / Anchor build artifacts
+# ---------------------------------------------------------------------------
+target/
+.anchor/
+**/target/
+.program-logs/
+test-ledger/
+.ledger/
+deploy/**
+
+# ---------------------------------------------------------------------------
+# Node / JS / TS
+# ---------------------------------------------------------------------------
+node_modules/
+**/node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.npmrc
+.yarn/*
+!.yarn/patches
+!.yarn/releases
+
+# ---------------------------------------------------------------------------
+# Local tool / editor state (do not track tool state)
+# ---------------------------------------------------------------------------
+.atl/
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
+tmp/

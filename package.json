@@ -1,0 +1,22 @@
+{
+  "name": "fiapact",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Fiapact — the tab that pays itself back. Pre-hackathon skeleton, Solana devnet only.",
+  "license": "UNLICENSED",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "services/*"
+  ],
+  "scripts": {
+    "lint": "echo 'TODO: wire eslint after GO' && exit 0",
+    "test": "echo 'TODO: no root test runner yet' && exit 0",
+    "test:anchor": "anchor test",
+    "build:sdk": "echo 'TODO: tsc build for @fiapact/sdk' && exit 0",
+    "seed:devnet": "echo 'TODO: run scripts/seed-test-data.ts after GO' && exit 0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

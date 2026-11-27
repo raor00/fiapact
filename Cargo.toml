@@ -1,0 +1,26 @@
+# Fiapact — Cargo workspace.
+#
+# Only the Anchor program lives in Rust. Everything else is TypeScript.
+# Skeleton only: nothing here is wired to a build pipeline yet.
+
+[workspace]
+members = ["programs/fiapact"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+# TODO(rafael-go): pin the exact versions the team builds with. Proposal v3 §5
+# names Anchor 1.2.2; verify against the registry before the first build.
+anchor-lang = "1.2.2"
+anchor-spl = "1.2.2"
+solana-program = "2"
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1

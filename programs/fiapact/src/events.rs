@@ -1,0 +1,119 @@
+//! Auditable events.
+//!
+//! SKELETON ONLY. Every state change emits exactly one event so the funder panel
+//! and the audit page can rebuild history from signatures alone (no indexer).
+//! Events carry no PII: hashes, amounts, states, roles.
+
+use anchor_lang::prelude::*;
+
+/// Emitted once when the platform config is created.
+#[event]
+pub struct ConfigInitialized {
+    pub authority: Pubkey,
+    pub compliance_authority: Pubkey,
+    pub usdc_mint: Pubkey,
+    pub at: i64,
+}
+
+/// KYC/KYB attestation issued (merchant or funder). No documents, only hashes.
+#[event]
+pub struct AttestationIssued {
+    pub subject: Pubkey,
+    pub role: u8,
+    pub tier: u8,
+    pub file_hash: [u8; 32],
+    pub expires_at: i64,
+    pub attestor: Pubkey,
+    pub at: i64,
+}
+
+/// A Pact was created with proposed terms.
+#[event]
+pub struct PactCreated {
+    pub pact: Pubkey,
+    pub pact_id: u64,
+    pub merchant: Pubkey,
+    pub supplier: Pubkey,
+    pub invoice_hash: [u8; 32],
+    pub amount: u64,
+    pub term_days: u16,
+    pub discount_bps: u16,
+    pub repay_bps: u16,
+    pub level: u8,
+    pub at: i64,
+}
+
+/// A named funder deposited into the Pact escrow.
+#[event]
+pub struct PactFunded {
+    pub pact: Pubkey,
+    pub funder: Pubkey,
+    pub amount: u64,
+    pub at: i64,
+}
+
+/// Escrow released to the supplier wallet. This is the disbursement proof.
+#[event]
+pub struct SupplierPaid {
+    pub pact: Pubkey,
+    pub supplier: Pubkey,
+    pub amount: u64,
+    pub at: i64,
+}
+
+/// One sale was split: funder share, platform fee, merchant remainder.
+#[event]
+pub struct SaleSplit {
+    pub pact: Pubkey,
+    pub nonce: u64,
+    pub amount: u64,
+    pub method: u8,
+    pub to_funder: u64,
+    pub fee: u64,
+    pub outstanding_after: u64,
+    pub at: i64,
+}
+
+/// One business day closed for one Pact.
+#[event]
+pub struct DayClosed {
+    pub pact: Pubkey,
+    pub close_date: u32,
+    pub pending_amount: u64,
+    pub settled_amount: u64,
+    pub state: u8,
+    pub at: i64,
+}
+
+/// Line frozen by an officer. New draws and upgrades blocked; incoming
+/// repayments may still land.
+#[event]
+pub struct LineFrozen {
+    pub merchant: Pubkey,
+    pub pact: Option<Pubkey>,
+    pub reason_code: u8,
+    pub by: Pubkey,
+    pub at: i64,
+}
+
+/// Score and level updated after a Pact closes or a close settles.
+#[event]
+pub struct LevelUpdated {
+    pub merchant: Pubkey,
+    pub previous_level: u8,
+    pub new_level: u8,
+    pub on_time_payments: u32,
+    pub closed_pacts: u32,
+    pub history_hash: [u8; 32],
+    pub at: i64,
+}
+
+/// Screening verdict recorded for a wallet. A hit never reaches funding.
+#[event]
+pub struct ScreeningRecorded {
+    pub subject: Pubkey,
+    pub provider: u8,
+    pub verdict: u8,
+    pub response_hash: [u8; 32],
+    pub at: i64,
+}

@@ -1,0 +1,271 @@
+# Fiapact
+
+**The tab that pays itself back.** · *El fiado que se paga solo.*
+
+> ### `Pre-hackathon skeleton — not implemented yet`
+>
+> Everything in this repository is **stubs, interfaces and documentation**. The
+> Anchor program returns `Ok(())` with a `TODO(impl)` block, every SDK builder
+> throws, every test is skipped. Nothing was deployed, nothing was installed, no
+> dependency was pinned.
+>
+> **Solana devnet only. Test data only. No real money.** No mainnet RPC and no
+> mainnet mint may ever appear in this repository.
+>
+> Built for the **Dev3Pack Global Hackathon (Solana)**, 27–29 November 2026,
+> Caracas (UCV station) and remote.
+
+---
+
+## 1. What it is
+
+Fiapact is a system for a merchant — a shop, a *bodega*, any business that
+already charges through a point of sale — to get liquidity against **an order she
+has already closed**, and to pay it back **from her own sales**.
+
+She extends credit to her customers and nobody extends credit to her. Fiapact
+turns that around with four explicit pieces:
+
+1. **A closed order, not a wish.** The Pact names a **supplier** who will ship.
+2. **A verified, named funder** funds that one Pact. Not a pool, not a fund.
+3. **The money goes to the supplier**, not to the merchant. The merchant never
+   holds the working capital.
+4. **The sale pays it back.** QR sales split atomically inside the payment
+   transaction; Pago Móvil and cash sales settle at the daily close. Miss the
+   close, and the line freezes.
+
+The on-chain object is a **Pact** — `Pact` account, `pact_id`, "Pact #123".
+Category (a subtitle, not a licence claim): **social factoring on-chain for
+merchants**.
+
+---
+
+## 2. The problem, with sources
+
+The credit that exists is informal; the credit that is formal barely reaches.
+
+Venezuela, World Bank **Global Findex**, survey year 2024:
+
+| Indicator | Value |
+| --- | --- |
+| Adults 15+ with an account | **87.3 %** |
+| Asked for a loan | **62.1 %** |
+| Borrowed from a **formal institution** | **13.8 %** |
+| Borrowed from **family or friends** | **25.6 %** |
+
+Source: World Bank, Global Findex / WDI for Venezuela, survey year 2024 (API
+consulted 26 Nov 2026). The binding constraint is not account access — it is
+**formal credit**.
+
+Supporting context, each with its own source, never blended into one figure:
+
+- **~65,000 traditional *abastos*** and more than 3,500 supermarkets (ANSA, June
+  2023 data, cited by USDA FAS, *Venezuela Exporter Guide* VE2023-0015,
+  21 Sep 2023). The 2026 census is not published, so this repo never says "65,000
+  shops today".
+- **US$4,305 million** in personal remittances received by Venezuela in 2025
+  (World Bank, `BX.TRF.PWKR.CD.DT`, updated 11 Nov 2026; 2024: US$3,806 M,
+  2023: US$3,524 M). No official split between inventory and consumption exists.
+- **6,978,009** Venezuelan refugees and migrants in Latin America and the
+  Caribbean, August 2026 (R4V, UNHCR/IOM — an LAC total, with acknowledged
+  under-registration).
+- **US$173.7 billion** in remittances to Latin America and the Caribbean in 2025,
+  a record, +7.3 % (IDB, June 2026).
+- **US$4.0 trillion** MSME finance gap in emerging markets in 2023, with LAC
+  holding the largest gap, plus **US$2.3 trillion** of demand from informal
+  enterprises (IFC, *MSME Finance Gap*, 2026).
+
+**TBD:** the dollar size of the merchant working-capital gap *specifically in
+Venezuela* has no published official figure, so it is not stated anywhere in this
+repository.
+
+---
+
+## 3. How it works
+
+```mermaid
+flowchart TD
+  A["Merchant uploads a closed order<br/>+ supplier + POS history"] --> B["Rules (and optionally an agent)<br/>propose level, amount, grade, term"]
+  B --> C{"A HUMAN confirms<br/>the terms"}
+  C -->|yes| D["create_pact<br/>Pact #123 on Solana devnet<br/>invoice hash, no PII"]
+  C -->|no| A
+  D --> E["Verified funder funds this<br/>one named Pact (devnet USDC)"]
+  E --> F["Escrow custodied by the program"]
+  F --> G["pay_supplier<br/>USDC to the SUPPLIER wallet<br/>never to the merchant"]
+  G --> H{"Merchant sells"}
+  H -->|"QR (rail A)"| I["repay_split<br/>atomic: funder + fee + score<br/>in the same transaction"]
+  H -->|"Pago Movil / cash (rail B)"| J["Recorded in the POS<br/>pending_settlement"]
+  J --> K["daily_close (America/Caracas)<br/>same split, once a day"]
+  I --> L{"Repaid in full?"}
+  K --> L
+  L -->|yes| M["update_score<br/>level up, portable score"]
+  L -->|"no close, no payment"| N["freeze_line<br/>no new Pacts, no level up<br/>incoming repayment still lands"]
+  M --> O["Funder sees each repayment<br/>Merchant sees a level, not a wallet"]
+  N --> O
+```
+
+Two rails, because in Venezuela most sales are **not** in dollars. If Pago Móvil
+and cash stayed outside the point of sale, "it pays itself back" would be a lie.
+
+Full detail: [`docs/architecture.md`](docs/architecture.md) ·
+[`docs/product-spec.md`](docs/product-spec.md) ·
+[`docs/data-model.md`](docs/data-model.md).
+
+---
+
+## 4. Demo
+
+| Item | Value |
+| --- | --- |
+| Program ID (devnet) | **TBD** — after an authorized `anchor deploy` |
+| Live demo link | **TBD** |
+| Video | **TBD** — storyboard in [`docs/demo-script.md`](docs/demo-script.md) (2:52 master, 1:58 Pollar cut) |
+| Network | Solana **devnet** |
+| Explorer links | **TBD** |
+
+Nothing here is deployed. The program address will be a **program** address, not
+a token mint: 29 of the 30 projects in the May 2026 Top 30 had a deployed
+program, and the one that declared a mint instead was the exception.
+
+---
+
+## 5. Built vs demo vs roadmap
+
+| Piece | This weekend | Status today |
+| --- | --- | --- |
+| Anchor program: `Pact`, escrow vault, `pay_supplier`, `repay_split`, `daily_close`, `freeze_line`, `update_score`, events, devnet deploy | **Built** | ⛔ skeleton only |
+| Pact upload, level rules, human confirmation, funder panel, QR checkout | **Built** | ⛔ skeleton only |
+| Pago Móvil / cash record + daily close (settle or freeze) | **Built** | ⛔ skeleton only |
+| Portable on-chain score visible in both panels | **Built** (public API is roadmap) | ⛔ skeleton only |
+| Virtual card, Coco Pago Móvil off-ramp, rates, WhatsApp/ElevenLabs notices | **Built as a module**, only if the core is green | ⛔ skeleton only |
+| AI agent: proposes, waits for a human, explains every movement | **Extra** — claimed only if it genuinely runs | ⛔ stub (`services/ai-level`) |
+| Second funder on one Pact | **Screen only**, for the demo. The program stays 1 funder ↔ 1 Pact | ⛔ not started |
+| Many funders per Pact, platform buying the risk, Solana Attestation Service, Token-2022 receipts, real card, supplier-less lines, infrastructure API | **Roadmap** — production would also require a licensed partner | ⛔ out of scope |
+
+---
+
+## 6. Stack
+
+| Layer | Choice | Note |
+| --- | --- | --- |
+| Program | **Rust + Anchor** (version 1.2.2 per proposal v3 — `TODO(verify)`) | Single program, PDAs, SPL token transfers |
+| Chain | **Solana devnet** | Devnet USDC test tokens (Circle faucet), zero value |
+| Tests | **LiteSVM** via `anchor test` | Currently all `it.skip` — see `tests/fiapact.ts` |
+| Funder panel | **Next.js-style** (`apps/web`) | Email login, no wallet in the UI |
+| Merchant app | Mini app + POS (`apps/merchant`) | Never shows *wallet* or *blockchain* |
+| Payments | **Solana Pay** transaction request | The split lives inside the payment transaction |
+| SDK | `@fiapact/sdk` (`packages/sdk`) | Types, PDAs, instruction stubs, split math |
+| Level suggestion | `services/ai-level` | Rules first, LLM optional, human confirms |
+| Integrations | Pollar (email login, USDC send), Coco (off-ramp, Polygon/Base SDK), Firecrawl (rates), ElevenLabs + WhatsApp (notices) | Each claimed only if it actually runs |
+
+No dependency version was pinned and nothing was installed for this pack.
+
+---
+
+## 7. Repository layout
+
+```
+fiapact/
+├── Anchor.toml                 # cluster = devnet, PLACEHOLDER program id
+├── Cargo.toml                  # Rust workspace (programs/fiapact)
+├── package.json                # npm workspaces: apps/*, packages/*, services/*
+├── rust-toolchain.toml         # pinned channel, no install performed
+├── .env.example                # every value empty, on purpose
+├── .gitignore                  # .env*, *keypair*.json, id.json, target/, node_modules/, .anchor/
+├── AGENTS.md                   # hard rules for anyone (human or agent) working here
+├── CHANGELOG.md                # what this pack added
+├── docs/
+│   ├── product-spec.md         # personas, user stories, scope, non-goals
+│   ├── architecture.md         # accounts, PDAs, 7 instructions, Solana Pay flow
+│   ├── data-model.md           # on-chain vs off-chain, what is hashed, no PII
+│   ├── onboarding-funder.md    # KYC/AML flow, states, failure paths
+│   ├── onboarding-merchant.md  # KYB flow, states, failure paths
+│   ├── compliance.md           # pilot disclaimers, screening, human-in-loop
+│   ├── demo-script.md          # shot-by-shot storyboard (2:52 / 1:58)
+│   ├── judging-checklist.md    # Solana qualification + tracks, checkbox by checkbox
+│   ├── tasks.md                # Fri/Sat/Sun plan, owners, dependencies, acceptance
+│   ├── brand.md                # tagline, palette, logo status (5 proposals, pending)
+│   ├── STATUS.md               # done vs open, as of this pack
+│   └── assets/
+│       └── fiapact-board-v3.png
+├── programs/fiapact/src/
+│   ├── lib.rs                  # 7 instruction stubs + account contexts
+│   ├── state.rs                # Config, Pact, PactEscrow, profiles, DailyClose...
+│   ├── errors.rs               # frozen error codes from 6000
+│   └── events.rs               # one event per state change, no PII
+├── tests/fiapact.ts            # Anchor tests, one per instruction, ALL SKIPPED
+├── apps/
+│   ├── web/                    # funder panel: login, marketplace, pact detail, portfolio
+│   └── merchant/               # onboarding, pact status, QR checkout, daily close
+├── packages/sdk/               # types, PDAs, instruction builders, Solana Pay helpers
+├── services/ai-level/          # rules-first level suggester, LLM optional
+└── scripts/
+    ├── setup-devnet.sh         # PRINTS instructions, runs nothing
+    └── seed-test-data.ts       # fake fixtures, writes nothing
+```
+
+---
+
+## 8. Local setup (devnet only)
+
+> No command below has been run for this pack. Each one needs Rafael's GO.
+> `scripts/setup-devnet.sh` prints the same steps and executes nothing.
+
+```bash
+# 0. Prerequisites already on the machine (nothing is installed for you):
+#    rustc, cargo, solana-cli, anchor-cli, node >= 20
+
+# 1. Local devnet keypair — ONLY with GO, never committed
+solana-keygen new --outfile ~/.config/solana/fiapact-devnet.json
+
+# 2. Point at devnet. Never mainnet-beta.
+solana config set --url devnet
+
+# 3. Test tokens (devnet only; rate-limited)
+solana airdrop 2
+
+# 4. Build and test
+anchor build
+anchor test
+
+# 5. Deploy — needs explicit GO, and the shared build lock must be free
+anchor deploy --provider.cluster devnet
+anchor keys list    # paste the real ID into Anchor.toml AND declare_id! in lib.rs
+
+# 6. Environment (all values empty in the example file)
+cp .env.example .env
+```
+
+Devnet USDC for the demo: Circle faucet (`https://faucet.circle.com/?chain=SOL`).
+The devnet USDC mint is a public devnet address documented in
+[`docs/architecture.md`](docs/architecture.md). **Never** a mainnet asset.
+
+---
+
+## 9. What this repository will not do
+
+- No mainnet, no real money, no real merchant, no real customer.
+- No pooling of third-party funds; one funder ↔ one Pact.
+- No promise of return, no yield figure, no projection.
+- No private key, seed phrase, keypair JSON, API key or token in any file.
+- No `git remote`, no push, no submission without a separate GO from Rafael.
+- No claim of regulatory compliance. **Not legal advice.**
+  See [`docs/compliance.md`](docs/compliance.md).
+
+If this ever went to production it would run through a **licensed partner**, with
+the full legal and administrative process. That is a roadmap line, not a claim.
+
+---
+
+## 10. How this differs from what already exists
+
+- **CredIA** (Ecuador, #17 at Dev3Pack May 2026) scores daily sales and opens
+  level-based small credit lines; repayment is registered manually.
+- **FactorBridge** (Peru, outside the May 2026 Top 30) scores the debtor through
+  bureaus and matches the invoice with a buyer.
+- **Cashea** is consumer credit to the buyer, by level, at an affiliated store.
+
+Line for the pitch: **"CredIA scores sales; FactorBridge sells invoices. Fiapact
+makes the sale itself pay."** The split is atomic per QR sale, Pago Móvil and cash
+settle at the daily close, the disbursement goes to the supplier, and the funder
+is verified and named.

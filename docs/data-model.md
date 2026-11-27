@@ -1,0 +1,216 @@
+# Data model — what is on chain, what is not
+
+**Pre-hackathon skeleton.** Shapes are agreed; nothing is implemented.
+
+The design rule is one sentence: **the chain holds facts, amounts, states and
+hashes — never a person, never a document, never a business identifier in clear
+text.**
+
+---
+
+## 1. The split
+
+| On chain (public, permanent) | Off chain (private, deletable) |
+| --- | --- |
+| Wallet addresses (pseudonymous) | Names, emails, phone numbers |
+| `invoice_hash`, `kyb_hash`, `kyc_hash`, `screening_hash`, `history_hash` | The invoices, KYB/KYC documents, POS exports behind those hashes |
+| Amounts, terms, levels, grades, states | Underwriting notes, the human's reasoning |
+| Timestamps, `close_date` | Cash reconciliation spreadsheets |
+| Events | Chat, voice notes, WhatsApp threads |
+
+**Nothing that identifies a human or a business goes on chain.** Not "encrypted
+for safety" — simply not written. A hash of a document is stored; the document
+never is.
+
+---
+
+## 2. Entity relationship
+
+```mermaid
+erDiagram
+  CONFIG ||--o{ PACT : "parameters"
+  MERCHANT_PROFILE ||--|| SCORE : "has"
+  MERCHANT_PROFILE ||--o{ PACT : "creates"
+  MERCHANT_PROFILE ||--o{ DAILY_CLOSE : "closes"
+  FUNDER_PROFILE ||--o{ PACT : "funds"
+  PACT ||--|| PACT_ESCROW : "custodies"
+  PACT ||--o{ SALE_RECEIPT : "splits"
+  PACT ||--o{ DAILY_CLOSE : "aggregates"
+  PACT ||--o| SUPPLIER : "pays"
+
+  CONFIG {
+    pubkey authority
+    pubkey compliance_authority
+    pubkey usdc_mint
+    bool paused
+    u64 global_pact_cap
+    u16 platform_fee_bps
+  }
+
+  MERCHANT_PROFILE {
+    pubkey owner
+    pubkey attestor
+    bytes32 kyb_hash
+    u8 tier
+    u8 level
+    bool frozen
+    u64 attested_gmv
+    i64 expires_at
+  }
+
+  SCORE {
+    pubkey merchant
+    u8 level
+    u32 on_time_payments
+    u32 closed_pacts
+    bytes32 history_hash
+    i64 updated_at
+  }
+
+  FUNDER_PROFILE {
+    pubkey owner
+    bytes32 kyc_hash
+    bytes32 screening_hash
+    u8 tier
+    bool sanctioned
+    u64 limit_per_pact
+    i64 expires_at
+  }
+
+  PACT {
+    u64 pact_id
+    pubkey merchant
+    pubkey funder
+    pubkey supplier
+    bytes32 invoice_hash
+    u64 amount
+    u16 term_days
+    u16 discount_bps
+    u16 repay_bps
+    u8 level
+    u8 grade
+    u8 state
+    i64 created_at
+    i64 funded_at
+  }
+
+  PACT_ESCROW {
+    pubkey pact
+    u64 deposited
+    u64 released_to_supplier
+    u64 repaid
+    u64 outstanding
+  }
+
+  SALE_RECEIPT {
+    u64 nonce
+    u64 amount
+    u8 method
+    u64 repay_amount
+    u64 fee_amount
+    i64 recorded_at
+  }
+
+  DAILY_CLOSE {
+    u32 close_date
+    u64 pending_amount
+    u64 settled_amount
+    u8 state
+    u32 sale_count
+    i64 settled_at
+  }
+
+  SUPPLIER {
+    pubkey wallet
+  }
+```
+
+`SUPPLIER` is not an account in the program — it is the `Pact.supplier` wallet
+plus a token account. It appears here because the *destination* matters more than
+any struct: the disbursement goes there, not to the merchant.
+
+---
+
+## 3. What is hashed, and why
+
+| Field | Hash of | Why not in the clear |
+| --- | --- | --- |
+| `Pact.invoice_hash` | The closed order / invoice (canonical JSON → SHA-256) | Order line items reveal supplier pricing, customers and margins |
+| `MerchantProfile.kyb_hash` | KYB file: business ID (RIF) + salt | A RIF in the open is a business identifier; the AML research is explicit: hash of RIF + salt, **never the RIF** |
+| `FunderProfile.kyc_hash` | KYC file: identity + residence + source of funds | Personal data. Full stop. |
+| `FunderProfile.screening_hash` | Sanctions/PEP response + verdict | Re-identifying data; the verdict (`sanctioned`) is what the program needs |
+| `Score.history_hash` | Off-chain POS history export | Contains client-level sales detail |
+
+### Hash discipline
+
+- Canonical serialization first, then SHA-256. Two implementations that serialize
+  differently produce different hashes for the same document — that is a bug, so
+  the canonical form is documented next to the code that computes it.
+- **Salted** for business identifiers (`RIF + salt`), with the salt kept off
+  chain. A bare hash of a short, guessable identifier is not privacy; it is a
+  lookup table.
+- A hash proves *integrity* ("this is the same document"), never *truth* ("this
+  invoice is real"). Truth comes from the human attestation and, in production,
+  from the licensed partner's process.
+
+---
+
+## 4. Field-level notes that bite
+
+### Amounts
+
+- `u64` base units everywhere (devnet USDC, 6 decimals). `100 USDC = 100_000_000`.
+- Basis points (`u16`) for `discount_bps`, `repay_bps`, `platform_fee_bps`.
+  `10_000 bps = 100 %`.
+- Integer math only, floored. Rounding never in the user's favour by accident:
+  the rounding remainder stays with the merchant, which is the honest direction
+  when the merchant already carries the credit risk.
+
+### Time
+
+- All timestamps `i64` unix seconds.
+- `DailyClose.close_date` is `yyyymmdd` computed in **America/Caracas**
+  (UTC-4, no DST). Encoding the *business date* rather than a timestamp removes
+  an entire class of "which day is this sale in" bugs. `caracasBusinessDate()` in
+  `packages/sdk/src/pdas.ts` is the single implementation.
+
+### Nonces
+
+- `SaleReceipt` PDA existence **is** the replay guard. There is no separate
+  "used nonces" set: if the account exists, the nonce is burned.
+- Nonces are per Pact, strictly increasing.
+
+### Enums are append-only
+
+`PactState`, `CloseState`, `SaleMethod` and `Grade` are serialized by variant
+index. New variants go at the end; existing order never changes.
+
+---
+
+## 5. Retention and deletion
+
+| Data | Retention | Why |
+| --- | --- | --- |
+| On-chain facts | Permanent by nature | That is the audit trail the funder trusts |
+| KYC/KYB files | Off chain, access-controlled | Personal data; deleted per policy |
+| POS history exports | Off chain, retained while a Pact is open | Needed to explain a level; the hash on chain proves which export was used |
+| Voice/WhatsApp notices | Not retained as records | They are notifications, not evidence |
+
+The pilot does not claim to be GDPR/Ley de Protección de Datos compliant. It
+claims **data minimization**: no PII on chain, hashes only, documents off chain,
+and an explicit statement that production requires a licensed partner's legal
+framework. See `docs/compliance.md`.
+
+---
+
+## 6. Open questions for Rafael
+
+1. `Config` initialization has no home in the seven instructions of this pack.
+   Needs `initialize_platform` or a deploy-time bootstrap. **Open.**
+2. Salt storage for `kyb_hash`: where does it live, and who can read it during
+   the demo? **Open.**
+3. Do we store the sanctions *verdict* on chain (`sanctioned: bool`) or only its
+   hash plus an off-chain record? The current shape does both — confirm that is
+   acceptable. **Open.**
+4. Supplier token account: created by the funder at `pay_supplier` time, or
+   pre-created during onboarding? Affects the demo's click count. **Open.**

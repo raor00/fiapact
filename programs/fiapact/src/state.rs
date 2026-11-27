@@ -1,0 +1,241 @@
+//! On-chain account layouts for the Fiapact program.
+//!
+//! SKELETON ONLY. Field lists are the agreed shape from the pre-hackathon pack;
+//! every `LEN` constant is a first estimate and must be re-checked with
+//! `8 + <serialized size>` before any real deploy (see TODO on each account).
+//!
+//! HARD RULE: no PII on chain. Only hashes, enums, levels, amounts and dates.
+
+use anchor_lang::prelude::*;
+
+/// Maximum confidence level a merchant can reach. Design value, not regulatory.
+pub const MAX_LEVEL: u8 = 5;
+
+/// Confidence grade, mapped to a letter in the UI (A..D).
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum Grade {
+    A,
+    B,
+    C,
+    D,
+}
+
+/// Lifecycle of a Pact. Only the transitions listed in docs/architecture.md are
+/// legal; every instruction re-checks the current state before mutating.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum PactState {
+    /// Created, terms proposed, waiting for the human confirmation.
+    Draft,
+    /// Terms confirmed by a human; visible in the funder marketplace.
+    Listed,
+    /// Funder deposited USDC into escrow.
+    Funded,
+    /// Escrow released to the supplier wallet.
+    SupplierPaid,
+    /// Some sales were split; principal still open.
+    Repaying,
+    /// Principal and discount fully repaid.
+    Repaid,
+    /// Missed daily close or missed repayment; new draws blocked.
+    Frozen,
+    /// Written off by an officer; the funder sees the loss.
+    Defaulted,
+}
+
+/// Settlement state of one merchant business day (America/Caracas).
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum CloseState {
+    /// Accumulating `pending_settlement` from Pago Movil / cash sales.
+    Open,
+    /// Merchant settled the pending total.
+    Settled,
+    /// Day is over and the pending total was not settled.
+    Overdue,
+}
+
+/// Payment method recorded on a sale receipt.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum SaleMethod {
+    /// Rail A: Solana Pay QR, split atomically in the same transaction.
+    SolanaPay,
+    /// Rail B: Pago Movil, settled at daily close.
+    PagoMovil,
+    /// Rail B: cash, settled at daily close.
+    Cash,
+}
+
+/// Program-wide configuration.
+///
+/// Seeds: `["config"]`
+#[account]
+#[derive(InitSpace)]
+pub struct Config {
+    /// Platform authority: pauses, sets parameters, cannot move Pact funds.
+    pub authority: Pubkey,
+    /// Compliance officer: issues/revokes attestations and calls `freeze_line`.
+    pub compliance_authority: Pubkey,
+    /// Devnet USDC mint. Checked on every token CPI.
+    pub usdc_mint: Pubkey,
+    /// Global kill switch. `true` blocks new Pacts and new funding.
+    pub paused: bool,
+    /// Global per-Pact cap in USDC base units. Design value, not regulatory.
+    pub global_pact_cap: u64,
+    /// Platform fee in basis points, taken by `repay_split` / `daily_close`.
+    pub platform_fee_bps: u16,
+    pub bump: u8,
+}
+// TODO: `Config::LEN` must be recomputed from the real serialized layout.
+
+/// KYB record for a merchant. Contains no business or personal data.
+///
+/// Seeds: `["merchant", merchant_owner]`
+#[account]
+#[derive(InitSpace)]
+pub struct MerchantProfile {
+    pub owner: Pubkey,
+    /// Attestor that signed the KYB attestation.
+    pub attestor: Pubkey,
+    /// SHA-256 of the KYB file (RIF + salt, never the RIF in the clear).
+    pub kyb_hash: [u8; 32],
+    /// Verification tier (0..=2). Tier caps are design values.
+    pub tier: u8,
+    /// Current confidence level (0..=MAX_LEVEL).
+    pub level: u8,
+    /// Set by `freeze_line`. Blocks new Pacts and level upgrades.
+    pub frozen: bool,
+    /// Attested cumulative attested sales volume, USDC base units.
+    pub attested_gmv: u64,
+    /// Attestation expiry, unix seconds.
+    pub expires_at: i64,
+    pub bump: u8,
+}
+
+/// Portable merchant score, readable by any future integration.
+///
+/// Seeds: `["score", merchant_owner]`
+#[account]
+#[derive(InitSpace)]
+pub struct Score {
+    pub merchant: Pubkey,
+    pub level: u8,
+    pub on_time_payments: u32,
+    pub closed_pacts: u32,
+    /// SHA-256 of the off-chain history export.
+    pub history_hash: [u8; 32],
+    pub updated_at: i64,
+    pub bump: u8,
+}
+
+/// KYC/AML record for a verified funder.
+///
+/// Seeds: `["funder", funder_owner]`
+#[account]
+#[derive(InitSpace)]
+pub struct FunderProfile {
+    pub owner: Pubkey,
+    pub attestor: Pubkey,
+    /// SHA-256 of the KYC/AML file. No documents on chain.
+    pub kyc_hash: [u8; 32],
+    /// Source-of-funds hash, sanctions screening receipt hash.
+    pub screening_hash: [u8; 32],
+    pub tier: u8,
+    /// Screening verdict. A hit blocks funding.
+    pub sanctioned: bool,
+    /// Per-Pact cap for this funder, USDC base units.
+    pub limit_per_pact: u64,
+    pub screened_at: i64,
+    pub expires_at: i64,
+    pub bump: u8,
+}
+
+/// The central object: one closed order, funded by one named funder.
+///
+/// Seeds: `["pact", merchant, pact_id.to_le_bytes()]`
+#[account]
+#[derive(InitSpace)]
+pub struct Pact {
+    pub pact_id: u64,
+    pub merchant: Pubkey,
+    /// Set by `fund_pact`. One funder per Pact on this weekend's program.
+    pub funder: Pubkey,
+    /// Supplier wallet. `pay_supplier` sends the escrow here, never to merchant.
+    pub supplier: Pubkey,
+    /// SHA-256 of the invoice / closed order. No PII, no line items on chain.
+    pub invoice_hash: [u8; 32],
+    /// Principal, USDC base units.
+    pub amount: u64,
+    pub term_days: u16,
+    /// Discount in basis points, published as a Pact term.
+    pub discount_bps: u16,
+    /// Share of each sale routed to the funder, in basis points.
+    pub repay_bps: u16,
+    pub level: u8,
+    pub grade: Grade,
+    pub state: PactState,
+    pub created_at: i64,
+    pub funded_at: i64,
+    pub closed_at: i64,
+    /// Attestor signature over the proposed terms.
+    pub terms_attestor: Pubkey,
+    pub bump: u8,
+}
+
+/// Escrow accounting for one Pact. The token vault is a separate ATA.
+///
+/// Seeds: `["pact-escrow", pact]`
+#[account]
+#[derive(InitSpace)]
+pub struct PactEscrow {
+    pub pact: Pubkey,
+    /// Mint of the vault. Must equal `Config.usdc_mint`.
+    pub mint: Pubkey,
+    /// Total ever deposited by the funder, USDC base units.
+    pub deposited: u64,
+    /// Total released to the supplier.
+    pub released_to_supplier: u64,
+    /// Total routed back to the funder by sales and daily closes.
+    pub repaid: u64,
+    /// Principal still outstanding.
+    pub outstanding: u64,
+    pub bump: u8,
+}
+
+/// One merchant business day for one Pact.
+///
+/// Seeds: `["daily-close", pact, close_date.to_le_bytes()]`
+#[account]
+#[derive(InitSpace)]
+pub struct DailyClose {
+    pub pact: Pubkey,
+    /// Caracas business date encoded as yyyymmdd (UTC-4 fixed offset).
+    pub close_date: u32,
+    /// Sum of rail-B (Pago Movil + cash) sales pending settlement.
+    pub pending_amount: u64,
+    /// Amount actually settled at close.
+    pub settled_amount: u64,
+    pub state: CloseState,
+    /// Number of rail-B receipts aggregated into this close.
+    pub sale_count: u32,
+    pub opened_at: i64,
+    pub settled_at: i64,
+    pub bump: u8,
+}
+
+/// Unique receipt per sale. Existence of the PDA is the replay guard.
+///
+/// Seeds: `["sale-receipt", pact, nonce.to_le_bytes()]`
+#[account]
+#[derive(InitSpace)]
+pub struct SaleReceipt {
+    pub pact: Pubkey,
+    /// Monotonic nonce per Pact. If the PDA exists, the nonce is burned.
+    pub nonce: u64,
+    pub amount: u64,
+    pub method: SaleMethod,
+    /// Amount routed to the funder in this sale.
+    pub repay_amount: u64,
+    /// Amount kept by the platform as fee.
+    pub fee_amount: u64,
+    pub recorded_at: i64,
+    pub bump: u8,
+}

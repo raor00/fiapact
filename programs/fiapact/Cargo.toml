@@ -1,0 +1,27 @@
+[package]
+name = "fiapact"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Fiapact — Pact registry, escrow, supplier payout and sale-split settlement (skeleton)."
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "fiapact"
+
+[features]
+default = []
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+cpi = ["no-entrypoint"]
+# TODO(rafael-go): enable for LiteSVM integration tests once the build is wired.
+test-sbf = []
+
+[dependencies]
+anchor-lang = { workspace = true }
+anchor-spl = { workspace = true }
+
+[dev-dependencies]
+# TODO: solana-program-test / litesvm harness goes here after GO.
