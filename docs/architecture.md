@@ -173,7 +173,7 @@ records what happened to it.
 | `deposited` | `u64` | Total funded. |
 | `released_to_supplier` | `u64` | Total disbursed. |
 | `repaid` | `u64` | Total routed back to the funder. |
-| `outstanding` | `u64` | Principal still open. |
+| `outstanding` | `u64` | Remaining funder obligation: principal plus the fixed factoring fee. `amount + floor(amount * discount_bps / 10_000)` at funding. |
 | `bump` | `u8` | PDA bump. |
 
 **Seeds:** `["pact-escrow", pact]`
@@ -353,29 +353,36 @@ reversed.
 | | |
 | --- | --- |
 | **Signers** | `funder` |
-| **Accounts** | `config`, `funder_profile` (read), `pact` (write), `pact_escrow` (write), `funder_ata`, `vault` (seeds `["pact-vault", pact]`), `vault_authority` (PDA `["pact-authority", pact]`), `usdc_mint`, `token_program` |
+| **Accounts** | `config` (read), `funder_profile` (read, seeds bind it to the signer), `pact` (write), `pact_escrow` (write), `funder_ata` (mint and authority checked against `Config.usdc_mint` and the funder), `vault` (seeds `["pact-vault", pact]`), `vault_authority` (PDA `["pact-authority", pact]`), `usdc_mint` (pinned to `Config.usdc_mint`), `token_program` |
 | **Args** | `amount` |
-| **Checks** | `!Config.paused`; `Pact.state == Listed`; funder profile exists, `!sanctioned`, not expired; `amount ≤ min(FunderProfile.limit_per_pact, Pact.amount)`; `vault.mint == Config.usdc_mint` |
-| **Writes** | USDC `funder_ata → vault`; `Pact.funder`, `state = Funded`, `funded_at`; `PactEscrow.deposited += amount`, `outstanding += amount` |
+| **Checks** | `!Config.paused`; funder profile `!sanctioned` and not expired; `Pact.state == Listed`; `amount == Pact.amount` (full funding) and `> 0`; `amount ≤ FunderProfile.limit_per_pact`; escrow belongs to this Pact and this mint |
+| **Writes** | USDC `funder_ata → vault` via `transfer_checked`; `Pact.funder`, `state = Funded`, `funded_at`; `PactEscrow.deposited = amount`, `PactEscrow.outstanding = amount + floor(amount * discount_bps / 10_000)` |
 | **Event** | `PactFunded` |
-| **Errors** | `PlatformPaused`, `InvalidPactState`, `FunderNotVerified`, `ScreeningRejected`, `CapExceeded`, `WrongMint` |
+| **Errors** | `PlatformPaused`, `ScreeningRejected`, `FunderNotVerified`, `InvalidPactState`, `InvalidFundingAmount`, `CapExceeded`, `WrongMint`, `MathOverflow` |
 
-> One funder per Pact. Multi-funder is **phase 2** and needs a licensed partner;
-> it is not implemented, not even partially, in this weekend's program.
+The discount is a **fixed factoring cost inside the Pact terms**, not yield: the
+funder's obligation at funding is principal plus that fee, and the fee is floored.
+All arithmetic is checked; overflow fails with `MathOverflow`.
+
+> One funder per Pact, full amount. Multi-funder and partial funding are **phase 2**
+> and need a licensed partner; neither is implemented, not even partially.
 
 ### 4.7 `pay_supplier`
 
 | | |
 | --- | --- |
-| **Signers** | `funder` (platform authority allowed as a fallback operator) |
-| **Accounts** | `config`, `pact` (write), `pact_escrow` (write), `vault` (seeds `["pact-vault", pact]`), `supplier` (must equal `Pact.supplier`), `supplier_ata`, `vault_authority` (PDA `["pact-authority", pact]`), `token_program` |
+| **Signers** | `caller` — `Pact.funder`, or `Config.authority` as a fallback operator |
+| **Accounts** | `config` (read), `pact` (write), `caller`, `pact_escrow` (write), `vault` (seeds `["pact-vault", pact]`), `supplier` (address pinned to `Pact.supplier`), `supplier_ata` (mint checked, owner pinned to the supplier), `vault_authority` (PDA `["pact-authority", pact]`), `usdc_mint` (pinned to `Config.usdc_mint`), `token_program` |
 | **Args** | none |
-| **Checks** | `Pact.state == Funded`; `supplier.key() == Pact.supplier`; `vault.amount ≥ Pact.amount`; mint matches |
-| **Writes** | USDC `vault → supplier_ata`, signed by the vault authority PDA; `state = SupplierPaid`; `PactEscrow.released_to_supplier += amount` |
+| **Checks** | caller is the Pact funder or the platform authority; `Pact.state == Funded`; `Pact.supplier != Pact.merchant`; `vault.amount ≥ Pact.amount`; escrow belongs to this Pact and this mint |
+| **Writes** | exactly `Pact.amount` of USDC `vault → supplier_ata`, signed by the `pact-authority` PDA; `state = SupplierPaid`; `PactEscrow.released_to_supplier += amount` |
 | **Event** | `SupplierPaid` |
-| **Errors** | `InvalidPactState`, `WrongSupplier`, `InsufficientEscrow`, `WrongMint` |
+| **Errors** | `UnauthorizedAuthority`, `InvalidPactState`, `WrongSupplier`, `InsufficientEscrow`, `WrongMint`, `MathOverflow` |
 
-This is the product, not a detail: the merchant never receives the capital.
+This is the product, not a detail: the transfer pays the **supplier wallet declared
+in the Pact**. The merchant does not appear in this account list at all, so no
+signer can route the capital to it, and the vault can only be signed by the
+program through the `pact-authority` PDA.
 
 ### 4.8 `repay_split` — rail A
 
@@ -446,7 +453,7 @@ Frozen from 6000 upward; never renumber after a released build.
 | 6020–6029 | Pact lifecycle | `InvalidPactState`, `AlreadyFunded`, `NotFunded`, `NotThePactFunder`, `WrongSupplier`, `TermsNotConfirmed`, `ZeroAmount`, `MathOverflow`, `PactClosed` |
 | 6030–6035 | Settlement | `DuplicateSaleNonce`, `SaleNonceOutOfOrder`, `InvalidRepayTerms`, `CloseAlreadySettled`, `WrongCloseDate`, `InsufficientEscrow` |
 | 6036–6041 | Bootstrap / attestations | `InvalidFeeBps`, `InvalidPubkey`, `InvalidTier`, `InvalidLevel`, `InvalidExpiry`, `InvalidCap` |
-| 6042–6049 | Pact terms | `InvalidDiscountBps`, `InvalidTerm` |
+| 6042–6049 | Pact terms / funding | `InvalidDiscountBps`, `InvalidTerm`, `InvalidFundingAmount` |
 | 6099 | Skeleton | `NotImplemented` |
 
 ---

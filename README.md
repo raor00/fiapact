@@ -146,9 +146,10 @@ program, and the one that declared a mint instead was the exception.
 | Solana Attestation Service, Token-2022 receipt, supplier-less lines, public infrastructure API | — | — | ● | ⛔ out of scope |
 
 `●` = the claim applies · `—` = not claimed. **Every row above is still
-skeleton-only.** Only five instructions are implemented so far
+skeleton-only.** Only seven instructions are implemented so far
 (`initialize_platform`, `register_merchant`, `register_funder`, `create_pact`,
-`confirm_terms`); no row may be advertised as working before it is.
+`confirm_terms`, `fund_pact`, `pay_supplier`); no row may be advertised as working
+before it is.
 
 ---
 

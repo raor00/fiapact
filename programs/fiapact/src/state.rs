@@ -207,7 +207,8 @@ pub struct PactEscrow {
     pub released_to_supplier: u64,
     /// Total routed back to the funder by sales and daily closes.
     pub repaid: u64,
-    /// Principal still outstanding.
+    /// Remaining funder obligation: principal plus the fixed factoring fee.
+    /// It becomes `amount + floor(amount * discount_bps / 10_000)` at funding.
     pub outstanding: u64,
     pub bump: u8,
 }

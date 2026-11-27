@@ -123,3 +123,16 @@ export function funderShareOf(amount: bigint, repayBps: number): bigint {
 export function platformFeeOf(amount: bigint, feeBps: number): bigint {
   return (amount * BigInt(feeBps)) / BPS_DENOMINATOR;
 }
+
+/**
+ * Fixed factoring fee embedded in the Pact terms, floored. This is a credit
+ * cost, not yield: it is what the funder is owed on top of the principal.
+ */
+export function factoringFeeOf(amount: bigint, discountBps: number): bigint {
+  return (amount * BigInt(discountBps)) / BPS_DENOMINATOR;
+}
+
+/** Funder obligation at funding, mirroring `PactEscrow.outstanding`. */
+export function totalRepayableOf(amount: bigint, discountBps: number): bigint {
+  return amount + factoringFeeOf(amount, discountBps);
+}

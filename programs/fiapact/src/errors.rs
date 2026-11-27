@@ -87,6 +87,10 @@ pub enum FiapactError {
     #[msg("Term must be at least one day")]
     InvalidTerm = 6043,
 
+    // --- funding / disbursement --------------------------------------------
+    #[msg("Funding amount must equal the full Pact amount")]
+    InvalidFundingAmount = 6044,
+
     // --- tests / placeholders ---------------------------------------------
     #[msg("Not implemented yet (pre-hackathon skeleton)")]
     NotImplemented = 6099,

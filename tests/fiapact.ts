@@ -121,19 +121,44 @@ describe("fiapact", () => {
   });
 
   it.skip("fund_pact rejects an unverified or sanctioned funder", async () => {
-    // TODO: assert FunderNotVerified when the FunderProfile is missing, and
-    // ScreeningRejected when FunderProfile.sanctioned == true.
+    // TODO: call fund_pact(Listed Pact, amount == Pact.amount), then assert:
+    //   - no FunderProfile for the signer      -> framework account-not-found
+    //   - FunderProfile.sanctioned == true     -> ScreeningRejected
+    //   - FunderProfile.expires_at in the past -> FunderNotVerified
+    //   - Config.paused == true                -> PlatformPaused
+    //   - amount != Pact.amount                -> InvalidFundingAmount
+    //   - amount > FunderProfile.limit_per_pact -> CapExceeded
+    //   - Pact.state != Listed                 -> InvalidPactState
+    //   - a funder_ata whose authority is not the funder -> constraint failure
+    //   - a funder_ata whose mint is not Config.usdc_mint -> WrongMint
   });
 
-  it.skip("fund_pact moves devnet USDC into the Pact escrow", async () => {
-    // TODO: assert vault balance delta == amount, Pact.state == Funded,
-    // Pact.funder == funder, and that the merchant balance is unchanged.
+  it.skip("fund_pact moves the exact amount into the vault and sets the obligation", async () => {
+    // TODO: call fund_pact with amount == Pact.amount, then assert:
+    //   - vault (pactVaultPda) balance delta == amount, funder_ata delta == -amount
+    //   - merchant ATA delta == 0
+    //   - Pact.state == Funded, Pact.funder == funder, Pact.funded_at != 0
+    //   - PactEscrow.deposited == amount
+    //   - PactEscrow.outstanding == totalRepayableOf(amount, Pact.discount_bps)
+    //     == amount + floor(amount * discount_bps / 10_000)
+    //   - PactFunded emitted with pact, funder and amount
   });
 
-  it.skip("pay_supplier sends the escrow to the supplier, never to the merchant", async () => {
-    // TODO: assert supplier ATA delta == amount, merchant ATA delta == 0,
-    // Pact.state == SupplierPaid, PactEscrow.released_to_supplier == amount.
-    // Negative case: a supplier account != Pact.supplier fails with WrongSupplier.
+  it.skip("pay_supplier sends exactly the escrow to the supplier, never to the merchant", async () => {
+    // TODO: call pay_supplier signed by the Pact funder, then assert:
+    //   - supplier ATA delta == Pact.amount, vault delta == -Pact.amount
+    //   - merchant ATA delta == 0
+    //   - Pact.state == SupplierPaid
+    //   - PactEscrow.released_to_supplier == Pact.amount
+    //   - SupplierPaid emitted with pact, supplier and amount
+    // Authorized second path: Config.authority may call it too (fallback operator).
+    // Negative cases:
+    //   - a caller that is neither the funder nor Config.authority
+    //     -> UnauthorizedAuthority
+    //   - a supplier account != Pact.supplier -> WrongSupplier
+    //   - a supplier_ata whose authority is not the supplier -> constraint failure
+    //   - a Pact in Draft/Listed              -> InvalidPactState
+    //   - a vault holding less than Pact.amount -> InsufficientEscrow
   });
 
   it.skip("repay_split routes the funder share atomically and burns the nonce", async () => {

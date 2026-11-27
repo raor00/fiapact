@@ -168,6 +168,11 @@ any struct: the disbursement goes there, not to the merchant.
 - Integer math only, floored. Rounding never in the user's favour by accident:
   the rounding remainder stays with the merchant, which is the honest direction
   when the merchant already carries the credit risk.
+- `PactEscrow.outstanding` is the **funder obligation**, not the principal:
+  `amount + floor(amount * discount_bps / 10_000)` at funding, where the fee is a
+  fixed factoring cost in the Pact terms. It is not yield and not a projection.
+- `discount_bps`, `repay_bps` and `platform_fee_bps` are inputs from the terms and
+  `Config`; no demo figure is hardcoded in the program.
 
 ### Time
 

@@ -112,6 +112,10 @@ export interface PactEscrowAccount {
   deposited: bigint;
   releasedToSupplier: bigint;
   repaid: bigint;
+  /**
+   * Remaining funder obligation: principal plus the fixed factoring fee
+   * (`amount + floor(amount * discountBps / 10_000)` at funding).
+   */
   outstanding: bigint;
   bump: number;
 }

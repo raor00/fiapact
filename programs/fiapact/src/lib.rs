@@ -9,15 +9,16 @@
 //!   3. every sale splits atomically, in the same transaction, or not at all;
 //!   4. a missed daily close freezes the merchant line.
 //!
-//! STATUS: bootstrap and Pact creation implemented; funding and settlement stubbed.
+//! STATUS: bootstrap, Pact creation, funding and disbursement implemented; the
+//! two settlement rails, freeze and score update are still stubbed.
 //!   - Implemented: `initialize_platform`, `register_merchant`, `register_funder`,
-//!     `create_pact`, `confirm_terms`.
-//!   - Stubbed: every other instruction returns `Ok(())` with a `TODO(impl)`
-//!     block describing the checks it must enforce.
+//!     `create_pact`, `confirm_terms`, `fund_pact`, `pay_supplier`.
+//!   - Stubbed: `repay_split`, `daily_close`, `freeze_line`, `update_score` return
+//!     `Ok(())` with a `TODO(impl)` block describing the checks to enforce.
 //! Reference: docs/architecture.md, specs/001-core-implementation.md.
 
 use anchor_lang::prelude::*;
-use anchor_spl::token::{Mint, Token, TokenAccount};
+use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
 
 pub mod errors;
 pub mod events;
@@ -314,42 +315,161 @@ pub mod fiapact {
     /// One named, verified funder deposits devnet USDC into this Pact's escrow.
     ///
     /// Signers: `funder`.
-    /// Rule for this weekend: one funder <-> one Pact. Multi-funder is phase 2
-    /// and needs a licensed partner, so it is NOT implemented here.
+    /// Rule for this weekend: one funder <-> one Pact, and the funding is full:
+    /// the amount must equal `Pact.amount` exactly. Multi-funder is phase 2 and
+    /// needs a licensed partner, so it is NOT implemented here.
+    ///
+    /// At funding the escrow `outstanding` becomes the funder obligation,
+    /// principal plus the fixed factoring fee embedded in the Pact terms
+    /// (`amount + floor(amount * discount_bps / 10_000)`). It is a credit cost,
+    /// not yield.
     pub fn fund_pact(ctx: Context<FundPact>, amount: u64) -> Result<()> {
-        let _ = &ctx;
-        // TODO(impl) checks:
-        //   - Config.paused == false                       -> PlatformPaused
-        //   - Pact.state == Listed                          -> InvalidPactState
-        //   - FunderProfile exists, !sanctioned, not expired -> FunderNotVerified / ScreeningRejected
-        //   - amount <= min(FunderProfile.limit_per_pact, Pact.amount) -> CapExceeded
-        //   - ctx.accounts.vault.mint == Config.usdc_mint   -> WrongMint
-        // TODO(impl) writes:
-        //   - spl_token::transfer_checked(funder_ata -> vault, amount)
-        //   - Pact.funder = funder, Pact.state = Funded, funded_at
-        //   - PactEscrow.deposited += amount, outstanding += amount
-        //   - emit PactFunded
-        let _ = amount;
+        let config = &ctx.accounts.config;
+        let profile = &ctx.accounts.funder_profile;
+        let now = Clock::get()?.unix_timestamp;
+
+        require!(!config.paused, FiapactError::PlatformPaused);
+        require!(!profile.sanctioned, FiapactError::ScreeningRejected);
+        require!(profile.expires_at > now, FiapactError::FunderNotVerified);
+
+        let pact = &ctx.accounts.pact;
+        require!(
+            pact.state == PactState::Listed,
+            FiapactError::InvalidPactState
+        );
+
+        // MVP is full funding of one Pact by one funder.
+        require!(
+            amount == pact.amount && amount > 0,
+            FiapactError::InvalidFundingAmount
+        );
+        require!(amount <= profile.limit_per_pact, FiapactError::CapExceeded);
+
+        // The escrow record must belong to this Pact and this mint.
+        require!(
+            ctx.accounts.pact_escrow.pact == pact.key(),
+            FiapactError::InvalidPactState
+        );
+        require!(
+            ctx.accounts.pact_escrow.mint == ctx.accounts.usdc_mint.key(),
+            FiapactError::WrongMint
+        );
+
+        // Funder obligation = principal + fixed factoring fee, in checked math.
+        let fee = (amount as u128)
+            .checked_mul(pact.discount_bps as u128)
+            .ok_or(FiapactError::MathOverflow)?
+            / 10_000;
+        let total = (amount as u128)
+            .checked_add(fee)
+            .ok_or(FiapactError::MathOverflow)?;
+        let outstanding = u64::try_from(total).map_err(|_| FiapactError::MathOverflow)?;
+
+        token::transfer_checked(
+            CpiContext::new(
+                ctx.accounts.token_program.to_account_info(),
+                TransferChecked {
+                    from: ctx.accounts.funder_ata.to_account_info(),
+                    mint: ctx.accounts.usdc_mint.to_account_info(),
+                    to: ctx.accounts.vault.to_account_info(),
+                    authority: ctx.accounts.funder.to_account_info(),
+                },
+            ),
+            amount,
+            ctx.accounts.usdc_mint.decimals,
+        )?;
+
+        let pact_key = pact.key();
+        let funder = ctx.accounts.funder.key();
+
+        let pact = &mut ctx.accounts.pact;
+        pact.funder = funder;
+        pact.funded_at = now;
+        pact.state = PactState::Funded;
+
+        let escrow = &mut ctx.accounts.pact_escrow;
+        escrow.deposited = amount;
+        escrow.outstanding = outstanding;
+
+        emit!(PactFunded {
+            pact: pact_key,
+            funder,
+            amount,
+            at: now,
+        });
+
         Ok(())
     }
 
     /// Release the escrow to the supplier wallet declared in the Pact.
     ///
-    /// Signers: `funder` (or the platform authority as a fallback operator).
-    /// This is the disbursement proof the demo shows. The merchant never
-    /// receives nor operates this transfer.
+    /// Signers: the Pact `funder`, or `Config.authority` as a fallback operator.
+    /// This is the disbursement proof the demo shows: the transfer pays exactly
+    /// `Pact.amount` to `Pact.supplier`, signed by the vault-authority PDA. The
+    /// merchant is not in this account list at all and can never receive it.
     pub fn pay_supplier(ctx: Context<PaySupplier>) -> Result<()> {
-        let _ = &ctx;
-        // TODO(impl) checks:
-        //   - Pact.state == Funded                          -> InvalidPactState
-        //   - ctx.accounts.supplier.key() == Pact.supplier   -> WrongSupplier
-        //   - vault.amount >= Pact.amount                   -> InsufficientEscrow
-        //   - vault.mint == Config.usdc_mint                -> WrongMint
-        // TODO(impl) writes:
-        //   - spl_token::transfer_checked(vault -> supplier_ata, Pact.amount)
-        //     signed by the vault-authority PDA ["pact-authority", pact]
-        //   - Pact.state = SupplierPaid, PactEscrow.released_to_supplier += amount
-        //   - emit SupplierPaid
+        let config = &ctx.accounts.config;
+        let now = Clock::get()?.unix_timestamp;
+
+        let pact = &ctx.accounts.pact;
+        require!(
+            pact.state == PactState::Funded,
+            FiapactError::InvalidPactState
+        );
+        // Defense in depth: create_pact already rejects supplier == merchant.
+        require!(pact.supplier != pact.merchant, FiapactError::WrongSupplier);
+        require!(
+            ctx.accounts.supplier.key() == pact.supplier,
+            FiapactError::WrongSupplier
+        );
+        require!(
+            ctx.accounts.vault.amount >= pact.amount,
+            FiapactError::InsufficientEscrow
+        );
+        require!(
+            ctx.accounts.pact_escrow.pact == pact.key()
+                && ctx.accounts.pact_escrow.mint == config.usdc_mint,
+            FiapactError::WrongMint
+        );
+
+        let pact_key = pact.key();
+        let amount = pact.amount;
+        let supplier = pact.supplier;
+
+        let bump = [ctx.bumps.vault_authority];
+        let seeds: &[&[u8]] = &[b"pact-authority".as_ref(), pact_key.as_ref(), &bump[..]];
+
+        token::transfer_checked(
+            CpiContext::new_with_signer(
+                ctx.accounts.token_program.to_account_info(),
+                TransferChecked {
+                    from: ctx.accounts.vault.to_account_info(),
+                    mint: ctx.accounts.usdc_mint.to_account_info(),
+                    to: ctx.accounts.supplier_ata.to_account_info(),
+                    authority: ctx.accounts.vault_authority.to_account_info(),
+                },
+                &[seeds],
+            ),
+            amount,
+            ctx.accounts.usdc_mint.decimals,
+        )?;
+
+        let pact = &mut ctx.accounts.pact;
+        pact.state = PactState::SupplierPaid;
+
+        let escrow = &mut ctx.accounts.pact_escrow;
+        escrow.released_to_supplier = escrow
+            .released_to_supplier
+            .checked_add(amount)
+            .ok_or(FiapactError::MathOverflow)?;
+
+        emit!(SupplierPaid {
+            pact: pact_key,
+            supplier,
+            amount,
+            at: now,
+        });
+
         Ok(())
     }
 
@@ -699,7 +819,7 @@ pub struct FundPact<'info> {
     )]
     pub pact_escrow: Account<'info, PactEscrow>,
 
-    #[account(mut, token::mint = config.usdc_mint)]
+    #[account(mut, token::mint = config.usdc_mint, token::authority = funder)]
     pub funder_ata: Account<'info, TokenAccount>,
 
     /// The deterministic `pact-vault` PDA created by `create_pact`.
@@ -707,7 +827,7 @@ pub struct FundPact<'info> {
         mut,
         seeds = [b"pact-vault", pact.key().as_ref()],
         bump,
-        token::mint = config.usdc_mint,
+        token::mint = usdc_mint,
         token::authority = vault_authority,
     )]
     pub vault: Account<'info, TokenAccount>,
@@ -716,21 +836,27 @@ pub struct FundPact<'info> {
     #[account(seeds = [b"pact-authority", pact.key().as_ref()], bump)]
     pub vault_authority: UncheckedAccount<'info>,
 
+    /// Devnet USDC mint. Pinned to `Config.usdc_mint`.
+    #[account(address = config.usdc_mint)]
     pub usdc_mint: Account<'info, Mint>,
+
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
 
 #[derive(Accounts)]
 pub struct PaySupplier<'info> {
-    #[account(mut)]
-    pub funder: Signer<'info>,
-
     #[account(seeds = [b"config"], bump = config.bump)]
     pub config: Account<'info, Config>,
 
     #[account(mut)]
     pub pact: Account<'info, Pact>,
+
+    /// The Pact funder, or `Config.authority` as a fallback operator.
+    #[account(
+        constraint = caller.key() == pact.funder || caller.key() == config.authority @ FiapactError::UnauthorizedAuthority,
+    )]
+    pub caller: Signer<'info>,
 
     #[account(
         mut,
@@ -744,20 +870,26 @@ pub struct PaySupplier<'info> {
         mut,
         seeds = [b"pact-vault", pact.key().as_ref()],
         bump,
-        token::mint = config.usdc_mint,
+        token::mint = usdc_mint,
         token::authority = vault_authority,
     )]
     pub vault: Account<'info, TokenAccount>,
 
-    /// CHECK: must equal `Pact.supplier`. Checked in the handler.
+    /// CHECK: must equal `Pact.supplier`. Enforced by `address`.
+    #[account(address = pact.supplier)]
     pub supplier: UncheckedAccount<'info>,
 
-    #[account(mut, token::mint = config.usdc_mint)]
+    /// Supplier token account: owner/authority must be the Pact supplier.
+    #[account(mut, token::mint = usdc_mint, token::authority = supplier)]
     pub supplier_ata: Account<'info, TokenAccount>,
 
     /// CHECK: PDA that signs the vault transfer. Validated by the seed.
     #[account(seeds = [b"pact-authority", pact.key().as_ref()], bump)]
     pub vault_authority: UncheckedAccount<'info>,
+
+    /// Devnet USDC mint of the vault. Pinned to `Config.usdc_mint`.
+    #[account(address = config.usdc_mint)]
+    pub usdc_mint: Account<'info, Mint>,
 
     pub token_program: Program<'info, Token>,
 }
