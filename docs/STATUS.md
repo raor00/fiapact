@@ -208,3 +208,62 @@ This section exists so nobody mistakes "the code is there" for "the code works".
 | Rust compile / `anchor build` | **not run** — no `cargo`/`rustc` and installation is not authorized |
 | `anchor test` | **not run** — same missing toolchain, plus no `node_modules` |
 | SDK execution against a real cluster | **not run** — dependencies not installed; the encoding layers were verified in Node against a local stub, as described above |
+
+---
+
+## Toolchain verification run (2026-11-27, local only)
+
+Rafael authorized installing the toolchain and dependencies needed to compile and
+test locally. Nothing was deployed to devnet, pushed, or submitted; the only
+deployment was to a throwaway local validator started for the test run.
+
+### Versions actually used
+
+| Tool | Version | How it was installed |
+| --- | --- | --- |
+| rustc / cargo | 1.100.0 | `rustup` via the official `sh.rustup.rs` script, `--profile minimal` |
+| Solana / Agave CLI | 4.4.1 (includes `solana-test-validator`, `cargo-build-sbf`) | official `release.anza.xyz/stable/install` |
+| Anchor CLI | 1.2.2 (`avm install 1.2.2`) | crates.io confirms `anchor-lang`, `anchor-spl` and `anchor-cli` all publish **1.2.2** as max stable, so the repository pin was correct and needed no change |
+| @anchor-lang/core | 1.2.2 | the TypeScript client Anchor 1.2.2 publishes; `@coral-xyz/anchor` stops at 0.32.1 |
+| @solana/web3.js | 1.98.4 | the 1.x line `@anchor-lang/core` requires |
+| @solana/spl-token | 0.4.15 | |
+| Node / pnpm | 26.7.0 / 11.10.0 | pre-existing |
+
+### What ran, and the result
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Rust compile | `cargo check` in `programs/fiapact` | pass, 0 errors |
+| Program + IDL build | `anchor build` | pass; `target/deploy/fiapact.so` and `target/idl/fiapact.json` (12 instructions, 8 accounts, 12 events) |
+| IDL discriminators | compared against `sha256("global:<snake_case handler>")[0..8]` | 12/12 equal |
+| SDK discriminators | `node packages/sdk/scripts/check-discriminators.mjs` | pass, including the new generated-IDL cross-check |
+| TypeScript types | `pnpm exec tsc --noEmit` | clean over `tests/**` and `packages/**` |
+| Integration suite | `ts-mocha` against a fresh local validator, program deployed locally | **18 passing, 0 failing** (≈40 s) |
+
+### Defects the toolchain found (all fixed in their own commits)
+
+1. `CpiContext::new` / `new_with_signer` in Anchor 1.2.2 take a program `Pubkey`,
+   not an `AccountInfo` (7 call sites), and `anchor build` needs a program
+   `idl-build` feature before it will emit an IDL.
+2. The SDK emitted `AccountMeta { publicKey, ... }`; web3.js 1.x expects
+   `{ pubkey, ... }`, so every transaction died in `compileMessage`.
+3. `discriminator.ts` cast to `BufferSource`, a DOM type absent under `es2020`.
+4. The repository's placeholder program address could never match a keypair, so no
+   instruction could ever be dispatched. `anchor keys sync` produced
+   `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`, recorded in `declare_id!` and
+   both `[programs.*]` entries.
+5. The test provider used the default `processed` preflight commitment, which on a
+   young local validator fails with `Blockhash not found`; and two cases
+   (`freeze_line`, `update_score`) were nested inside another test and never ran.
+
+### New operational facts
+
+- The program keypair lives in `target/deploy/fiapact-keypair.json` and is
+  git-ignored. **Back it up before the devnet deploy**, or the address is lost and a
+  new one must be synced.
+- `anchor test` with its default validator does not work on this machine:
+  Anchor 1.2.2 defaults to **Surfpool**, which is not installed, and its `legacy`
+  path did not start a validator either. The suite therefore runs against an
+  explicitly started `solana-test-validator` with the program deployed by hand.
+- The suite assumes a **fresh validator**: it creates pacts with small, deterministic
+  ids, so a second run against the same ledger collides on the Pact PDAs.
