@@ -65,6 +65,22 @@ pub enum FiapactError {
     #[msg("Escrow has insufficient funds")]
     InsufficientEscrow = 6035,
 
+    // --- bootstrap / attestations ------------------------------------------
+    // Appended after the settlement range on purpose: a code is never
+    // renumbered once a build has used it, so new checks extend the enum.
+    #[msg("Platform fee basis points must be at most 10_000")]
+    InvalidFeeBps = 6036,
+    #[msg("Address must not be the default (all-zero) pubkey")]
+    InvalidPubkey = 6037,
+    #[msg("Verification tier is out of range")]
+    InvalidTier = 6038,
+    #[msg("Confidence level is out of range")]
+    InvalidLevel = 6039,
+    #[msg("Attestation expiry must be in the future")]
+    InvalidExpiry = 6040,
+    #[msg("Cap or limit must be greater than zero")]
+    InvalidCap = 6041,
+
     // --- tests / placeholders ---------------------------------------------
     #[msg("Not implemented yet (pre-hackathon skeleton)")]
     NotImplemented = 6099,

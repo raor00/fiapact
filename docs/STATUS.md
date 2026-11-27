@@ -1,7 +1,8 @@
 # Status — pre-hackathon pack
 
-Snapshot of what this pack delivered and what is still open. **Nothing here is
-implemented.** Solana devnet only, test data only, no real money.
+Snapshot of what this pack delivered and what is still open. **The bootstrap
+instructions are implemented; the Pact lifecycle is still stubbed.** Solana
+devnet only, test data only, no real money.
 
 ---
 
@@ -26,8 +27,9 @@ implemented.** Solana devnet only, test data only, no real money.
 | Root config: `Anchor.toml` (devnet), `Cargo.toml`, `package.json`, `rust-toolchain.toml`, `tsconfig.json` | ✅ skeleton |
 | `.gitignore` (`.env*`, `*keypair*.json`, `id.json`, `target/`, `node_modules/`, `.anchor/`) | ✅ written |
 | `.env.example` with every value empty | ✅ written |
-| `programs/fiapact/` — `lib.rs` (7 stubs), `state.rs`, `errors.rs`, `events.rs` | ✅ skeleton |
-| `tests/fiapact.ts` — one test per instruction, all `it.skip` | ✅ skeleton |
+| `programs/fiapact/` — `lib.rs`, `state.rs`, `errors.rs`, `events.rs` | ⚠️ bootstrap implemented, Pact lifecycle stubbed |
+| `initialize_platform`, `register_merchant`, `register_funder` | ✅ implemented (no build or test run yet) |
+| `tests/fiapact.ts` — one test per instruction, all `it.skip` | ✅ skeleton (3 bootstrap cases added, still skipped) |
 | `apps/web/` — 5 route stubs + README | ✅ skeleton |
 | `apps/merchant/` — 4 route stubs + README | ✅ skeleton |
 | `packages/sdk/` — types, PDAs, instruction stubs, Solana Pay helpers + README | ✅ skeleton |
@@ -41,7 +43,7 @@ implemented.** Solana devnet only, test data only, no real money.
 
 | Item | Why it is blocked | Where tracked |
 | --- | --- | --- |
-| Implement any instruction body | Skeleton rule: implementation waits for GO | `docs/architecture.md` §4, `docs/tasks.md` |
+| Implement the remaining instruction bodies (Pact lifecycle) | Skeleton rule: only the bootstrap work unit has a GO so far | `docs/architecture.md` §4.4–4.10, `docs/tasks.md` |
 | `anchor deploy` to devnet + real program ID | Rule 6; burns a program ID | `docs/tasks.md` F10 |
 | `solana-keygen new`, `solana airdrop` | Rule 6; creates key material | `scripts/setup-devnet.sh` (prints only) |
 | `npm install` / pin dependency versions | Rule 6; network-heavy | every `package.json` says `TODO_PIN_BEFORE_INSTALL` |
@@ -56,10 +58,9 @@ implemented.** Solana devnet only, test data only, no real money.
 
 ## Open — engineering questions this pack surfaced
 
-1. **`Config` initialization has no instruction.** The seven instructions in the
-   pack do not include `initialize_platform`, and every other instruction reads
-   `Config`. Needs an eighth instruction or a deploy-time bootstrap. Documented as
-   an open item in `docs/architecture.md` §2.1 and `docs/data-model.md` §6.
+1. ~~`Config` initialization has no instruction.~~ **Resolved:**
+   `initialize_platform` creates `Config` once per deployment, signed by the
+   platform authority. `docs/architecture.md` §4.1.
 2. **Anchor version.** Proposal v3 says Anchor 1.2.2. `Cargo.toml` and
    `Anchor.toml` carry it with a `TODO(verify)` because it was never confirmed
    against the registry. Do not build against an unverified version pin.
@@ -87,14 +88,11 @@ implemented.** Solana devnet only, test data only, no real money.
    `Draft -> Listed`. (b) leaves an on-chain record of *who* confirmed, which is
    what the compliance story claims; (a) is a smaller build.
    See `docs/architecture.md` §3 note.
-10. **No instruction initializes `MerchantProfile` / `FunderProfile`.** Later
-    instructions read both accounts, but the pack has no way to create them: the
-    seven instructions assume they already exist. Design decision needed:
-    dedicated bootstrap instruction(s) (`register_merchant`, `register_funder`,
-    issuer-restricted to the attestor / compliance role) **or** an off-chain
-    attestor flow that writes them through a trusted path. This is the same shape
-    of gap as the missing `Config` bootstrap (§1 above), and both must be decided
-    before F1 in `docs/tasks.md` can be honest about its scope.
+10. ~~No instruction initializes `MerchantProfile` / `FunderProfile`.~~
+    **Resolved:** `register_merchant` and `register_funder` do it, both restricted
+    for the pilot to `Config.compliance_authority`. A second registration for the
+    same owner fails on the `init` PDA rather than silently re-issuing. See
+    `docs/architecture.md` §4.2–4.3.
 11. **`workspace:*` depends on the package manager.** `apps/web`, `apps/merchant`,
     `packages/sdk` and `services/ai-level` reference each other with
     `"workspace:*"`, which is a pnpm / Yarn-Berry protocol, **not** npm's. Whoever
@@ -118,3 +116,7 @@ implemented.** Solana devnet only, test data only, no real money.
 | `.env.example` | every assignment is empty; devnet/default notes live only in comments |
 | Brand asset | only `fiapact-board-v3.png` copied; no source markdown copied |
 | `.atl/` untouched | yes (and git-ignored) |
+| `.codegraph/` ignored | yes, added to `.gitignore` as derived local state |
+| `repo/`, `AGENTS copy.md`, `PACK-INFO.md`, `TREE.txt` | left untracked, unmodified, not committed |
+| Rust compile / `anchor build` | **not run** — no `cargo`/`rustc` on this machine and installation is not authorized |
+| `anchor test` | **not run** — same missing toolchain, no `node_modules` |

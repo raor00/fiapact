@@ -83,16 +83,12 @@ records what happened to it.
 
 **Seeds:** `["config"]`
 
-> `TODO(implementation)`: `Config` initialization is not among the seven
-> instructions of this pack. It needs a `initialize_platform` instruction (or a
-> deploy script) before any other instruction can run. Tracked in
-> `docs/STATUS.md` as an open item for Rafael.
+> **Implemented:** `initialize_platform` creates this PDA (§4.1). It runs once
+> per deployment, signed by the platform authority.
 >
-> **The same gap applies to `MerchantProfile` and `FunderProfile`:** the
-> instructions below *read* both attestation accounts, but no instruction creates
-> them. Either dedicated `register_merchant` / `register_funder` instructions
-> restricted to the attestor or compliance role, or an off-chain attestor flow —
-> not decided, not implemented. See `docs/STATUS.md` open question 10.
+> `MerchantProfile` and `FunderProfile` are created by `register_merchant`
+> (§4.2) and `register_funder` (§4.3), both restricted for the pilot to
+> `Config.compliance_authority`.
 
 ### 2.2 `MerchantProfile` (KYB)
 
@@ -105,10 +101,14 @@ records what happened to it.
 | `level` | `u8` | Confidence level (0–5). |
 | `frozen` | `bool` | Set by `freeze_line`. Blocks new Pacts and upgrades. |
 | `attested_gmv` | `u64` | Attested sales volume, base units. |
+| `cap_per_pact` | `u64` | Per-Pact cap granted by the attestor, base units. Enforced as `amount ≤ min(cap_per_pact, Config.global_pact_cap)`. |
 | `expires_at` | `i64` | Attestation expiry (unix seconds). |
 | `bump` | `u8` | PDA bump. |
 
 **Seeds:** `["merchant", merchant_owner]`
+
+> There is no tier table on chain. `Config` carries no per-tier caps; the only
+> hard caps are `cap_per_pact` here and `Config.global_pact_cap`.
 
 ### 2.3 `Score` (portable)
 
@@ -253,7 +253,8 @@ a sale.
 
 ## 4. Instructions
 
-Seven instructions in this pack. Common conventions:
+Ten instructions: three bootstrap instructions (implemented) and the seven Pact
+lifecycle instructions (stubs until their work unit lands). Common conventions:
 
 - All amounts are `u64` **base units** (devnet USDC, 6 decimals).
 - All token movement uses `spl_token::transfer_checked` with the mint checked
@@ -261,7 +262,57 @@ Seven instructions in this pack. Common conventions:
   balance changes.
 - Every state change emits exactly one event.
 
-### 4.1 `create_pact`
+### 4.1 `initialize_platform`
+
+| | |
+| --- | --- |
+| **Signers** | `authority` (platform authority) |
+| **Accounts** | `config` (init, seeds `["config"]`), `authority` (payer), `system_program` |
+| **Args** | `compliance_authority`, `usdc_mint`, `global_pact_cap`, `platform_fee_bps` |
+| **Checks** | `platform_fee_bps ≤ 10_000`; `compliance_authority` and `usdc_mint` are not the default pubkey |
+| **Writes** | `Config` (`authority =` signer, `paused = false`, bump) |
+| **Event** | `ConfigInitialized` |
+| **Errors** | `InvalidFeeBps`, `InvalidPubkey` |
+
+### 4.2 `register_merchant`
+
+| | |
+| --- | --- |
+| **Signers** | `attestor` — for the pilot exactly `Config.compliance_authority` |
+| **Accounts** | `config` (read), `attestor` (payer), `merchant_profile` (init, seeds `["merchant", owner]`), `score` (init, seeds `["score", owner]`), `system_program` |
+| **Args** | `merchant_owner`, `kyb_hash[32]`, `tier`, `initial_level`, `attested_gmv`, `cap_per_pact`, `expires_at` |
+| **Checks** | attestor is the compliance authority; `merchant_owner` not default; `tier ≤ MAX_TIER`; `initial_level ≤ MAX_LEVEL`; `cap_per_pact > 0`; `expires_at > now` |
+| **Writes** | `MerchantProfile` (`frozen = false`), `Score` (level = `initial_level`, counters 0, `history_hash` zeroed) |
+| **Event** | `AttestationIssued` (`role = ROLE_MERCHANT`) |
+| **Errors** | `UnauthorizedCompliance`, `InvalidPubkey`, `InvalidTier`, `InvalidLevel`, `InvalidCap`, `InvalidExpiry` |
+
+A second registration for the same owner fails with the framework account-already-in-use
+error: the profile PDA is `init`, so an attestation is issued once and then updated by
+`update_score` / `freeze_line`, never silently re-issued.
+
+### 4.3 `register_funder`
+
+| | |
+| --- | --- |
+| **Signers** | `attestor` — for the pilot exactly `Config.compliance_authority` |
+| **Accounts** | `config` (read), `attestor` (payer), `funder_profile` (init, seeds `["funder", owner]`), `system_program` |
+| **Args** | `funder_owner`, `kyc_hash[32]`, `screening_hash[32]`, `tier`, `sanctioned`, `limit_per_pact`, `screened_at`, `expires_at` |
+| **Checks** | attestor is the compliance authority; `funder_owner` not default; `tier ≤ MAX_TIER`; `limit_per_pact > 0`; `expires_at > now` |
+| **Writes** | `FunderProfile` |
+| **Event** | `AttestationIssued` (`role = ROLE_FUNDER`, `sanctioned` recorded verbatim) |
+| **Errors** | `UnauthorizedCompliance`, `InvalidPubkey`, `InvalidTier`, `InvalidCap`, `InvalidExpiry` |
+
+A `sanctioned = true` verdict is stored as-is, not rejected on the way in: the
+record must show what was screened. It blocks money later — `fund_pact` refuses a
+sanctioned funder with `ScreeningRejected`.
+
+`ScreeningRecorded` is deliberately **not** emitted here. Its `provider` field is
+a code for a screening vendor that is an off-chain deployment choice, and the
+verdict already travels in `AttestationIssued.sanctioned`; inventing a provider
+code on chain would be fiction. The screening receipt itself is referenced by
+`screening_hash`.
+
+### 4.4 `create_pact`
 
 | | |
 | --- | --- |
@@ -273,7 +324,7 @@ Seven instructions in this pack. Common conventions:
 | **Event** | `PactCreated` |
 | **Errors** | `PlatformPaused`, `MerchantNotVerified`, `LineFrozen`, `ZeroAmount`, `CapExceeded`, `WrongSupplier`, `InvalidRepayTerms` |
 
-### 4.2 `fund_pact`
+### 4.5 `fund_pact`
 
 | | |
 | --- | --- |
@@ -288,7 +339,7 @@ Seven instructions in this pack. Common conventions:
 > One funder per Pact. Multi-funder is **phase 2** and needs a licensed partner;
 > it is not implemented, not even partially, in this weekend's program.
 
-### 4.3 `pay_supplier`
+### 4.6 `pay_supplier`
 
 | | |
 | --- | --- |
@@ -302,7 +353,7 @@ Seven instructions in this pack. Common conventions:
 
 This is the product, not a detail: the merchant never receives the capital.
 
-### 4.4 `repay_split` — rail A
+### 4.7 `repay_split` — rail A
 
 | | |
 | --- | --- |
@@ -317,7 +368,7 @@ This is the product, not a detail: the merchant never receives the capital.
 
 Atomicity is the claim: there is no "settlement later" and no operator step.
 
-### 4.5 `daily_close` — rail B
+### 4.8 `daily_close` — rail B
 
 | | |
 | --- | --- |
@@ -332,7 +383,7 @@ Atomicity is the claim: there is no "settlement later" and no operator step.
 If the deadline passes without settlement, `DailyClose.state = Overdue` and an
 officer may call `freeze_line`.
 
-### 4.6 `freeze_line`
+### 4.9 `freeze_line`
 
 | | |
 | --- | --- |
@@ -346,7 +397,7 @@ officer may call `freeze_line`.
 
 Never moves tokens. Never callable by the AI agent — the agent has no signer.
 
-### 4.7 `update_score`
+### 4.10 `update_score`
 
 | | |
 | --- | --- |
@@ -369,7 +420,8 @@ Frozen from 6000 upward; never renumber after a released build.
 | 6000–6009 | Platform / config | `PlatformPaused`, `UnauthorizedAuthority`, `UnauthorizedCompliance`, `WrongMint` |
 | 6010–6019 | Onboarding / compliance | `MerchantNotVerified`, `FunderNotVerified`, `ScreeningRejected`, `LineFrozen`, `CapExceeded` |
 | 6020–6029 | Pact lifecycle | `InvalidPactState`, `AlreadyFunded`, `NotFunded`, `NotThePactFunder`, `WrongSupplier`, `TermsNotConfirmed`, `ZeroAmount`, `MathOverflow`, `PactClosed` |
-| 6030–6039 | Settlement | `DuplicateSaleNonce`, `SaleNonceOutOfOrder`, `InvalidRepayTerms`, `CloseAlreadySettled`, `WrongCloseDate`, `InsufficientEscrow` |
+| 6030–6035 | Settlement | `DuplicateSaleNonce`, `SaleNonceOutOfOrder`, `InvalidRepayTerms`, `CloseAlreadySettled`, `WrongCloseDate`, `InsufficientEscrow` |
+| 6036–6049 | Bootstrap / attestations | `InvalidFeeBps`, `InvalidPubkey`, `InvalidTier`, `InvalidLevel`, `InvalidExpiry`, `InvalidCap` |
 | 6099 | Skeleton | `NotImplemented` |
 
 ---
@@ -383,6 +435,16 @@ Frozen from 6000 upward; never renumber after a released build.
 No PII in any event: hashes, amounts, states, roles, timestamps. The funder panel
 and an audit page rebuild history from signatures alone, so no indexer is
 required for the demo.
+
+Event shapes that carry role-specific fields:
+
+- `ConfigInitialized` records `global_pact_cap` and `platform_fee_bps`, so the
+  deployed parameters are auditable from the signature alone.
+- `AttestationIssued.role` is `ROLE_MERCHANT = 0` or `ROLE_FUNDER = 1`
+  (append-only encoding). `cap_amount` is `MerchantProfile.cap_per_pact` for a
+  merchant and `FunderProfile.limit_per_pact` for a funder. `level` is the
+  merchant level and is `0` for a funder, which has no level. `sanctioned` is the
+  funder screening verdict and is `false` for a merchant.
 
 ---
 

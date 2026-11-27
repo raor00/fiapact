@@ -11,6 +11,9 @@ use anchor_lang::prelude::*;
 /// Maximum confidence level a merchant can reach. Design value, not regulatory.
 pub const MAX_LEVEL: u8 = 5;
 
+/// Maximum verification tier (0..=2). Tier caps are design values, not regulatory.
+pub const MAX_TIER: u8 = 2;
+
 /// Confidence grade, mapped to a letter in the UI (A..D).
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
 pub enum Grade {
@@ -105,6 +108,9 @@ pub struct MerchantProfile {
     pub frozen: bool,
     /// Attested cumulative attested sales volume, USDC base units.
     pub attested_gmv: u64,
+    /// Per-Pact cap granted by the attestor, USDC base units. Set from the
+    /// off-chain review; enforced as `amount <= min(cap_per_pact, Config.global_pact_cap)`.
+    pub cap_per_pact: u64,
     /// Attestation expiry, unix seconds.
     pub expires_at: i64,
     pub bump: u8,

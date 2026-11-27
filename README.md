@@ -145,8 +145,10 @@ program, and the one that declared a mint instead was the exception.
 | Many funders per Pact; the platform buys and resells the risk | — | — | ● needs a licensed partner | ⛔ out of scope |
 | Solana Attestation Service, Token-2022 receipt, supplier-less lines, public infrastructure API | — | — | ● | ⛔ out of scope |
 
-`●` = the claim applies · `—` = not claimed. **Nothing is implemented today:** every
-row is skeleton-only, and no row may be advertised as working before it is.
+`●` = the claim applies · `—` = not claimed. **Every row above is still
+skeleton-only.** Only the platform/profile bootstrap instructions
+(`initialize_platform`, `register_merchant`, `register_funder`) are implemented;
+no row may be advertised as working before it is.
 
 ---
 

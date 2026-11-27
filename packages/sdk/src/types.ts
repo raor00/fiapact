@@ -50,6 +50,8 @@ export interface MerchantProfileAccount {
   level: number;
   frozen: boolean;
   attestedGmv: bigint;
+  /** Per-Pact cap granted by the attestor. Enforced with `min(cap, globalPactCap)`. */
+  capPerPact: bigint;
   expiresAt: number;
   bump: number;
 }

@@ -1,6 +1,7 @@
 # Data model — what is on chain, what is not
 
-**Pre-hackathon skeleton.** Shapes are agreed; nothing is implemented.
+**Pre-hackathon skeleton.** Shapes are agreed. The bootstrap instructions are
+implemented; the Pact lifecycle is still stubbed.
 
 The design rule is one sentence: **the chain holds facts, amounts, states and
 hashes — never a person, never a document, never a business identifier in clear
@@ -55,6 +56,7 @@ erDiagram
     u8 level
     bool frozen
     u64 attested_gmv
+    u64 cap_per_pact
     i64 expires_at
   }
 
@@ -205,8 +207,10 @@ framework. See `docs/compliance.md`.
 
 ## 6. Open questions for Rafael
 
-1. `Config` initialization has no home in the seven instructions of this pack.
-   Needs `initialize_platform` or a deploy-time bootstrap. **Open.**
+1. `Config` initialization: **resolved in the implementation.**
+   `initialize_platform` creates `Config` once per deployment, and
+   `register_merchant` / `register_funder` create the two profile PDAs. No
+   deploy script writes state out of band. See `docs/architecture.md` §4.1–4.3.
 2. Salt storage for `kyb_hash`: where does it live, and who can read it during
    the demo? **Open.**
 3. Do we store the sanctions *verdict* on chain (`sanctioned: bool`) or only its

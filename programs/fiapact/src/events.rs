@@ -12,18 +12,33 @@ pub struct ConfigInitialized {
     pub authority: Pubkey,
     pub compliance_authority: Pubkey,
     pub usdc_mint: Pubkey,
+    pub global_pact_cap: u64,
+    pub platform_fee_bps: u16,
     pub at: i64,
 }
+
+/// Role of the subject of [`AttestationIssued`]. Append-only encoding.
+pub const ROLE_MERCHANT: u8 = 0;
+pub const ROLE_FUNDER: u8 = 1;
 
 /// KYC/KYB attestation issued (merchant or funder). No documents, only hashes.
 #[event]
 pub struct AttestationIssued {
     pub subject: Pubkey,
+    /// `ROLE_MERCHANT` or `ROLE_FUNDER`.
     pub role: u8,
     pub tier: u8,
     pub file_hash: [u8; 32],
     pub expires_at: i64,
     pub attestor: Pubkey,
+    /// Cap granted by this attestation: `MerchantProfile.cap_per_pact` for a
+    /// merchant, `FunderProfile.limit_per_pact` for a funder.
+    pub cap_amount: u64,
+    /// Merchant confidence level. A funder has no level, so this is `0` there.
+    pub level: u8,
+    /// Screening verdict. Only a funder is screened, so this is `false` for a
+    /// merchant; the attestation itself does not carry a sanctions result.
+    pub sanctioned: bool,
     pub at: i64,
 }
 

@@ -1,4 +1,4 @@
-//! Fiapact — Anchor program (SKELETON).
+//! Fiapact — Anchor program.
 //!
 //! DEVNET ONLY. Test data only. No real money, ever, in this repository.
 //!
@@ -9,9 +9,11 @@
 //!   3. every sale splits atomically, in the same transaction, or not at all;
 //!   4. a missed daily close freezes the merchant line.
 //!
-//! STATUS: every instruction body is a stub that returns `Ok(())` with a
-//! `TODO(impl)` block describing the checks it must enforce. Nothing is
-//! implemented until Rafael gives GO. Reference: docs/architecture.md.
+//! STATUS: bootstrap implemented, Pact lifecycle still stubbed.
+//!   - Implemented: `initialize_platform`, `register_merchant`, `register_funder`.
+//!   - Stubbed: every other instruction returns `Ok(())` with a `TODO(impl)`
+//!     block describing the checks it must enforce.
+//! Reference: docs/architecture.md, specs/001-core-implementation.md.
 
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
@@ -32,6 +34,165 @@ declare_id!("Fiapact111111111111111111111111111111111111");
 pub mod fiapact {
     use super::*;
 
+    /// Initialize the platform-wide `Config` PDA. Runs once per deployment.
+    ///
+    /// Signers: `authority` (the platform authority). It is the only account
+    /// allowed to pause the platform or change its parameters, and it cannot
+    /// move Pact funds.
+    ///
+    /// Pilot rule: `compliance_authority` is the ONLY account allowed to issue
+    /// attestations (`register_merchant`, `register_funder`) and to freeze a
+    /// line. `authority` and `compliance_authority` are separate roles.
+    pub fn initialize_platform(
+        ctx: Context<InitializePlatform>,
+        compliance_authority: Pubkey,
+        usdc_mint: Pubkey,
+        global_pact_cap: u64,
+        platform_fee_bps: u16,
+    ) -> Result<()> {
+        require!(platform_fee_bps <= 10_000, FiapactError::InvalidFeeBps);
+        require!(
+            compliance_authority != Pubkey::default(),
+            FiapactError::InvalidPubkey
+        );
+        require!(usdc_mint != Pubkey::default(), FiapactError::InvalidPubkey);
+
+        let config = &mut ctx.accounts.config;
+        config.authority = ctx.accounts.authority.key();
+        config.compliance_authority = compliance_authority;
+        config.usdc_mint = usdc_mint;
+        config.paused = false;
+        config.global_pact_cap = global_pact_cap;
+        config.platform_fee_bps = platform_fee_bps;
+        config.bump = ctx.bumps.config;
+
+        emit!(ConfigInitialized {
+            authority: config.authority,
+            compliance_authority,
+            usdc_mint,
+            global_pact_cap,
+            platform_fee_bps,
+            at: Clock::get()?.unix_timestamp,
+        });
+
+        Ok(())
+    }
+
+    /// Issue the merchant KYB attestation: creates `MerchantProfile` and the
+    /// portable `Score` in one instruction.
+    ///
+    /// Signers: `attestor`, restricted to `Config.compliance_authority` for the
+    /// pilot. No documents are stored: `kyb_hash` is a SHA-256 of the KYB file.
+    ///
+    /// `cap_per_pact` is the per-merchant cap the attestor grants from the
+    /// off-chain review. It can never exceed `Config.global_pact_cap` at draw
+    /// time: `create_pact` enforces `amount <= min(cap_per_pact, global_pact_cap)`.
+    pub fn register_merchant(
+        ctx: Context<RegisterMerchant>,
+        args: RegisterMerchantArgs,
+    ) -> Result<()> {
+        require!(
+            args.merchant_owner != Pubkey::default(),
+            FiapactError::InvalidPubkey
+        );
+        require!(args.tier <= MAX_TIER, FiapactError::InvalidTier);
+        require!(args.initial_level <= MAX_LEVEL, FiapactError::InvalidLevel);
+        require!(args.cap_per_pact > 0, FiapactError::InvalidCap);
+
+        let now = Clock::get()?.unix_timestamp;
+        require!(args.expires_at > now, FiapactError::InvalidExpiry);
+
+        let attestor = ctx.accounts.attestor.key();
+
+        let profile = &mut ctx.accounts.merchant_profile;
+        profile.owner = args.merchant_owner;
+        profile.attestor = attestor;
+        profile.kyb_hash = args.kyb_hash;
+        profile.tier = args.tier;
+        profile.level = args.initial_level;
+        profile.frozen = false;
+        profile.attested_gmv = args.attested_gmv;
+        profile.cap_per_pact = args.cap_per_pact;
+        profile.expires_at = args.expires_at;
+        profile.bump = ctx.bumps.merchant_profile;
+
+        let score = &mut ctx.accounts.score;
+        score.merchant = args.merchant_owner;
+        score.level = args.initial_level;
+        score.on_time_payments = 0;
+        score.closed_pacts = 0;
+        score.history_hash = [0u8; 32];
+        score.updated_at = now;
+        score.bump = ctx.bumps.score;
+
+        emit!(AttestationIssued {
+            subject: args.merchant_owner,
+            role: ROLE_MERCHANT,
+            tier: args.tier,
+            file_hash: args.kyb_hash,
+            expires_at: args.expires_at,
+            attestor,
+            cap_amount: args.cap_per_pact,
+            level: args.initial_level,
+            sanctioned: false,
+            at: now,
+        });
+
+        Ok(())
+    }
+
+    /// Issue the funder KYC/AML attestation: creates `FunderProfile`.
+    ///
+    /// Signers: `attestor`, restricted to `Config.compliance_authority` for the
+    /// pilot. Only hashes reach the chain: `kyc_hash` and `screening_hash`.
+    ///
+    /// A `true` sanctions verdict is recorded as-is and blocks funding later
+    /// (`fund_pact` rejects a sanctioned funder with `ScreeningRejected`). The
+    /// verdict is never silently dropped on the way in.
+    pub fn register_funder(
+        ctx: Context<RegisterFunder>,
+        args: RegisterFunderArgs,
+    ) -> Result<()> {
+        require!(
+            args.funder_owner != Pubkey::default(),
+            FiapactError::InvalidPubkey
+        );
+        require!(args.tier <= MAX_TIER, FiapactError::InvalidTier);
+        require!(args.limit_per_pact > 0, FiapactError::InvalidCap);
+
+        let now = Clock::get()?.unix_timestamp;
+        require!(args.expires_at > now, FiapactError::InvalidExpiry);
+
+        let attestor = ctx.accounts.attestor.key();
+
+        let profile = &mut ctx.accounts.funder_profile;
+        profile.owner = args.funder_owner;
+        profile.attestor = attestor;
+        profile.kyc_hash = args.kyc_hash;
+        profile.screening_hash = args.screening_hash;
+        profile.tier = args.tier;
+        profile.sanctioned = args.sanctioned;
+        profile.limit_per_pact = args.limit_per_pact;
+        profile.screened_at = args.screened_at;
+        profile.expires_at = args.expires_at;
+        profile.bump = ctx.bumps.funder_profile;
+
+        emit!(AttestationIssued {
+            subject: args.funder_owner,
+            role: ROLE_FUNDER,
+            tier: args.tier,
+            file_hash: args.kyc_hash,
+            expires_at: args.expires_at,
+            attestor,
+            cap_amount: args.limit_per_pact,
+            level: 0,
+            sanctioned: args.sanctioned,
+            at: now,
+        });
+
+        Ok(())
+    }
+
     /// Create a Pact for one closed order: invoice hash, supplier wallet,
     /// amount, term, discount, suggested level and grade.
     ///
@@ -43,7 +204,8 @@ pub mod fiapact {
         // TODO(impl) checks:
         //   - Config.paused == false                       -> PlatformPaused
         //   - MerchantProfile exists, not frozen, not expired -> MerchantNotVerified / LineFrozen
-        //   - args.amount > 0 and <= min(tier_cap, global_pact_cap) -> ZeroAmount / CapExceeded
+        //   - args.amount > 0 and <= min(profile.cap_per_pact, config.global_pact_cap)
+        //                                                  -> ZeroAmount / CapExceeded
         //   - args.supplier != merchant                    -> WrongSupplier
         //   - args.repay_bps > 0 && <= 10_000              -> InvalidRepayTerms
         //   - args.level <= MerchantProfile.level (no self-upgrade) -> CapExceeded
@@ -189,6 +351,44 @@ pub mod fiapact {
 // ---------------------------------------------------------------------------
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
+pub struct RegisterMerchantArgs {
+    /// Merchant wallet that will own the profile and sign `create_pact`.
+    pub merchant_owner: Pubkey,
+    /// SHA-256 of the KYB file. No PII, no business ID in the clear.
+    pub kyb_hash: [u8; 32],
+    /// Verification tier (0..=MAX_TIER).
+    pub tier: u8,
+    /// Confidence level granted at onboarding (0..=MAX_LEVEL).
+    pub initial_level: u8,
+    /// Attested sales volume, USDC base units.
+    pub attested_gmv: u64,
+    /// Per-Pact cap granted by the attestor, USDC base units. Must be > 0.
+    pub cap_per_pact: u64,
+    /// Attestation expiry, unix seconds. Must be in the future.
+    pub expires_at: i64,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
+pub struct RegisterFunderArgs {
+    /// Funder wallet that will sign `fund_pact`.
+    pub funder_owner: Pubkey,
+    /// SHA-256 of the KYC file. No documents on chain.
+    pub kyc_hash: [u8; 32],
+    /// SHA-256 of the source-of-funds / sanctions screening receipt.
+    pub screening_hash: [u8; 32],
+    /// Verification tier (0..=MAX_TIER).
+    pub tier: u8,
+    /// Screening verdict. `true` is recorded and blocks funding later.
+    pub sanctioned: bool,
+    /// Per-Pact limit for this funder, USDC base units. Must be > 0.
+    pub limit_per_pact: u64,
+    /// When the screening was last run, unix seconds.
+    pub screened_at: i64,
+    /// Attestation expiry, unix seconds. Must be in the future.
+    pub expires_at: i64,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct CreatePactArgs {
     /// Merchant-chosen sequence number, unique per merchant.
     pub pact_id: u64,
@@ -230,6 +430,82 @@ pub struct UpdateScoreArgs {
 // ---------------------------------------------------------------------------
 // Account contexts
 // ---------------------------------------------------------------------------
+
+#[derive(Accounts)]
+pub struct InitializePlatform<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+
+    #[account(
+        init,
+        payer = authority,
+        space = 8 + Config::INIT_SPACE,
+        seeds = [b"config"],
+        bump,
+    )]
+    pub config: Account<'info, Config>,
+
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+#[instruction(args: RegisterMerchantArgs)]
+pub struct RegisterMerchant<'info> {
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    /// Pilot rule: only the compliance authority may issue attestations.
+    #[account(
+        mut,
+        constraint = attestor.key() == config.compliance_authority @ FiapactError::UnauthorizedCompliance,
+    )]
+    pub attestor: Signer<'info>,
+
+    #[account(
+        init,
+        payer = attestor,
+        space = 8 + MerchantProfile::INIT_SPACE,
+        seeds = [b"merchant", args.merchant_owner.as_ref()],
+        bump,
+    )]
+    pub merchant_profile: Account<'info, MerchantProfile>,
+
+    #[account(
+        init,
+        payer = attestor,
+        space = 8 + Score::INIT_SPACE,
+        seeds = [b"score", args.merchant_owner.as_ref()],
+        bump,
+    )]
+    pub score: Account<'info, Score>,
+
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+#[instruction(args: RegisterFunderArgs)]
+pub struct RegisterFunder<'info> {
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    /// Pilot rule: only the compliance authority may issue attestations.
+    #[account(
+        mut,
+        constraint = attestor.key() == config.compliance_authority @ FiapactError::UnauthorizedCompliance,
+    )]
+    pub attestor: Signer<'info>,
+
+    #[account(
+        init,
+        payer = attestor,
+        space = 8 + FunderProfile::INIT_SPACE,
+        seeds = [b"funder", args.funder_owner.as_ref()],
+        bump,
+    )]
+    pub funder_profile: Account<'info, FunderProfile>,
+
+    pub system_program: Program<'info, System>,
+}
 
 #[derive(Accounts)]
 #[instruction(args: CreatePactArgs)]

@@ -25,9 +25,61 @@ describe("fiapact", () => {
   const INVOICE_HASH = Buffer.alloc(32, 7);
   const DEMO_AMOUNT = new anchor.BN(100_000_000); // 100 USDC (6 decimals), test tokens
 
+  // Attestation fixtures. Hashes are placeholder buffers, not real documents.
+  const KYB_HASH = Buffer.alloc(32, 11);
+  const KYC_HASH = Buffer.alloc(32, 12);
+  const SCREENING_HASH = Buffer.alloc(32, 13);
+  const CAP_PER_PACT = new anchor.BN(50_000_000); // 50 USDC, design value for tests only
+  const FUNDER_LIMIT = new anchor.BN(200_000_000); // 200 USDC, design value for tests only
+
   before(async () => {
     // TODO: create the test mint authority, devnet USDC ATA fixtures and the
     // attestor keypair from the local validator/LiteSVM signer set.
+    // The test keypairs must be DISTINCT (authority, compliance authority,
+    // merchant, funder, supplier): no constraint may be relaxed for an alias.
+  });
+
+  it.skip("initialize_platform creates Config and rejects a fee above 10_000 bps", async () => {
+    // TODO: call initialize_platform(authority, complianceAuthority, usdcMint,
+    // globalPactCap, platformFeeBps), then assert:
+    //   - the Config PDA ["config"] exists with authority == signer,
+    //     complianceAuthority, usdcMint, globalPactCap, platformFeeBps and
+    //     paused == false
+    //   - ConfigInitialized emitted with the same values
+    // Negative cases:
+    //   - platformFeeBps = 10_001 fails with InvalidFeeBps (6036)
+    //   - complianceAuthority = PublicKey.default fails with InvalidPubkey
+    //   - a second call fails on the init PDA (framework account-in-use error)
+  });
+
+  it.skip("register_merchant stores the profile, the score and the cap", async () => {
+    // TODO: call register_merchant as the compliance authority with
+    // KYB_HASH, tier 1, initialLevel 1, attestedGmv, CAP_PER_PACT and a future
+    // expiry, then assert:
+    //   - MerchantProfile["merchant", merchant] exists with owner, attestor ==
+    //     compliance authority, kybHash, tier, level, frozen == false,
+    //     attestedGmv, capPerPact, expiresAt
+    //   - Score["score", merchant] exists with level == initialLevel, counters 0
+    //   - AttestationIssued emitted with role == 0 and capAmount == CAP_PER_PACT
+    // Negative cases:
+    //   - a non-compliance signer fails with UnauthorizedCompliance
+    //   - tier 3 fails with InvalidTier; initialLevel 6 fails with InvalidLevel
+    //   - capPerPact 0 fails with InvalidCap
+    //   - expiresAt in the past fails with InvalidExpiry
+  });
+
+  it.skip("register_funder records the verdict and a sanctioned funder cannot fund", async () => {
+    // TODO: call register_funder as the compliance authority with KYC_HASH,
+    // SCREENING_HASH, tier 1, sanctioned false, FUNDER_LIMIT, screenedAt and a
+    // future expiry, then assert:
+    //   - FunderProfile["funder", funder] exists with every field set
+    //   - AttestationIssued emitted with role == 1, capAmount == FUNDER_LIMIT,
+    //     sanctioned == false
+    // Negative cases:
+    //   - limitPerPact 0 fails with InvalidCap; a past expiry fails with InvalidExpiry
+    //   - a second register_funder for the same owner fails on the init PDA
+    //   - after registering a sanctioned funder (verdict recorded verbatim),
+    //     fund_pact fails with ScreeningRejected
   });
 
   it.skip("create_pact stores the Pact and an empty escrow", async () => {
