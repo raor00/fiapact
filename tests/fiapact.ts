@@ -12,12 +12,14 @@
  * and every one of them is expected to pass or fail on its own merits the first
  * time they run. Nothing here was observed green, and nothing is claimed to be.
  *
- * Harness: `anchor test` → ts-mocha → LiteSVM / local validator.
+ * Harness: `anchor test --provider.cluster localnet` → ts-mocha → the ephemeral
+ * local validator Anchor spawns. The TypeScript client for Anchor 1.2.2 is
+ * `@anchor-lang/core`, not the retired `@coral-xyz/anchor`.
  * Instructions are built with `@fiapact/sdk`, which mirrors the program without a
  * generated IDL, and state is read back with the same SDK's account readers.
  */
 
-import * as anchor from "@coral-xyz/anchor";
+import * as anchor from "@anchor-lang/core";
 import { assert } from "chai";
 import {
   Keypair,

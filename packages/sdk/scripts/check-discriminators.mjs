@@ -19,7 +19,11 @@
  *      caught even if every name were capitalized consistently;
  *   3. the SDK name set equals the `pub fn` set inside the program's `#[program]`;
  *   4. the discriminator function itself hashes `global:<name>` (compared against
- *      an independent `node:crypto` digest when the runtime can load the module).
+ *      an independent `node:crypto` digest when the runtime can load the module);
+ *   5. when `target/idl/fiapact.json` exists (an `anchor build` has run), every SDK
+ *      digest must equal the `discriminator` array the compiler emitted. This is
+ *      the only check that compares against the real program instead of a
+ *      reimplementation of the rule.
  *
  * Dependency-free. Needs Node with TypeScript type stripping for step 4 only; if
  * that is unavailable the first three checks still run and step 4 says so.
@@ -37,6 +41,7 @@ const repoRoot = join(here, "..", "..", "..");
 const instructionsPath = join(repoRoot, "packages/sdk/src/instructions.ts");
 const programPath = join(repoRoot, "programs/fiapact/src/lib.rs");
 const discriminatorPath = join(repoRoot, "packages/sdk/src/discriminator.ts");
+const idlPath = join(repoRoot, "target/idl/fiapact.json");
 
 const failures = [];
 const pass = (label, detail = "") => console.log(`ok   ${label}${detail ? ` — ${detail}` : ""}`);
@@ -165,6 +170,39 @@ if (discriminatorModule) {
     }
   }
   if (mismatches === 0) pass("digests match node:crypto", "12 instructions + 4 accounts");
+}
+
+// 5. the generated IDL, when a build has produced one
+let idl = null;
+try {
+  idl = JSON.parse(await readFile(idlPath, "utf8"));
+} catch {
+  console.log("skip generated IDL check — run `anchor build` to enable it");
+}
+if (idl && discriminatorModule) {
+  let mismatches = 0;
+  for (const instruction of idl.instructions) {
+    const ours = hex(await discriminatorModule.instructionDiscriminator(instruction.name));
+    const emitted = Buffer.from(instruction.discriminator ?? []).toString("hex");
+    if (ours !== emitted) {
+      mismatches += 1;
+      fail("generated IDL instruction", `${instruction.name}: sdk ${ours} !== idl ${emitted}`);
+    }
+  }
+  for (const account of idl.accounts) {
+    const ours = hex(await discriminatorModule.accountDiscriminator(account.name));
+    const emitted = Buffer.from(account.discriminator ?? []).toString("hex");
+    if (ours !== emitted) {
+      mismatches += 1;
+      fail("generated IDL account", `${account.name}: sdk ${ours} !== idl ${emitted}`);
+    }
+  }
+  if (mismatches === 0) {
+    pass(
+      "matches the generated IDL",
+      `${idl.instructions.length} instructions + ${idl.accounts.length} accounts`,
+    );
+  }
 }
 
 if (failures.length > 0) {
