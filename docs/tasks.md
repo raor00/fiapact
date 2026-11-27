@@ -32,7 +32,7 @@ an escrow, pays the supplier, splits a sale and freezes a line.
 | F1 | Scaffold + `Config` bootstrap (`initialize_platform`), devnet params | `@program` | 2h | — | `Config` PDA created on a local validator; `cluster` reads `devnet` in `Anchor.toml` |
 | F2 | `create_pact` + `Pact` / `PactEscrow` init, seeds, caps | `@program` | 3h | F1 | Test creates a Pact; a second call with the same `pact_id` fails; `amount > cap` fails with `CapExceeded` |
 | F3 | `fund_pact` with `transfer_checked` + mint check | `@program` | 2h | F2 | Vault balance increases by exactly `amount`; wrong mint fails with `WrongMint`; unverified funder fails |
-| F4 | `pay_supplier` signed by the escrow PDA | `@program` | 2h | F3 | Supplier ATA increases; merchant ATA unchanged; any other supplier fails with `WrongSupplier` |
+| F4 | `pay_supplier` signed by the vault-authority PDA | `@program` | 2h | F3 | Supplier ATA increases; merchant ATA unchanged; any other supplier fails with `WrongSupplier` |
 | F5 | `repay_split` + `SaleReceipt` replay guard | `@program` | 3h | F4 | Split math matches basis points; replaying a nonce fails with `DuplicateSaleNonce`; state moves to `Repaying` |
 | F6 | `daily_close` + `DailyClose` date rule (America/Caracas) | `@program` | 2h | F5 | A close for today settles; a close for the wrong date fails; double settle fails |
 | F7 | `freeze_line` + `update_score` | `@program` | 2h | F2 | Non-compliance signer fails; frozen line blocks a new Pact; a repayment still lands while frozen |

@@ -9,8 +9,9 @@
 //!   3. every sale splits atomically, in the same transaction, or not at all;
 //!   4. a missed daily close freezes the merchant line.
 //!
-//! STATUS: bootstrap implemented, Pact lifecycle still stubbed.
-//!   - Implemented: `initialize_platform`, `register_merchant`, `register_funder`.
+//! STATUS: bootstrap and Pact creation implemented; funding and settlement stubbed.
+//!   - Implemented: `initialize_platform`, `register_merchant`, `register_funder`,
+//!     `create_pact`, `confirm_terms`.
 //!   - Stubbed: every other instruction returns `Ok(())` with a `TODO(impl)`
 //!     block describing the checks it must enforce.
 //! Reference: docs/architecture.md, specs/001-core-implementation.md.
@@ -199,21 +200,114 @@ pub mod fiapact {
     /// Signers: `merchant` (human who uploads the order).
     /// The terms are a PROPOSAL here. A human must confirm them before the Pact
     /// becomes fundable, and the level suggester (rules or AI) never signs.
+    ///
+    /// Also creates the escrow record and the program-derived token vault, so a
+    /// Pact never depends on an externally created token account.
     pub fn create_pact(ctx: Context<CreatePact>, args: CreatePactArgs) -> Result<()> {
-        let _ = &ctx;
-        // TODO(impl) checks:
-        //   - Config.paused == false                       -> PlatformPaused
-        //   - MerchantProfile exists, not frozen, not expired -> MerchantNotVerified / LineFrozen
-        //   - args.amount > 0 and <= min(profile.cap_per_pact, config.global_pact_cap)
-        //                                                  -> ZeroAmount / CapExceeded
-        //   - args.supplier != merchant                    -> WrongSupplier
-        //   - args.repay_bps > 0 && <= 10_000              -> InvalidRepayTerms
-        //   - args.level <= MerchantProfile.level (no self-upgrade) -> CapExceeded
-        // TODO(impl) writes:
-        //   - init Pact (seeds ["pact", merchant, pact_id]) state = Draft
-        //   - init PactEscrow (seeds ["pact-escrow", pact]) all counters zero
-        //   - emit PactCreated
-        let _ = args;
+        let config = &ctx.accounts.config;
+        let profile = &ctx.accounts.merchant_profile;
+        let merchant = ctx.accounts.merchant.key();
+        let now = Clock::get()?.unix_timestamp;
+
+        require!(!config.paused, FiapactError::PlatformPaused);
+        require!(profile.expires_at > now, FiapactError::MerchantNotVerified);
+        require!(!profile.frozen, FiapactError::LineFrozen);
+        require!(args.amount > 0, FiapactError::ZeroAmount);
+        require!(args.supplier != merchant, FiapactError::WrongSupplier);
+
+        // Per-Pact cap: the attested merchant cap bounded by the global cap.
+        // There is no tier table on chain.
+        let cap = core::cmp::min(profile.cap_per_pact, config.global_pact_cap);
+        require!(args.amount <= cap, FiapactError::CapExceeded);
+
+        // Level is a proposal: never above the attested level (no self-upgrade)
+        // and never above MAX_LEVEL.
+        require!(
+            args.level <= profile.level && args.level <= MAX_LEVEL,
+            FiapactError::CapExceeded
+        );
+
+        require!(args.term_days > 0, FiapactError::InvalidTerm);
+        require!(args.discount_bps <= 10_000, FiapactError::InvalidDiscountBps);
+        require!(
+            args.repay_bps
+                .checked_add(config.platform_fee_bps)
+                .map_or(false, |total| total <= 10_000),
+            FiapactError::InvalidRepayTerms
+        );
+
+        let pact_key = ctx.accounts.pact.key();
+
+        let pact = &mut ctx.accounts.pact;
+        pact.pact_id = args.pact_id;
+        pact.merchant = merchant;
+        // No funder until fund_pact. One funder per Pact on this build.
+        pact.funder = Pubkey::default();
+        pact.supplier = args.supplier;
+        pact.invoice_hash = args.invoice_hash;
+        pact.amount = args.amount;
+        pact.term_days = args.term_days;
+        pact.discount_bps = args.discount_bps;
+        pact.repay_bps = args.repay_bps;
+        pact.level = args.level;
+        pact.grade = args.grade;
+        pact.state = PactState::Draft;
+        pact.created_at = now;
+        pact.funded_at = 0;
+        pact.closed_at = 0;
+        pact.terms_attestor = args.terms_attestor;
+        // First sale of this Pact must use nonce 1.
+        pact.next_sale_nonce = 1;
+        pact.bump = ctx.bumps.pact;
+
+        let escrow = &mut ctx.accounts.pact_escrow;
+        escrow.pact = pact_key;
+        escrow.mint = config.usdc_mint;
+        escrow.deposited = 0;
+        escrow.released_to_supplier = 0;
+        escrow.repaid = 0;
+        // Outstanding stays zero until the funder deposits: the platform is not
+        // on the hook for a Draft or Listed Pact.
+        escrow.outstanding = 0;
+        escrow.bump = ctx.bumps.pact_escrow;
+
+        emit!(PactCreated {
+            pact: pact_key,
+            pact_id: args.pact_id,
+            merchant,
+            supplier: args.supplier,
+            invoice_hash: args.invoice_hash,
+            amount: args.amount,
+            term_days: args.term_days,
+            discount_bps: args.discount_bps,
+            repay_bps: args.repay_bps,
+            level: args.level,
+            at: now,
+        });
+
+        Ok(())
+    }
+
+    /// Confirm the proposed terms, the human step between `Draft` and `Listed`.
+    ///
+    /// Signers: `Pact.terms_attestor`, which for the pilot must also be
+    /// `Config.compliance_authority`. The transition is one way: a Pact in any
+    /// state other than `Draft` is rejected, and there is no un-confirm.
+    pub fn confirm_terms(ctx: Context<ConfirmTerms>) -> Result<()> {
+        let pact = &mut ctx.accounts.pact;
+        require!(
+            pact.state == PactState::Draft,
+            FiapactError::InvalidPactState
+        );
+
+        pact.state = PactState::Listed;
+
+        emit!(TermsConfirmed {
+            pact: pact.key(),
+            terms_attestor: ctx.accounts.attestor.key(),
+            at: Clock::get()?.unix_timestamp,
+        });
+
         Ok(())
     }
 
@@ -253,7 +347,7 @@ pub mod fiapact {
         //   - vault.mint == Config.usdc_mint                -> WrongMint
         // TODO(impl) writes:
         //   - spl_token::transfer_checked(vault -> supplier_ata, Pact.amount)
-        //     signed by the escrow authority PDA
+        //     signed by the vault-authority PDA ["pact-authority", pact]
         //   - Pact.state = SupplierPaid, PactEscrow.released_to_supplier += amount
         //   - emit SupplierPaid
         Ok(())
@@ -516,16 +610,13 @@ pub struct CreatePact<'info> {
     #[account(seeds = [b"config"], bump = config.bump)]
     pub config: Account<'info, Config>,
 
+    /// Merchant profile. The seed binds `owner` to the signing merchant, so no
+    /// other profile can be substituted for this signer.
     #[account(
-        mut,
         seeds = [b"merchant", merchant.key().as_ref()],
         bump = merchant_profile.bump,
-        has_one = owner,
     )]
     pub merchant_profile: Account<'info, MerchantProfile>,
-
-    /// CHECK: the merchant owner, validated by `has_one = owner` above.
-    pub owner: UncheckedAccount<'info>,
 
     #[account(
         init,
@@ -545,7 +636,46 @@ pub struct CreatePact<'info> {
     )]
     pub pact_escrow: Account<'info, PactEscrow>,
 
+    /// Program-derived escrow vault. Never an externally creatable token account:
+    /// the address is the `pact-vault` PDA and only the `pact-authority` PDA can
+    /// sign for it.
+    #[account(
+        init,
+        payer = merchant,
+        seeds = [b"pact-vault", pact.key().as_ref()],
+        bump,
+        token::mint = usdc_mint,
+        token::authority = vault_authority,
+    )]
+    pub vault: Account<'info, TokenAccount>,
+
+    /// CHECK: PDA that owns the vault token account. Validated by its seeds.
+    #[account(seeds = [b"pact-authority", pact.key().as_ref()], bump)]
+    pub vault_authority: UncheckedAccount<'info>,
+
+    /// Devnet USDC mint of the vault. Pinned to `Config.usdc_mint`.
+    #[account(address = config.usdc_mint)]
+    pub usdc_mint: Account<'info, Mint>,
+
+    pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct ConfirmTerms<'info> {
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    #[account(mut)]
+    pub pact: Account<'info, Pact>,
+
+    /// Pilot rule: the confirming human must be the Pact-level terms attestor
+    /// and, on this build, that attestor must be `Config.compliance_authority`.
+    #[account(
+        constraint = attestor.key() == pact.terms_attestor @ FiapactError::UnauthorizedAuthority,
+        constraint = attestor.key() == config.compliance_authority @ FiapactError::UnauthorizedCompliance,
+    )]
+    pub attestor: Signer<'info>,
 }
 
 #[derive(Accounts)]
@@ -572,12 +702,19 @@ pub struct FundPact<'info> {
     #[account(mut, token::mint = config.usdc_mint)]
     pub funder_ata: Account<'info, TokenAccount>,
 
-    #[account(mut, token::mint = config.usdc_mint, token::authority = escrow_authority)]
+    /// The deterministic `pact-vault` PDA created by `create_pact`.
+    #[account(
+        mut,
+        seeds = [b"pact-vault", pact.key().as_ref()],
+        bump,
+        token::mint = config.usdc_mint,
+        token::authority = vault_authority,
+    )]
     pub vault: Account<'info, TokenAccount>,
 
     /// CHECK: PDA that owns the vault token account. Validated by the seed.
-    #[account(seeds = [b"escrow-authority", pact.key().as_ref()], bump)]
-    pub escrow_authority: UncheckedAccount<'info>,
+    #[account(seeds = [b"pact-authority", pact.key().as_ref()], bump)]
+    pub vault_authority: UncheckedAccount<'info>,
 
     pub usdc_mint: Account<'info, Mint>,
     pub token_program: Program<'info, Token>,
@@ -602,7 +739,14 @@ pub struct PaySupplier<'info> {
     )]
     pub pact_escrow: Account<'info, PactEscrow>,
 
-    #[account(mut, token::mint = config.usdc_mint, token::authority = escrow_authority)]
+    /// The deterministic `pact-vault` PDA created by `create_pact`.
+    #[account(
+        mut,
+        seeds = [b"pact-vault", pact.key().as_ref()],
+        bump,
+        token::mint = config.usdc_mint,
+        token::authority = vault_authority,
+    )]
     pub vault: Account<'info, TokenAccount>,
 
     /// CHECK: must equal `Pact.supplier`. Checked in the handler.
@@ -612,8 +756,8 @@ pub struct PaySupplier<'info> {
     pub supplier_ata: Account<'info, TokenAccount>,
 
     /// CHECK: PDA that signs the vault transfer. Validated by the seed.
-    #[account(seeds = [b"escrow-authority", pact.key().as_ref()], bump)]
-    pub escrow_authority: UncheckedAccount<'info>,
+    #[account(seeds = [b"pact-authority", pact.key().as_ref()], bump)]
+    pub vault_authority: UncheckedAccount<'info>,
 
     pub token_program: Program<'info, Token>,
 }

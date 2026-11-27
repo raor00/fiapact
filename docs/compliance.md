@@ -158,7 +158,7 @@ Kept short and honest, because the research is explicit about the risk:
    below it, originator and beneficiary name and wallet are still required.
    Whether Venezuela adopted its own threshold is **[unverified]**.
 7. **KYB formalities** for a non-bank platform are **[unverified]**. The business
-   ID hash already travels in `KycRecord`/`MerchantProfile`.
+   ID hash already travels in `FunderProfile`/`MerchantProfile`.
 
 **Every item above is roadmap. None of it is claimed as done.**
 

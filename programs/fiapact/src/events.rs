@@ -58,6 +58,15 @@ pub struct PactCreated {
     pub at: i64,
 }
 
+/// A human confirmed the proposed terms, so the Pact is now listable.
+#[event]
+pub struct TermsConfirmed {
+    pub pact: Pubkey,
+    /// The signer that confirmed, always `Pact.terms_attestor`.
+    pub terms_attestor: Pubkey,
+    pub at: i64,
+}
+
 /// A named funder deposited into the Pact escrow.
 #[event]
 pub struct PactFunded {

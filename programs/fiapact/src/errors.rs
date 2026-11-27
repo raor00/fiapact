@@ -81,6 +81,12 @@ pub enum FiapactError {
     #[msg("Cap or limit must be greater than zero")]
     InvalidCap = 6041,
 
+    // --- Pact terms ---------------------------------------------------------
+    #[msg("Discount basis points must be at most 10_000")]
+    InvalidDiscountBps = 6042,
+    #[msg("Term must be at least one day")]
+    InvalidTerm = 6043,
+
     // --- tests / placeholders ---------------------------------------------
     #[msg("Not implemented yet (pre-hackathon skeleton)")]
     NotImplemented = 6099,

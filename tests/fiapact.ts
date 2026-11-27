@@ -82,17 +82,46 @@ describe("fiapact", () => {
     //     fund_pact fails with ScreeningRejected
   });
 
-  it.skip("create_pact stores the Pact and an empty escrow", async () => {
-    // TODO: call create_pact, then assert:
-    //   - Pact.state == Draft
-    //   - Pact.invoice_hash == INVOICE_HASH
-    //   - Pact.supplier == declared supplier
-    //   - PactEscrow.deposited == 0 && outstanding == 0
-    //   - evento PactCreated emitted
+  it.skip("create_pact stores the Pact, an empty escrow and the vault", async () => {
+    // TODO: call create_pact(merchant, args), then assert:
+    //   - Pact.state == Draft, Pact.funder == PublicKey.default
+    //   - Pact.invoice_hash == INVOICE_HASH, Pact.supplier == declared supplier
+    //   - Pact.next_sale_nonce == 1, Pact.created_at != 0
+    //   - PactEscrow.deposited == 0 && outstanding == 0 && repaid == 0
+    //   - PactEscrow.mint == Config.usdc_mint
+    //   - the vault account is at pactVaultPda(programId, pact) (NOT an ATA)
+    //   - the vault's owner/authority is vaultAuthorityPda(programId, pact)
+    //   - the vault mint == Config.usdc_mint, vault amount == 0
+    //   - PactCreated emitted with the same terms
+    // Negative cases (each must fail and create no accounts):
+    //   - Config.paused == true                  -> PlatformPaused
+    //   - MerchantProfile expired               -> MerchantNotVerified
+    //   - MerchantProfile.frozen == true        -> LineFrozen
+    //   - amount == 0                           -> ZeroAmount
+    //   - supplier == merchant                  -> WrongSupplier
+    //   - amount > min(cap_per_pact, global_cap) -> CapExceeded
+    //   - level > MerchantProfile.level          -> CapExceeded (no self-upgrade)
+    //   - term_days == 0                        -> InvalidTerm
+    //   - discount_bps == 10_001                -> InvalidDiscountBps
+    //   - repay_bps + platform_fee_bps > 10_000 -> InvalidRepayTerms
+    //   - usdc_mint != Config.usdc_mint         -> WrongMint
+  });
+
+  it.skip("confirm_terms moves Draft to Listed only for the terms attestor", async () => {
+    // Fixture: a Draft Pact created with termsAttestor == compliance authority.
+    // TODO: call confirm_terms signed by the terms attestor, then assert:
+    //   - Pact.state == Listed
+    //   - TermsConfirmed emitted with pact and termsAttestor
+    //   - no token account balance changed (this instruction moves no money)
+    // Negative cases:
+    //   - a second confirm_terms on the same Pact -> InvalidPactState
+    //   - a signer that is not Pact.terms_attestor -> UnauthorizedAuthority
+    //   - a Pact whose terms_attestor != Config.compliance_authority
+    //     -> UnauthorizedCompliance
   });
 
   it.skip("fund_pact rejects an unverified or sanctioned funder", async () => {
-    // TODO: assert FunderNotVerified when the KycRecord is missing, and
+    // TODO: assert FunderNotVerified when the FunderProfile is missing, and
     // ScreeningRejected when FunderProfile.sanctioned == true.
   });
 

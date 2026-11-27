@@ -94,6 +94,7 @@ erDiagram
     u8 state
     i64 created_at
     i64 funded_at
+    u64 next_sale_nonce
   }
 
   PACT_ESCROW {
@@ -180,7 +181,9 @@ any struct: the disbursement goes there, not to the merchant.
 
 - `SaleReceipt` PDA existence **is** the replay guard. There is no separate
   "used nonces" set: if the account exists, the nonce is burned.
-- Nonces are per Pact, strictly increasing.
+- Nonces are per Pact, strictly increasing. `Pact.next_sale_nonce` starts at `1`
+  and is the single source of truth: a sale must use exactly that value, so a
+  duplicate and an out-of-order jump fail before any receipt is initialized.
 
 ### Enums are append-only
 

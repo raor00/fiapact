@@ -100,6 +100,8 @@ export interface PactAccount {
   fundedAt: number;
   closedAt: number;
   termsAttestor: PubkeyString;
+  /** Next sale nonce. Starts at 1 and increments on every recorded sale. */
+  nextSaleNonce: bigint;
   bump: number;
 }
 

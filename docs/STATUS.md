@@ -27,9 +27,10 @@ devnet only, test data only, no real money.
 | Root config: `Anchor.toml` (devnet), `Cargo.toml`, `package.json`, `rust-toolchain.toml`, `tsconfig.json` | ✅ skeleton |
 | `.gitignore` (`.env*`, `*keypair*.json`, `id.json`, `target/`, `node_modules/`, `.anchor/`) | ✅ written |
 | `.env.example` with every value empty | ✅ written |
-| `programs/fiapact/` — `lib.rs`, `state.rs`, `errors.rs`, `events.rs` | ⚠️ bootstrap implemented, Pact lifecycle stubbed |
+| `programs/fiapact/` — `lib.rs`, `state.rs`, `errors.rs`, `events.rs` | ⚠️ bootstrap + Pact creation implemented; funding and settlement stubbed |
 | `initialize_platform`, `register_merchant`, `register_funder` | ✅ implemented (no build or test run yet) |
-| `tests/fiapact.ts` — one test per instruction, all `it.skip` | ✅ skeleton (3 bootstrap cases added, still skipped) |
+| `create_pact`, `confirm_terms`, program-derived `pact-vault` | ✅ implemented (no build or test run yet) |
+| `tests/fiapact.ts` — one test per instruction, all `it.skip` | ✅ skeleton (5 implemented-instruction cases added, still skipped) |
 | `apps/web/` — 5 route stubs + README | ✅ skeleton |
 | `apps/merchant/` — 4 route stubs + README | ✅ skeleton |
 | `packages/sdk/` — types, PDAs, instruction stubs, Solana Pay helpers + README | ✅ skeleton |
@@ -43,7 +44,7 @@ devnet only, test data only, no real money.
 
 | Item | Why it is blocked | Where tracked |
 | --- | --- | --- |
-| Implement the remaining instruction bodies (Pact lifecycle) | Skeleton rule: only the bootstrap work unit has a GO so far | `docs/architecture.md` §4.4–4.10, `docs/tasks.md` |
+| Implement the remaining instruction bodies (funding, disbursement, settlement, freeze, score) | Skeleton rule: only the reviewed work units have a GO so far | `docs/architecture.md` §4.6–4.11, `docs/tasks.md` |
 | `anchor deploy` to devnet + real program ID | Rule 6; burns a program ID | `docs/tasks.md` F10 |
 | `solana-keygen new`, `solana airdrop` | Rule 6; creates key material | `scripts/setup-devnet.sh` (prints only) |
 | `npm install` / pin dependency versions | Rule 6; network-heavy | every `package.json` says `TODO_PIN_BEFORE_INSTALL` |
@@ -79,15 +80,10 @@ devnet only, test data only, no real money.
 8. **POS connector.** A real connector is out of scope; the demo may use a seeded
    export, which must be said out loud in the video.
    `docs/onboarding-merchant.md` §6.
-9. **No `Draft -> Listed` transition exists.** `create_pact` writes `Draft` and
-   `fund_pact` requires `Listed`, but no instruction moves a Pact between them
-   after the human confirms the terms. So today nothing can become fundable. Two
-   consistent designs, one decision: (a) `create_pact` runs **after** the
-   off-chain human confirmation and writes `Listed` directly, or (b) a separate
-   `confirm_terms` instruction signed by the confirming human moves
-   `Draft -> Listed`. (b) leaves an on-chain record of *who* confirmed, which is
-   what the compliance story claims; (a) is a smaller build.
-   See `docs/architecture.md` §3 note.
+9. ~~No `Draft -> Listed` transition exists.~~ **Resolved:** `confirm_terms`
+   moves `Draft -> Listed`, signed by `Pact.terms_attestor`, which for the pilot
+   must be `Config.compliance_authority`. The chosen design is (b): an on-chain
+   record of *who* confirmed. See `docs/architecture.md` §3 and §4.5.
 10. ~~No instruction initializes `MerchantProfile` / `FunderProfile`.~~
     **Resolved:** `register_merchant` and `register_funder` do it, both restricted
     for the pilot to `Config.compliance_authority`. A second registration for the

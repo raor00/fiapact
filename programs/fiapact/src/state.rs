@@ -183,10 +183,16 @@ pub struct Pact {
     pub closed_at: i64,
     /// Attestor signature over the proposed terms.
     pub terms_attestor: Pubkey,
+    /// Next sale nonce for this Pact. Starts at 1 and increments on every
+    /// recorded sale; a sale must use exactly this value, so a duplicate or an
+    /// out-of-order nonce is rejected before any receipt PDA is created.
+    pub next_sale_nonce: u64,
     pub bump: u8,
 }
 
-/// Escrow accounting for one Pact. The token vault is a separate ATA.
+/// Escrow accounting for one Pact. The token vault is a separate PDA token
+/// account, seeds `["pact-vault", pact]`, owned by the authority PDA
+/// `["pact-authority", pact]`.
 ///
 /// Seeds: `["pact-escrow", pact]`
 #[account]

@@ -55,9 +55,23 @@ export const pactEscrowPda = (programId: PublicKey, pact: PublicKey) =>
     programId,
   );
 
-export const escrowAuthorityPda = (programId: PublicKey, pact: PublicKey) =>
+/**
+ * Escrow vault token account, seeds `["pact-vault", pact]`. Created by
+ * `create_pact`; never an externally creatable ATA.
+ */
+export const pactVaultPda = (programId: PublicKey, pact: PublicKey) =>
   PublicKey.findProgramAddressSync(
-    [Buffer.from("escrow-authority"), pact.toBuffer()],
+    [Buffer.from("pact-vault"), pact.toBuffer()],
+    programId,
+  );
+
+/**
+ * Authority of the escrow vault, seeds `["pact-authority", pact]`. The only
+ * signer for a vault transfer; the funder never holds it.
+ */
+export const vaultAuthorityPda = (programId: PublicKey, pact: PublicKey) =>
+  PublicKey.findProgramAddressSync(
+    [Buffer.from("pact-authority"), pact.toBuffer()],
     programId,
   );
 

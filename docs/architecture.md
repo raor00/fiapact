@@ -159,6 +159,7 @@ records what happened to it.
 | `state` | `PactState` | `Draft → Listed → Funded → SupplierPaid → Repaying → Repaid` plus `Frozen`, `Defaulted`. |
 | `created_at`, `funded_at`, `closed_at` | `i64` | Timestamps. |
 | `terms_attestor` | `Pubkey` | Attestor signature over the proposed terms. |
+| `next_sale_nonce` | `u64` | Next sale nonce. Starts at `1`; every sale must use exactly this value, then it increments. |
 | `bump` | `u8` | PDA bump. |
 
 **Seeds:** `["pact", merchant, pact_id.to_le_bytes()]`
@@ -177,9 +178,18 @@ records what happened to it.
 
 **Seeds:** `["pact-escrow", pact]`
 
-The **token vault** itself is a plain SPL token account whose authority is the
-PDA `["escrow-authority", pact]`. Only the program can sign for it. That is the
-difference between "the platform holds your money" and "the program holds it".
+The **token vault** is a program-derived SPL token account, **not** an externally
+creatable ATA:
+
+| | Seeds | Meaning |
+| --- | --- | --- |
+| vault token account | `["pact-vault", pact]` | Holds the funded principal. Created by `create_pact`. |
+| vault authority | `["pact-authority", pact]` | The only signer for a vault transfer. |
+
+Only the program can sign for the vault, and its address is deterministic: an ATA
+the funder could create would let someone substitute an account of their own
+choosing. That is the difference between "the platform holds your money" and "the
+program holds it".
 
 ### 2.7 `DailyClose`
 
@@ -237,24 +247,19 @@ incoming repayment: money that arrives while frozen still reduces `outstanding`.
 That asymmetry is the whole point — freezing must never make it rational to hide
 a sale.
 
-> **Known coherence gap — not implemented.** The diagram shows
-> `Draft --> Listed: human confirms terms`, but **no instruction performs that
-> transition**. `create_pact` writes `Draft` and `fund_pact` requires `Listed`, so
-> today nothing can become fundable. Two ways out, and Rafael picks one:
-> (a) `create_pact` is called only **after** the off-chain human confirmation and
-> writes `Listed` directly (one fewer instruction, one fewer on-chain step), or
-> (b) a separate `confirm_terms` instruction, signed by the confirming human,
-> moves `Draft → Listed`. Option (b) leaves an on-chain trace of *who* confirmed,
-> which is what the compliance story claims; option (a) is a smaller build. Until
-> this is decided, treat the state machine as aspirational, not as behaviour.
-> Tracked in `docs/STATUS.md` open questions.
+> **Implemented:** `confirm_terms` (§4.5) performs `Draft → Listed`, signed by
+> `Pact.terms_attestor`, which on this build must also be
+> `Config.compliance_authority`. There is no un-confirm, and `Draft` has no other
+> exit: a Pact whose terms nobody confirms simply never becomes fundable.
 
 ---
 
 ## 4. Instructions
 
-Ten instructions: three bootstrap instructions (implemented) and the seven Pact
-lifecycle instructions (stubs until their work unit lands). Common conventions:
+Eleven instructions are declared: five implemented (three bootstrap plus Pact
+creation and terms confirmation) and six still stubbed for funding, disbursement,
+the two settlement rails, freeze and score. `record_offchain_sale` from the core
+spec lands with its own work unit. Common conventions:
 
 - All amounts are `u64` **base units** (devnet USDC, 6 decimals).
 - All token movement uses `spl_token::transfer_checked` with the mint checked
@@ -317,19 +322,38 @@ code on chain would be fiction. The screening receipt itself is referenced by
 | | |
 | --- | --- |
 | **Signers** | `merchant` (the human who uploads the closed order) |
-| **Accounts** | `config` (read), `merchant_profile` (write: counters), `pact` (init), `pact_escrow` (init), `system_program` |
+| **Accounts** | `config` (read), `merchant_profile` (read, seeds bind it to the signer), `pact` (init), `pact_escrow` (init), `vault` (init token account, seeds `["pact-vault", pact]`), `vault_authority` (PDA `["pact-authority", pact]`), `usdc_mint` (pinned to `Config.usdc_mint`), `token_program`, `system_program` |
 | **Args** | `pact_id`, `invoice_hash[32]`, `supplier`, `amount`, `term_days`, `discount_bps`, `repay_bps`, `level`, `grade`, `terms_attestor` |
-| **Checks** | `!Config.paused`; merchant profile exists, not frozen, not expired; `amount > 0` and `≤ min(tier_cap, global_pact_cap)`; `supplier != merchant`; `repay_bps` in `(0, 10_000]`; `level ≤ MerchantProfile.level` (no self-upgrade) |
-| **Writes** | `Pact` (`state = Draft`), `PactEscrow` (all counters zero) |
+| **Checks** | `!Config.paused`; merchant profile not frozen and not expired; `amount > 0` and `≤ min(MerchantProfile.cap_per_pact, Config.global_pact_cap)`; `supplier != merchant`; `term_days > 0`; `discount_bps ≤ 10_000`; `repay_bps + platform_fee_bps ≤ 10_000`; `level ≤ MerchantProfile.level` (no self-upgrade) and `≤ MAX_LEVEL` levels |
+| **Writes** | `Pact` (`state = Draft`, `next_sale_nonce = 1`, `funder` unset), `PactEscrow` (mint set, all counters zero, `outstanding = 0`), vault token account |
 | **Event** | `PactCreated` |
-| **Errors** | `PlatformPaused`, `MerchantNotVerified`, `LineFrozen`, `ZeroAmount`, `CapExceeded`, `WrongSupplier`, `InvalidRepayTerms` |
+| **Errors** | `PlatformPaused`, `MerchantNotVerified`, `LineFrozen`, `ZeroAmount`, `CapExceeded`, `WrongSupplier`, `InvalidTerm`, `InvalidDiscountBps`, `InvalidRepayTerms`, `WrongMint` |
 
-### 4.5 `fund_pact`
+The vault is created here, not at funding time: the address is derived from the
+Pact, so a Pact can never point at a token account someone else controls.
+
+### 4.5 `confirm_terms`
+
+| | |
+| --- | --- |
+| **Signers** | `attestor` — must equal `Pact.terms_attestor` **and**, for the pilot, `Config.compliance_authority` |
+| **Accounts** | `config` (read), `pact` (write), `attestor` |
+| **Args** | none |
+| **Checks** | `Pact.state == Draft`; signer is the terms attestor; terms attestor is the compliance authority |
+| **Writes** | `Pact.state = Listed` |
+| **Event** | `TermsConfirmed` |
+| **Errors** | `InvalidPactState`, `UnauthorizedAuthority`, `UnauthorizedCompliance` |
+
+This is the human step the compliance story claims: a named account, not the AI
+agent, moves a Pact into the funder marketplace. It moves no tokens and cannot be
+reversed.
+
+### 4.6 `fund_pact`
 
 | | |
 | --- | --- |
 | **Signers** | `funder` |
-| **Accounts** | `config`, `funder_profile` (read), `pact` (write), `pact_escrow` (write), `funder_ata`, `vault`, `escrow_authority` (PDA), `usdc_mint`, `token_program` |
+| **Accounts** | `config`, `funder_profile` (read), `pact` (write), `pact_escrow` (write), `funder_ata`, `vault` (seeds `["pact-vault", pact]`), `vault_authority` (PDA `["pact-authority", pact]`), `usdc_mint`, `token_program` |
 | **Args** | `amount` |
 | **Checks** | `!Config.paused`; `Pact.state == Listed`; funder profile exists, `!sanctioned`, not expired; `amount ≤ min(FunderProfile.limit_per_pact, Pact.amount)`; `vault.mint == Config.usdc_mint` |
 | **Writes** | USDC `funder_ata → vault`; `Pact.funder`, `state = Funded`, `funded_at`; `PactEscrow.deposited += amount`, `outstanding += amount` |
@@ -339,21 +363,21 @@ code on chain would be fiction. The screening receipt itself is referenced by
 > One funder per Pact. Multi-funder is **phase 2** and needs a licensed partner;
 > it is not implemented, not even partially, in this weekend's program.
 
-### 4.6 `pay_supplier`
+### 4.7 `pay_supplier`
 
 | | |
 | --- | --- |
 | **Signers** | `funder` (platform authority allowed as a fallback operator) |
-| **Accounts** | `config`, `pact` (write), `pact_escrow` (write), `vault`, `supplier` (must equal `Pact.supplier`), `supplier_ata`, `escrow_authority` (PDA), `token_program` |
+| **Accounts** | `config`, `pact` (write), `pact_escrow` (write), `vault` (seeds `["pact-vault", pact]`), `supplier` (must equal `Pact.supplier`), `supplier_ata`, `vault_authority` (PDA `["pact-authority", pact]`), `token_program` |
 | **Args** | none |
 | **Checks** | `Pact.state == Funded`; `supplier.key() == Pact.supplier`; `vault.amount ≥ Pact.amount`; mint matches |
-| **Writes** | USDC `vault → supplier_ata`, signed by the escrow authority PDA; `state = SupplierPaid`; `PactEscrow.released_to_supplier += amount` |
+| **Writes** | USDC `vault → supplier_ata`, signed by the vault authority PDA; `state = SupplierPaid`; `PactEscrow.released_to_supplier += amount` |
 | **Event** | `SupplierPaid` |
 | **Errors** | `InvalidPactState`, `WrongSupplier`, `InsufficientEscrow`, `WrongMint` |
 
 This is the product, not a detail: the merchant never receives the capital.
 
-### 4.7 `repay_split` — rail A
+### 4.8 `repay_split` — rail A
 
 | | |
 | --- | --- |
@@ -368,7 +392,7 @@ This is the product, not a detail: the merchant never receives the capital.
 
 Atomicity is the claim: there is no "settlement later" and no operator step.
 
-### 4.8 `daily_close` — rail B
+### 4.9 `daily_close` — rail B
 
 | | |
 | --- | --- |
@@ -383,7 +407,7 @@ Atomicity is the claim: there is no "settlement later" and no operator step.
 If the deadline passes without settlement, `DailyClose.state = Overdue` and an
 officer may call `freeze_line`.
 
-### 4.9 `freeze_line`
+### 4.10 `freeze_line`
 
 | | |
 | --- | --- |
@@ -397,7 +421,7 @@ officer may call `freeze_line`.
 
 Never moves tokens. Never callable by the AI agent — the agent has no signer.
 
-### 4.10 `update_score`
+### 4.11 `update_score`
 
 | | |
 | --- | --- |
@@ -421,16 +445,17 @@ Frozen from 6000 upward; never renumber after a released build.
 | 6010–6019 | Onboarding / compliance | `MerchantNotVerified`, `FunderNotVerified`, `ScreeningRejected`, `LineFrozen`, `CapExceeded` |
 | 6020–6029 | Pact lifecycle | `InvalidPactState`, `AlreadyFunded`, `NotFunded`, `NotThePactFunder`, `WrongSupplier`, `TermsNotConfirmed`, `ZeroAmount`, `MathOverflow`, `PactClosed` |
 | 6030–6035 | Settlement | `DuplicateSaleNonce`, `SaleNonceOutOfOrder`, `InvalidRepayTerms`, `CloseAlreadySettled`, `WrongCloseDate`, `InsufficientEscrow` |
-| 6036–6049 | Bootstrap / attestations | `InvalidFeeBps`, `InvalidPubkey`, `InvalidTier`, `InvalidLevel`, `InvalidExpiry`, `InvalidCap` |
+| 6036–6041 | Bootstrap / attestations | `InvalidFeeBps`, `InvalidPubkey`, `InvalidTier`, `InvalidLevel`, `InvalidExpiry`, `InvalidCap` |
+| 6042–6049 | Pact terms | `InvalidDiscountBps`, `InvalidTerm` |
 | 6099 | Skeleton | `NotImplemented` |
 
 ---
 
 ## 6. Events
 
-`ConfigInitialized`, `AttestationIssued`, `PactCreated`, `PactFunded`,
-`SupplierPaid`, `SaleSplit`, `DayClosed`, `LineFrozen`, `LevelUpdated`,
-`ScreeningRecorded`.
+`ConfigInitialized`, `AttestationIssued`, `PactCreated`, `TermsConfirmed`,
+`PactFunded`, `SupplierPaid`, `SaleSplit`, `DayClosed`, `LineFrozen`,
+`LevelUpdated`, `ScreeningRecorded`.
 
 No PII in any event: hashes, amounts, states, roles, timestamps. The funder panel
 and an audit page rebuild history from signatures alone, so no indexer is
@@ -438,6 +463,8 @@ required for the demo.
 
 Event shapes that carry role-specific fields:
 
+- `TermsConfirmed` records the Pact and the confirming attestor, so the answer to
+  "who made this fundable" is one signature lookup away.
 - `ConfigInitialized` records `global_pact_cap` and `platform_fee_bps`, so the
   deployed parameters are auditable from the signature alone.
 - `AttestationIssued.role` is `ROLE_MERCHANT = 0` or `ROLE_FUNDER = 1`
