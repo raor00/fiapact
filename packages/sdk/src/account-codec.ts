@@ -1,0 +1,287 @@
+/**
+ * Fiapact SDK — account layouts, dependency-free.
+ *
+ * Mirrors `programs/fiapact/src/state.rs` field by field. Each decoder expects the
+ * full account data (8-byte Anchor discriminator included), skips it, and reads
+ * fields in declaration order. Pubkeys come back as raw 32-byte arrays so this
+ * file imports nothing; `accounts.ts` wraps them into `PublicKey`.
+ *
+ * If one side changes, change both in the same commit.
+ */
+
+import { BorshReader } from "./borsh";
+
+export const ACCOUNT_DISCRIMINATOR_LENGTH = 8;
+
+export const PACT_STATES = [
+  "draft",
+  "listed",
+  "funded",
+  "supplierPaid",
+  "repaying",
+  "repaid",
+  "frozen",
+  "defaulted",
+] as const;
+
+export const CLOSE_STATES = ["open", "settled", "overdue"] as const;
+
+export const SALE_METHODS = ["solanaPay", "pagoMovil", "cash"] as const;
+
+export const GRADES = ["A", "B", "C", "D"] as const;
+
+export type DecodedPactState = (typeof PACT_STATES)[number];
+export type DecodedCloseState = (typeof CLOSE_STATES)[number];
+export type DecodedSaleMethod = (typeof SALE_METHODS)[number];
+export type DecodedGrade = (typeof GRADES)[number];
+
+export interface RawConfig {
+  authority: Uint8Array;
+  complianceAuthority: Uint8Array;
+  usdcMint: Uint8Array;
+  paused: boolean;
+  globalPactCap: bigint;
+  platformFeeBps: number;
+  bump: number;
+}
+
+export interface RawMerchantProfile {
+  owner: Uint8Array;
+  attestor: Uint8Array;
+  kybHash: Uint8Array;
+  tier: number;
+  level: number;
+  frozen: boolean;
+  attestedGmv: bigint;
+  capPerPact: bigint;
+  expiresAt: bigint;
+  bump: number;
+}
+
+export interface RawScore {
+  merchant: Uint8Array;
+  level: number;
+  onTimePayments: number;
+  closedPacts: number;
+  historyHash: Uint8Array;
+  updatedAt: bigint;
+  bump: number;
+}
+
+export interface RawFunderProfile {
+  owner: Uint8Array;
+  attestor: Uint8Array;
+  kycHash: Uint8Array;
+  screeningHash: Uint8Array;
+  tier: number;
+  sanctioned: boolean;
+  limitPerPact: bigint;
+  screenedAt: bigint;
+  expiresAt: bigint;
+  bump: number;
+}
+
+export interface RawPact {
+  pactId: bigint;
+  merchant: Uint8Array;
+  funder: Uint8Array;
+  supplier: Uint8Array;
+  invoiceHash: Uint8Array;
+  amount: bigint;
+  termDays: number;
+  discountBps: number;
+  repayBps: number;
+  level: number;
+  grade: DecodedGrade;
+  state: DecodedPactState;
+  createdAt: bigint;
+  fundedAt: bigint;
+  closedAt: bigint;
+  termsAttestor: Uint8Array;
+  nextSaleNonce: bigint;
+  bump: number;
+}
+
+export interface RawPactEscrow {
+  pact: Uint8Array;
+  mint: Uint8Array;
+  deposited: bigint;
+  releasedToSupplier: bigint;
+  repaid: bigint;
+  outstanding: bigint;
+  pendingRepayment: bigint;
+  bump: number;
+}
+
+export interface RawDailyClose {
+  pact: Uint8Array;
+  closeDate: number;
+  pendingAmount: bigint;
+  pendingFunderAmount: bigint;
+  pendingFeeAmount: bigint;
+  settledAmount: bigint;
+  state: DecodedCloseState;
+  saleCount: number;
+  openedAt: bigint;
+  settledAt: bigint;
+  bump: number;
+}
+
+export interface RawSaleReceipt {
+  pact: Uint8Array;
+  nonce: bigint;
+  amount: bigint;
+  method: DecodedSaleMethod;
+  repayAmount: bigint;
+  feeAmount: bigint;
+  recordedAt: bigint;
+  bump: number;
+}
+
+function reader(data: Uint8Array): BorshReader {
+  if (data.length < ACCOUNT_DISCRIMINATOR_LENGTH) {
+    throw new RangeError("fiapact: account data is shorter than a discriminator");
+  }
+  const r = new BorshReader(data);
+  r.fixed(ACCOUNT_DISCRIMINATOR_LENGTH);
+  return r;
+}
+
+function enumAt<T extends string>(
+  variants: readonly T[],
+  index: number,
+  label: string,
+): T {
+  const value = variants[index];
+  if (value === undefined) {
+    throw new RangeError(`fiapact: unknown ${label} variant ${index}`);
+  }
+  return value;
+}
+
+export function decodeConfig(data: Uint8Array): RawConfig {
+  const r = reader(data);
+  return {
+    authority: r.fixed(32),
+    complianceAuthority: r.fixed(32),
+    usdcMint: r.fixed(32),
+    paused: r.bool(),
+    globalPactCap: r.u64(),
+    platformFeeBps: r.u16(),
+    bump: r.u8(),
+  };
+}
+
+export function decodeMerchantProfile(data: Uint8Array): RawMerchantProfile {
+  const r = reader(data);
+  return {
+    owner: r.fixed(32),
+    attestor: r.fixed(32),
+    kybHash: r.fixed(32),
+    tier: r.u8(),
+    level: r.u8(),
+    frozen: r.bool(),
+    attestedGmv: r.u64(),
+    capPerPact: r.u64(),
+    expiresAt: r.i64(),
+    bump: r.u8(),
+  };
+}
+
+export function decodeScore(data: Uint8Array): RawScore {
+  const r = reader(data);
+  return {
+    merchant: r.fixed(32),
+    level: r.u8(),
+    onTimePayments: r.u32(),
+    closedPacts: r.u32(),
+    historyHash: r.fixed(32),
+    updatedAt: r.i64(),
+    bump: r.u8(),
+  };
+}
+
+export function decodeFunderProfile(data: Uint8Array): RawFunderProfile {
+  const r = reader(data);
+  return {
+    owner: r.fixed(32),
+    attestor: r.fixed(32),
+    kycHash: r.fixed(32),
+    screeningHash: r.fixed(32),
+    tier: r.u8(),
+    sanctioned: r.bool(),
+    limitPerPact: r.u64(),
+    screenedAt: r.i64(),
+    expiresAt: r.i64(),
+    bump: r.u8(),
+  };
+}
+
+export function decodePact(data: Uint8Array): RawPact {
+  const r = reader(data);
+  return {
+    pactId: r.u64(),
+    merchant: r.fixed(32),
+    funder: r.fixed(32),
+    supplier: r.fixed(32),
+    invoiceHash: r.fixed(32),
+    amount: r.u64(),
+    termDays: r.u16(),
+    discountBps: r.u16(),
+    repayBps: r.u16(),
+    level: r.u8(),
+    grade: enumAt(GRADES, r.u8(), "Grade"),
+    state: enumAt(PACT_STATES, r.u8(), "PactState"),
+    createdAt: r.i64(),
+    fundedAt: r.i64(),
+    closedAt: r.i64(),
+    termsAttestor: r.fixed(32),
+    nextSaleNonce: r.u64(),
+    bump: r.u8(),
+  };
+}
+
+export function decodePactEscrow(data: Uint8Array): RawPactEscrow {
+  const r = reader(data);
+  return {
+    pact: r.fixed(32),
+    mint: r.fixed(32),
+    deposited: r.u64(),
+    releasedToSupplier: r.u64(),
+    repaid: r.u64(),
+    outstanding: r.u64(),
+    pendingRepayment: r.u64(),
+    bump: r.u8(),
+  };
+}
+
+export function decodeDailyClose(data: Uint8Array): RawDailyClose {
+  const r = reader(data);
+  return {
+    pact: r.fixed(32),
+    closeDate: r.u32(),
+    pendingAmount: r.u64(),
+    pendingFunderAmount: r.u64(),
+    pendingFeeAmount: r.u64(),
+    settledAmount: r.u64(),
+    state: enumAt(CLOSE_STATES, r.u8(), "CloseState"),
+    saleCount: r.u32(),
+    openedAt: r.i64(),
+    settledAt: r.i64(),
+    bump: r.u8(),
+  };
+}
+
+export function decodeSaleReceipt(data: Uint8Array): RawSaleReceipt {
+  const r = reader(data);
+  return {
+    pact: r.fixed(32),
+    nonce: r.u64(),
+    amount: r.u64(),
+    method: enumAt(SALE_METHODS, r.u8(), "SaleMethod"),
+    repayAmount: r.u64(),
+    feeAmount: r.u64(),
+    recordedAt: r.i64(),
+    bump: r.u8(),
+  };
+}

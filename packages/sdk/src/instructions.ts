@@ -1,101 +1,612 @@
 /**
- * Fiapact SDK — instruction builders (SKELETON).
+ * Fiapact SDK — instruction builders.
  *
- * One function per program instruction. Every body throws `NotImplementedError`
- * on purpose: a stub that silently returns a made-up transaction is worse than
- * an honest failure.
+ * One builder per program instruction, with the account order copied from
+ * `programs/fiapact/src/lib.rs`. Two deliberate choices:
  *
- * TODO(impl): replace each body with the real Anchor method call
- * (`program.methods.createPact(...).accounts({...}).instruction()`), and keep
- * the account order identical to programs/fiapact/src/lib.rs.
+ * 1. Account metas are built explicitly instead of being resolved from an IDL.
+ *    Anchor's resolution needs a generated IDL, and there is none in this repo
+ *    (no `anchor build` has run). Explicit metas also keep signer/read-only flags
+ *    reviewable next to the program.
+ * 2. Instruction data is `sha256("global:<name>")[0..8] || borsh(args)`, assembled
+ *    by `args.ts`. No IDL, no code generation, no new dependency.
+ *
+ * Caveat that must be re-checked at the first real build: Anchor hashes the
+ * **IDL name**, which is camelCase. If the program rejects a builder with
+ * `InstructionFallbackNotFound`, `INSTRUCTION_NAMES` below is the single place to
+ * fix.
+ *
+ * DEVNET ONLY. A wrong RPC or a wrong mint is a defect, not a workaround.
  */
 
-import { PublicKey, TransactionInstruction } from "@solana/web3.js";
-import type {
-  CreatePactArgs,
-  RepaySplitArgs,
-  UpdateScoreArgs,
-} from "./types";
+import { PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
+import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import type { AccountMeta } from "@solana/web3.js";
 
-/** Thrown by every stubbed builder until the implementation lands. */
-export class NotImplementedError extends Error {
-  constructor(instruction: string) {
-    super(
-      `fiapact: ${instruction} is not implemented yet (pre-hackathon skeleton)`,
-    );
-    this.name = "NotImplementedError";
-  }
-}
+import {
+  encodeConfirmTermsArgs,
+  encodeCreatePactArgs,
+  encodeDailyCloseArgs,
+  encodeFreezeLineArgs,
+  encodeFundPactArgs,
+  encodeInitializePlatformArgs,
+  encodePaySupplierArgs,
+  encodeRecordOffchainSaleArgs,
+  encodeRegisterFunderArgs,
+  encodeRegisterMerchantArgs,
+  encodeRepaySplitArgs,
+  encodeUpdateScoreArgs,
+  GRADE_INDEX,
+  SALE_METHOD_INDEX,
+} from "./args";
+import type { RepaySplitPayload } from "./args";
+import {
+  configPda,
+  dailyClosePda,
+  funderProfilePda,
+  merchantProfilePda,
+  pactEscrowPda,
+  pactPda,
+  pactVaultPda,
+  saleReceiptPda,
+  scorePda,
+  vaultAuthorityPda,
+} from "./pdas";
+import { instructionDiscriminator } from "./discriminator";
+import { concatBytes } from "./borsh";
+import type { Grade, SaleMethod } from "./types";
+
+/**
+ * Anchor hashes these IDL names into the 8-byte discriminators. Keep them in sync
+ * with the program's instruction names (camelCase of each handler).
+ */
+export const INSTRUCTION_NAMES = {
+  initializePlatform: "initializePlatform",
+  registerMerchant: "registerMerchant",
+  registerFunder: "registerFunder",
+  createPact: "createPact",
+  confirmTerms: "confirmTerms",
+  fundPact: "fundPact",
+  paySupplier: "paySupplier",
+  repaySplit: "repaySplit",
+  recordOffchainSale: "recordOffchainSale",
+  dailyClose: "dailyClose",
+  freezeLine: "freezeLine",
+  updateScore: "updateScore",
+} as const;
 
 export interface ProgramContext {
   programId: PublicKey;
-  /** Devnet only. Guarded by the caller's config; never a mainnet RPC. */
-  connection: unknown;
+  /** Unused while building; the caller sends through its own provider. */
+  connection?: unknown;
 }
 
-/** create_pact — merchant creates the Pact with proposed terms. */
-export async function createPact(
-  _ctx: ProgramContext,
-  _args: CreatePactArgs,
+const meta = (
+  publicKey: PublicKey,
+  isSigner: boolean,
+  isWritable: boolean,
+): AccountMeta => ({ publicKey, isSigner, isWritable });
+
+async function build(
+  ctx: ProgramContext,
+  name: string,
+  payload: Uint8Array,
+  keys: AccountMeta[],
 ): Promise<TransactionInstruction> {
-  throw new NotImplementedError("create_pact");
+  const discriminator = await instructionDiscriminator(name);
+  return new TransactionInstruction({
+    programId: ctx.programId,
+    keys,
+    data: Buffer.from(concatBytes(discriminator, payload)),
+  });
 }
 
-/** fund_pact — one named, verified funder deposits devnet USDC into escrow. */
-export async function fundPact(
-  _ctx: ProgramContext,
-  _pact: PublicKey,
-  _amount: bigint,
-): Promise<TransactionInstruction> {
-  throw new NotImplementedError("fund_pact");
+const systemProgram = () => meta(SystemProgram.programId, false, false);
+const tokenProgram = () => meta(TOKEN_PROGRAM_ID, false, false);
+
+export interface InitializePlatformOptions {
+  authority: PublicKey;
+  complianceAuthority: PublicKey;
+  usdcMint: PublicKey;
+  globalPactCap: bigint;
+  platformFeeBps: number;
 }
 
-/** pay_supplier — release the escrow to the supplier wallet in the Pact. */
-export async function paySupplier(
-  _ctx: ProgramContext,
-  _pact: PublicKey,
+/** initialize_platform — creates `Config` once per deployment. */
+export function initializePlatform(
+  ctx: ProgramContext,
+  options: InitializePlatformOptions,
 ): Promise<TransactionInstruction> {
-  throw new NotImplementedError("pay_supplier");
+  const config = configPda(ctx.programId)[0];
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.initializePlatform,
+    encodeInitializePlatformArgs({
+      complianceAuthority: options.complianceAuthority.toBytes(),
+      usdcMint: options.usdcMint.toBytes(),
+      globalPactCap: options.globalPactCap,
+      platformFeeBps: options.platformFeeBps,
+    }),
+    [
+      meta(options.authority, true, true),
+      meta(config, false, true),
+      systemProgram(),
+    ],
+  );
 }
 
-/** repay_split — rail A: split one Solana Pay sale atomically. */
-export async function repaySplit(
-  _ctx: ProgramContext,
-  _pact: PublicKey,
-  _args: RepaySplitArgs,
-): Promise<TransactionInstruction> {
-  throw new NotImplementedError("repay_split");
+export interface RegisterMerchantOptions {
+  /** Must equal `Config.compliance_authority` and pays for the accounts. */
+  attestor: PublicKey;
+  merchantOwner: PublicKey;
+  kybHash: Uint8Array;
+  tier: number;
+  initialLevel: number;
+  attestedGmv: bigint;
+  capPerPact: bigint;
+  expiresAt: bigint;
 }
 
-/** daily_close — settle (or fail to settle) one Caracas business day. */
-export async function dailyClose(
-  _ctx: ProgramContext,
-  _pact: PublicKey,
-  _closeDate: number,
-  _settledAmount: bigint,
+/** register_merchant — issues the KYB attestation, profile and score. */
+export function registerMerchant(
+  ctx: ProgramContext,
+  options: RegisterMerchantOptions,
 ): Promise<TransactionInstruction> {
-  throw new NotImplementedError("daily_close");
+  const [config] = configPda(ctx.programId);
+  const [merchantProfile] = merchantProfilePda(
+    ctx.programId,
+    options.merchantOwner,
+  );
+  const [score] = scorePda(ctx.programId, options.merchantOwner);
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.registerMerchant,
+    encodeRegisterMerchantArgs({
+      merchantOwner: options.merchantOwner.toBytes(),
+      kybHash: options.kybHash,
+      tier: options.tier,
+      initialLevel: options.initialLevel,
+      attestedGmv: options.attestedGmv,
+      capPerPact: options.capPerPact,
+      expiresAt: options.expiresAt,
+    }),
+    [
+      meta(config, false, false),
+      meta(options.attestor, true, true),
+      meta(merchantProfile, false, true),
+      meta(score, false, true),
+      systemProgram(),
+    ],
+  );
 }
 
-/**
- * freeze_line — compliance officer freezes a merchant line and optionally a Pact.
- * The Pact, when present, travels as an optional account, not as an argument, so
- * the account frozen is always the account supplied.
- */
-export async function freezeLine(
-  _ctx: ProgramContext,
-  _merchant: PublicKey,
-  _reasonCode: number,
-  _pact?: PublicKey,
-): Promise<TransactionInstruction> {
-  throw new NotImplementedError("freeze_line");
+export interface RegisterFunderOptions {
+  /** Must equal `Config.compliance_authority` and pays for the account. */
+  attestor: PublicKey;
+  funderOwner: PublicKey;
+  kycHash: Uint8Array;
+  screeningHash: Uint8Array;
+  tier: number;
+  sanctioned: boolean;
+  limitPerPact: bigint;
+  screenedAt: bigint;
+  expiresAt: bigint;
 }
 
-/** update_score — attestor updates level, on-time payments and history hash. */
-export async function updateScore(
-  _ctx: ProgramContext,
-  _merchant: PublicKey,
-  _args: UpdateScoreArgs,
+/** register_funder — issues the KYC/AML attestation. */
+export function registerFunder(
+  ctx: ProgramContext,
+  options: RegisterFunderOptions,
 ): Promise<TransactionInstruction> {
-  throw new NotImplementedError("update_score");
+  const [config] = configPda(ctx.programId);
+  const [funderProfile] = funderProfilePda(ctx.programId, options.funderOwner);
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.registerFunder,
+    encodeRegisterFunderArgs({
+      funderOwner: options.funderOwner.toBytes(),
+      kycHash: options.kycHash,
+      screeningHash: options.screeningHash,
+      tier: options.tier,
+      sanctioned: options.sanctioned,
+      limitPerPact: options.limitPerPact,
+      screenedAt: options.screenedAt,
+      expiresAt: options.expiresAt,
+    }),
+    [
+      meta(config, false, false),
+      meta(options.attestor, true, true),
+      meta(funderProfile, false, true),
+      systemProgram(),
+    ],
+  );
+}
+
+export interface CreatePactOptions {
+  merchant: PublicKey;
+  pactId: bigint;
+  invoiceHash: Uint8Array;
+  supplier: PublicKey;
+  amount: bigint;
+  termDays: number;
+  discountBps: number;
+  repayBps: number;
+  level: number;
+  grade: Grade;
+  termsAttestor: PublicKey;
+  usdcMint: PublicKey;
+}
+
+/** create_pact — creates the Pact, its escrow record and its token vault. */
+export function createPact(
+  ctx: ProgramContext,
+  options: CreatePactOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [merchantProfile] = merchantProfilePda(
+    ctx.programId,
+    options.merchant,
+  );
+  const [pact] = pactPda(ctx.programId, options.merchant, options.pactId);
+  const [pactEscrow] = pactEscrowPda(ctx.programId, pact);
+  const [vault] = pactVaultPda(ctx.programId, pact);
+  const [vaultAuthority] = vaultAuthorityPda(ctx.programId, pact);
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.createPact,
+    encodeCreatePactArgs({
+      pactId: options.pactId,
+      invoiceHash: options.invoiceHash,
+      supplier: options.supplier.toBytes(),
+      amount: options.amount,
+      termDays: options.termDays,
+      discountBps: options.discountBps,
+      repayBps: options.repayBps,
+      level: options.level,
+      gradeIndex: GRADE_INDEX[options.grade],
+      termsAttestor: options.termsAttestor.toBytes(),
+    }),
+    [
+      meta(options.merchant, true, true),
+      meta(config, false, false),
+      meta(merchantProfile, false, false),
+      meta(pact, false, true),
+      meta(pactEscrow, false, true),
+      meta(vault, false, true),
+      meta(vaultAuthority, false, false),
+      meta(options.usdcMint, false, false),
+      tokenProgram(),
+      systemProgram(),
+    ],
+  );
+}
+
+export interface ConfirmTermsOptions {
+  /** The Pact's terms attestor; for the pilot, `Config.compliance_authority`. */
+  attestor: PublicKey;
+  pact: PublicKey;
+}
+
+/** confirm_terms — the human Draft -> Listed step. */
+export function confirmTerms(
+  ctx: ProgramContext,
+  options: ConfirmTermsOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.confirmTerms,
+    encodeConfirmTermsArgs(),
+    [
+      meta(config, false, false),
+      meta(options.pact, false, true),
+      meta(options.attestor, true, false),
+    ],
+  );
+}
+
+export interface FundPactOptions {
+  funder: PublicKey;
+  pact: PublicKey;
+  /** Funder's USDC account; must be owned by `funder` on `Config.usdc_mint`. */
+  funderAta: PublicKey;
+  usdcMint: PublicKey;
+  /** Must equal `Pact.amount`: this build is full funding only. */
+  amount: bigint;
+}
+
+/** fund_pact — transfers the full principal into the Pact vault. */
+export function fundPact(
+  ctx: ProgramContext,
+  options: FundPactOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [funderProfile] = funderProfilePda(ctx.programId, options.funder);
+  const [pactEscrow] = pactEscrowPda(ctx.programId, options.pact);
+  const [vault] = pactVaultPda(ctx.programId, options.pact);
+  const [vaultAuthority] = vaultAuthorityPda(ctx.programId, options.pact);
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.fundPact,
+    encodeFundPactArgs(options.amount),
+    [
+      meta(options.funder, true, true),
+      meta(config, false, false),
+      meta(funderProfile, false, false),
+      meta(options.pact, false, true),
+      meta(pactEscrow, false, true),
+      meta(options.funderAta, false, true),
+      meta(vault, false, true),
+      meta(vaultAuthority, false, false),
+      meta(options.usdcMint, false, false),
+      tokenProgram(),
+      systemProgram(),
+    ],
+  );
+}
+
+export interface PaySupplierOptions {
+  /** The Pact funder, or `Config.authority` as a fallback operator. */
+  caller: PublicKey;
+  pact: PublicKey;
+  /** Must equal `Pact.supplier`; the program rejects anything else. */
+  supplier: PublicKey;
+  /** Supplier USDC account, owned by `supplier`. */
+  supplierAta: PublicKey;
+  usdcMint: PublicKey;
+}
+
+/** pay_supplier — pays exactly `Pact.amount` from the vault to the supplier. */
+export function paySupplier(
+  ctx: ProgramContext,
+  options: PaySupplierOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [pactEscrow] = pactEscrowPda(ctx.programId, options.pact);
+  const [vault] = pactVaultPda(ctx.programId, options.pact);
+  const [vaultAuthority] = vaultAuthorityPda(ctx.programId, options.pact);
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.paySupplier,
+    encodePaySupplierArgs(),
+    [
+      meta(config, false, false),
+      meta(options.pact, false, true),
+      meta(options.caller, true, false),
+      meta(pactEscrow, false, true),
+      meta(vault, false, true),
+      meta(options.supplier, false, false),
+      meta(options.supplierAta, false, true),
+      meta(vaultAuthority, false, false),
+      meta(options.usdcMint, false, false),
+      tokenProgram(),
+    ],
+  );
+}
+
+export interface RepaySplitOptions {
+  payer: PublicKey;
+  pact: PublicKey;
+  nonce: bigint;
+  amount: bigint;
+  /** Payer's USDC account, owned by `payer`. */
+  payerAta: PublicKey;
+  /** Must equal `Pact.funder`. */
+  funder: PublicKey;
+  funderAta: PublicKey;
+  /** Must equal `Pact.merchant`. */
+  merchant: PublicKey;
+  merchantAta: PublicKey;
+  /** Must equal `Config.authority`. */
+  feeAuthority: PublicKey;
+  feeVault: PublicKey;
+  usdcMint: PublicKey;
+}
+
+/** repay_split — rail A: one sale split atomically in a single transaction. */
+export function repaySplit(
+  ctx: ProgramContext,
+  options: RepaySplitOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [pactEscrow] = pactEscrowPda(ctx.programId, options.pact);
+  const [saleReceipt] = saleReceiptPda(
+    ctx.programId,
+    options.pact,
+    options.nonce,
+  );
+  const payload: RepaySplitPayload = {
+    nonce: options.nonce,
+    amount: options.amount,
+  };
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.repaySplit,
+    encodeRepaySplitArgs(payload),
+    [
+      meta(options.payer, true, true),
+      meta(config, false, false),
+      meta(options.pact, false, true),
+      meta(pactEscrow, false, true),
+      meta(saleReceipt, false, true),
+      meta(options.payerAta, false, true),
+      meta(options.funder, false, false),
+      meta(options.funderAta, false, true),
+      meta(options.merchant, false, false),
+      meta(options.merchantAta, false, true),
+      meta(options.feeAuthority, false, false),
+      meta(options.feeVault, false, true),
+      meta(options.usdcMint, false, false),
+      tokenProgram(),
+      systemProgram(),
+    ],
+  );
+}
+
+export interface RecordOffchainSaleOptions {
+  /** Must equal `Pact.merchant`; also pays for the close and receipt accounts. */
+  merchant: PublicKey;
+  pact: PublicKey;
+  nonce: bigint;
+  amount: bigint;
+  /** Caracas business date, `yyyymmdd`; must be today. */
+  closeDate: number;
+  /** Pago Movil or cash only. */
+  method: Exclude<SaleMethod, "solanaPay">;
+}
+
+/** record_offchain_sale — rail B booking; moves no tokens. */
+export function recordOffchainSale(
+  ctx: ProgramContext,
+  options: RecordOffchainSaleOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [pactEscrow] = pactEscrowPda(ctx.programId, options.pact);
+  const [dailyClose] = dailyClosePda(
+    ctx.programId,
+    options.pact,
+    options.closeDate,
+  );
+  const [saleReceipt] = saleReceiptPda(
+    ctx.programId,
+    options.pact,
+    options.nonce,
+  );
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.recordOffchainSale,
+    encodeRecordOffchainSaleArgs({
+      nonce: options.nonce,
+      amount: options.amount,
+      closeDate: options.closeDate,
+      methodIndex: SALE_METHOD_INDEX[options.method],
+    }),
+    [
+      meta(config, false, false),
+      meta(options.pact, false, true),
+      meta(options.merchant, true, true),
+      meta(pactEscrow, false, true),
+      meta(dailyClose, false, true),
+      meta(saleReceipt, false, true),
+      systemProgram(),
+    ],
+  );
+}
+
+export interface DailyCloseOptions {
+  /** Must equal `Pact.merchant`. */
+  merchant: PublicKey;
+  pact: PublicKey;
+  /** Caracas business date of the close to settle. */
+  closeDate: number;
+  /** Merchant USDC account, owned by `merchant`. */
+  merchantAta: PublicKey;
+  /** Must equal `Pact.funder`. */
+  funder: PublicKey;
+  funderAta: PublicKey;
+  /** Must equal `Config.authority`. */
+  feeAuthority: PublicKey;
+  feeVault: PublicKey;
+  usdcMint: PublicKey;
+}
+
+/** daily_close — settles exactly what rail B reserved; no amount argument. */
+export function dailyClose(
+  ctx: ProgramContext,
+  options: DailyCloseOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [pactEscrow] = pactEscrowPda(ctx.programId, options.pact);
+  const [dailyCloseAccount] = dailyClosePda(
+    ctx.programId,
+    options.pact,
+    options.closeDate,
+  );
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.dailyClose,
+    encodeDailyCloseArgs(options.closeDate),
+    [
+      meta(config, false, false),
+      meta(options.pact, false, true),
+      meta(options.merchant, true, true),
+      meta(pactEscrow, false, true),
+      meta(dailyCloseAccount, false, true),
+      meta(options.merchantAta, false, true),
+      meta(options.funder, false, false),
+      meta(options.funderAta, false, true),
+      meta(options.feeAuthority, false, false),
+      meta(options.feeVault, false, true),
+      meta(options.usdcMint, false, false),
+      tokenProgram(),
+    ],
+  );
+}
+
+export interface FreezeLineOptions {
+  /** Must equal `Config.compliance_authority`. */
+  authority: PublicKey;
+  merchant: PublicKey;
+  reasonCode: number;
+  /** Optional active Pact. When absent the line is frozen on its own. */
+  pact?: PublicKey;
+}
+
+/** freeze_line — officer freezes the line, and optionally one active Pact. */
+export function freezeLine(
+  ctx: ProgramContext,
+  options: FreezeLineOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [merchantProfile] = merchantProfilePda(ctx.programId, options.merchant);
+  // Anchor's optional-account convention: the program id means "no account".
+  const optionalPact = options.pact ?? ctx.programId;
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.freezeLine,
+    encodeFreezeLineArgs(options.reasonCode),
+    [
+      meta(config, false, false),
+      meta(options.authority, true, false),
+      meta(merchantProfile, false, true),
+      meta(optionalPact, false, Boolean(options.pact)),
+    ],
+  );
+}
+
+export interface UpdateScoreOptions {
+  /** Must equal `MerchantProfile.attestor`. */
+  attestor: PublicKey;
+  merchant: PublicKey;
+  newLevel: number;
+  onTimePayments: number;
+  closedPacts: number;
+  historyHash: Uint8Array;
+}
+
+/** update_score — attestor writes the score; a frozen line cannot be raised. */
+export function updateScore(
+  ctx: ProgramContext,
+  options: UpdateScoreOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [merchantProfile] = merchantProfilePda(ctx.programId, options.merchant);
+  const [score] = scorePda(ctx.programId, options.merchant);
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.updateScore,
+    encodeUpdateScoreArgs({
+      newLevel: options.newLevel,
+      onTimePayments: options.onTimePayments,
+      closedPacts: options.closedPacts,
+      historyHash: options.historyHash,
+    }),
+    [
+      meta(config, false, false),
+      meta(merchantProfile, false, true),
+      meta(options.attestor, true, false),
+      meta(score, false, true),
+      meta(options.merchant, false, false),
+    ],
+  );
 }
