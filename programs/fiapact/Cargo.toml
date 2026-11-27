@@ -18,6 +18,8 @@ no-log-ix-name = []
 cpi = ["no-entrypoint"]
 # TODO(rafael-go): enable for LiteSVM integration tests once the build is wired.
 test-sbf = []
+# Required by `anchor build` (Anchor 1.2.2) to emit the IDL.
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 
 [dependencies]
 # `init-if-needed` is a Cargo feature, not a new dependency: rail B needs a

@@ -388,7 +388,7 @@ pub mod fiapact {
 
         token::transfer_checked(
             CpiContext::new(
-                ctx.accounts.token_program.to_account_info(),
+                ctx.accounts.token_program.key(),
                 TransferChecked {
                     from: ctx.accounts.funder_ata.to_account_info(),
                     mint: ctx.accounts.usdc_mint.to_account_info(),
@@ -462,7 +462,7 @@ pub mod fiapact {
 
         token::transfer_checked(
             CpiContext::new_with_signer(
-                ctx.accounts.token_program.to_account_info(),
+                ctx.accounts.token_program.key(),
                 TransferChecked {
                     from: ctx.accounts.vault.to_account_info(),
                     mint: ctx.accounts.usdc_mint.to_account_info(),
@@ -559,14 +559,14 @@ pub mod fiapact {
             .ok_or(FiapactError::MathOverflow)?;
 
         let decimals = ctx.accounts.usdc_mint.decimals;
-        let token_program = ctx.accounts.token_program.to_account_info();
+        let token_program = ctx.accounts.token_program.key();
 
         // All three legs leave from the customer in the same instruction, so the
         // split is atomic: either every non-zero leg lands or none does.
         if to_funder > 0 {
             token::transfer_checked(
                 CpiContext::new(
-                    token_program.clone(),
+                    token_program,
                     TransferChecked {
                         from: ctx.accounts.payer_ata.to_account_info(),
                         mint: ctx.accounts.usdc_mint.to_account_info(),
@@ -582,7 +582,7 @@ pub mod fiapact {
         if fee > 0 {
             token::transfer_checked(
                 CpiContext::new(
-                    token_program.clone(),
+                    token_program,
                     TransferChecked {
                         from: ctx.accounts.payer_ata.to_account_info(),
                         mint: ctx.accounts.usdc_mint.to_account_info(),
@@ -868,13 +868,13 @@ pub mod fiapact {
             .ok_or(FiapactError::MathOverflow)?;
 
         let decimals = ctx.accounts.usdc_mint.decimals;
-        let token_program = ctx.accounts.token_program.to_account_info();
+        let token_program = ctx.accounts.token_program.key();
 
         // Exactly the reserved amounts, from the merchant's own token account.
         if to_funder > 0 {
             token::transfer_checked(
                 CpiContext::new(
-                    token_program.clone(),
+                    token_program,
                     TransferChecked {
                         from: ctx.accounts.merchant_ata.to_account_info(),
                         mint: ctx.accounts.usdc_mint.to_account_info(),
