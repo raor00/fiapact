@@ -158,6 +158,7 @@ Full detail: [`docs/architecture.md`](docs/architecture.md) ·
 | Live demo link | **TBD** — the panels are still stubs |
 | Video | **TBD** — storyboard in [`docs/demo-script.md`](docs/demo-script.md) (2:52 master, 1:58 Pollar cut) |
 | Network | Solana **devnet** |
+| Source | https://github.com/raor00/fiapact (public) |
 | Explorer links | Program and deploy signature above; no app to link yet |
 
 The program is deployed and executable on devnet; the product around it is not. The

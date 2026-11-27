@@ -23,7 +23,7 @@ libraries and SDKs.
 | S2 | Single Rust program, Anchor | `programs/fiapact/` — 12 instructions, `anchor build` clean | ✅ built |
 | S3 | Deployed at least on devnet | program `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`, deploy sig `45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D`, see `docs/STATUS.md` § Devnet deployment | ✅ deployed 2026-11-27 |
 | S4 | Program address in the README | `README.md` §4 → `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` (explorer link included) | ✅ done |
-| S5 | Public GitHub repo | — (no remote exists; needs a separate GO) | ⛔ blocked on GO |
+| S5 | Public GitHub repo | https://github.com/raor00/fiapact (public, main pushed 2026-11-27) | ✅ done |
 | S6 | README with install/setup steps | `README.md` §6 + `scripts/setup-devnet.sh` | ✅ written, ⛔ unverified |
 | S7 | Demo video under 3:00 | `docs/demo-script.md` (2:52 master) | ⛔ not recorded |
 | S8 | Live demo link | `README.md` §4, `TBD` | ⛔ TBD |
