@@ -90,11 +90,13 @@ export interface ProgramContext {
   connection?: unknown;
 }
 
+// @solana/web3.js 1.x `AccountMeta` is { pubkey, isSigner, isWritable }; the
+// `publicKey` spelling belongs to the message/JSON shape, not to instruction keys.
 const meta = (
-  publicKey: PublicKey,
+  pubkey: PublicKey,
   isSigner: boolean,
   isWritable: boolean,
-): AccountMeta => ({ publicKey, isSigner, isWritable });
+): AccountMeta => ({ pubkey, isSigner, isWritable });
 
 async function build(
   ctx: ProgramContext,

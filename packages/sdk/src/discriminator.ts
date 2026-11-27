@@ -56,6 +56,8 @@ async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
       "fiapact: Web Crypto is unavailable in this runtime; discriminators cannot be derived",
     );
   }
-  const digest = await subtle.digest("SHA-256", bytes as unknown as BufferSource);
+  // `BufferSource` is a DOM type and this package compiles with lib es2020 only;
+  // `ArrayBufferView` (lib.es5) is the same thing for a Uint8Array.
+  const digest = await subtle.digest("SHA-256", bytes as unknown as ArrayBufferView);
   return new Uint8Array(digest);
 }
