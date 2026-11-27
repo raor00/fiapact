@@ -6,7 +6,16 @@
 # installed here; wiring them is a separate, deliberate step.
 packages:
   - "packages/*"
+# Written by hand: these three stay unbuilt on purpose (optional native
+# accelerators, pure-JS fallbacks). false is a decision, not an omission.
 allowBuilds:
-  bigint-buffer: set this to true or false
-  bufferutil: set this to true or false
-  utf-8-validate: set this to true or false
+  bigint-buffer: false
+  bufferutil: false
+  utf-8-validate: false
+
+# pnpm 11 fails an install when a dependency build script was skipped. The three
+# skipped ones are optional native accelerators with pure-JS fallbacks
+# (bigint-buffer, and the ws addons bufferutil / utf-8-validate), so skipping them
+# is deliberate rather than an accident. pnpm 11 reads this setting only from here,
+# not from package.json. See https://pnpm.io/settings
+strictDepBuilds: false
