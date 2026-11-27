@@ -5,6 +5,30 @@ All notable changes to this repository. Format loosely follows
 
 ---
 
+## [Unreleased] — v4 borrower generalization, docs only (2026-11-27)
+
+The borrower is any earner with verifiable income: a shop (`Merchant`), an
+entrepreneur, or an individual with regular income. **Docs and spec only; the
+program, SDK, tests and apps are unchanged.**
+
+### Added
+- `specs/002-borrower-generalization.md`: `BorrowerProfile` (kind, KYB/KYC,
+  income source, repay mode, close period), Pact purpose + payee + installment
+  fields, 13-instruction list (`register_borrower`, `pay_payee`,
+  `record_offchain_income`, `income_close`, new `pay_installment`), errors,
+  events, SDK/test/app plan, rename-vs-add decision.
+- `docs/onboarding-borrower.md` (replaces `docs/onboarding-merchant.md`).
+- `docs/compliance.md` §4b: the personal profile and consumer-credit risk.
+- `docs/assets/fiapact-board-v4.png` (logo v4, four directions, pending).
+
+### Changed
+- README, AGENTS, product spec, data model (§1b), architecture (§0), demo
+  script, tasks (G1–G6), judging checklist, brand, STATUS: three fictional
+  personas (Carmen, Yusmary, Andreína), level 1 cap US$100 for every kind,
+  new Cashea contrast, ENCOVI 2024 self-employment figure with its source.
+
+---
+
 ## [Unreleased] — core implementation wave (2026-11-27)
 
 Ten work units from `specs/001-core-implementation.md`, each its own local commit.

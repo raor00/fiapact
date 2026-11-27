@@ -9,7 +9,7 @@ Owner handles are **placeholders**. Rafael assigns real people.
 | --- | --- |
 | `@program` | Anchor program, tests, devnet deploy |
 | `@web` | Funder panel, backend API, Solana Pay endpoint |
-| `@merchant` | Merchant mini app, POS flows, daily close UI |
+| `@borrower` | Borrower app (shop, entrepreneur, individual), payment flows, close and installment UI |
 | `@ai` | Rules engine, optional agent, explanations |
 | `@pitch` | README, video, demo choreography, track claims |
 
@@ -70,19 +70,37 @@ the virtual card.
 
 ---
 
+### v4: borrower generalization (added 2026-11-27, Rafael's direction)
+
+The borrower is any earner with verifiable income: `Merchant`, `Entrepreneur`
+or `Individual`. Spec: `specs/002-borrower-generalization.md`. These tasks start
+only after Rafael picks option A (rename) or B (add fields only), and they must
+not collide with whoever is building F1–F10.
+
+| ID | Task | Owner | Est. | Depends on | Acceptance criterion |
+| --- | --- | --- | --- | --- | --- |
+| G1 | `BorrowerProfile` (kind, verification, income source, repay mode, close period) + `register_borrower` | `@program` | 2h | F1, **decision A/B** | Each kind registers; a second registration for the same owner fails |
+| G2 | `Pact` purpose + payee + installment fields in `create_pact` | `@program` | 1.5h | G1 | Installment fields on a percent Pact fail with `InstallmentModeMismatch`; over-cap fails for every kind at US$100 (level 1) |
+| G3 | `pay_installment` + freeze on a missed installment | `@program` | 2h | G2, F7 | Installment advances `next_due_at`; a short amount fails with `InstallmentTooSmall`; past due + freeze blocks the next Pact |
+| G4 | Weekly close for entrepreneurs (`close_period = Weekly`) | `@program` | 1h | F6 | A receipt for the current week accumulates; settle works once per week |
+| G5 | SDK + discriminator check + tests for the two new happy paths | `@program` | 2h | G1–G4 | `check:discriminators` passes; Yusmary (weekly) and Andreína (installments) paths green |
+| G6 | Seed data: Carmen, Yusmary, Andreína (fictional) + rules per income source | `@ai` | 1.5h | G1 | Level 1 = US$100 for every kind; one reason sentence per proposal |
+
+---
+
 ## Saturday 28 — the product around the program
 
 | ID | Task | Owner | Est. | Depends on | Acceptance criterion |
 | --- | --- | --- | --- | --- | --- |
 | S1 | Backend skeleton: Pact validation, terms publication, devnet RPC config | `@web` | 3h | F10 | API returns a listed Pact; the RPC URL contains `devnet`; no key in the repo |
-| S2 | Funder panel: email login (Pollar), KYC gate, marketplace, Pact detail, portfolio | `@web` | 5h | S1 | A funder can log in without a wallet and see a named Pact with its supplier |
-| S3 | Merchant mini app: onboarding, Pact status, QR checkout, daily close | `@merchant` | 5h | S1 | End-to-end demo path works; user-facing strings contain no "wallet"/"blockchain" |
+| S2 | Funder panel: email login (Pollar), KYC gate, marketplace, Pact detail, portfolio | `@web` | 5h | S1 | A funder can log in without a wallet and see a named Pact with its borrower kind, purpose and payee |
+| S3 | Borrower app: onboarding by kind, Pact status, QR / payment link, close (daily or weekly), installment | `@borrower` | 5h | S1 | End-to-end demo path works; user-facing strings contain no "wallet"/"blockchain" |
 | S4 | Solana Pay transaction-request endpoint for `repay_split` | `@web` | 3h | F5, S3 | Scanning the QR produces a transaction whose split the client cannot alter |
 | S5 | Rules engine for level/amount/grade/term + human confirmation | `@ai` | 3h | S1 | Same input → same output; the confirmation is required before `create_pact` |
 | S6 | Sanctions/PEP screening before funding, with hash + verdict | `@web` | 2h | F3 | A demo "sanctioned" address is refused on screen; API down means **no funding** |
 | S7 | Audit page: events by signature, linked to the devnet explorer | `@web` | 2h | F8 | Every event of one Pact is visible from its address alone |
 | S8 | Agent (optional): plain-language proposal + per-movement explanation | `@ai` | 4h | S5, green core | The agent cannot change a number; with the model off, rules still work |
-| S9 | Virtual card module (sandbox, simulated) | `@merchant` | 4–6h | S3 | Labelled as a simulation on every screen it appears |
+| S9 | Virtual card module (sandbox, simulated) | `@borrower` | 4–6h | S3 | Labelled as a simulation on every screen it appears |
 | S10 | Notices: WhatsApp text + ElevenLabs voice | `@web` | 3h | S3 | A voice note arrives for "funded" and "close pending" |
 | S11 | Rates: BCV official + parallel (labelled unofficial), cached, last-good fallback | `@web` | 2h | S1 | A failed scrape shows "source unavailable" and blocks nothing |
 | S12 | Off-venue demo rehearsal on mobile data | `@pitch` | 1h | S2, S3 | Full flow runs outside the venue network, twice |

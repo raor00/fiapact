@@ -3,10 +3,12 @@
 **Status: working brand for a hackathon pilot. The name and the logo are not
 settled.**
 
-![Fiapact logo v3 board — five proposals](assets/fiapact-board-v3.png)
+![Fiapact logo v4 board — four directions](assets/fiapact-board-v4.png)
 
-*Board source: `brand-v3/fiapact-board-v3.png` from the pilot's brand material,
-copied into this repo unmodified. It shows five proposals, none selected.*
+*Board source: logo v4 from the pilot's brand material, copied unmodified. Four
+directions, none selected. The v3 board (`assets/fiapact-board-v3.png`) is kept
+for history only: Rafael discarded those five because they resembled existing
+brands.*
 
 ---
 
@@ -18,7 +20,7 @@ copied into this repo unmodified. It shows five proposals, none selected.*
 | English tagline | **The tab that pays itself back.** |
 | Spanish tagline | **El fiado que se paga solo.** |
 | On-chain object | a **Pact** (`Pact` account, `pact_id`, "Pact #123") |
-| Category (subtitle, not a licence claim) | social factoring on-chain for merchants |
+| Category (subtitle, not a licence claim) | purpose-bound credit on-chain for people who earn (v4; was "social factoring for merchants") |
 | **Plan B name** | **Cornerpact** — free across `.com`, `.xyz`, `.app`, `.io`, `.fi`, X, GitHub and most likely Instagram |
 
 ### What is still pending on the name
@@ -36,26 +38,24 @@ copied into this repo unmodified. It shows five proposals, none selected.*
 
 ---
 
-## 2. Logo — **v3 has five proposals, Rafael has NOT picked one**
+## 2. Logo: **v4 has four directions, Rafael has NOT picked one**
 
-All five are described as **proposal pending**. Do not use any of them as if it
-were final, and do not print one on a slide without the "proposal" note.
+v3 (five proposals) was discarded. v4 starts from the concept, not from geometry,
+and was checked against Prisma, Shazam, Solana, Phantom, Stripe, Wise, Mercado
+Pago, Nubank, Cashea and others.
 
-| # | Direction | Strategy | Typography |
+| # | Direction | Idea | Risk |
 | --- | --- | --- | --- |
-| 1 | **Ligadura** | Custom wordmark: the "ct" joined as one piece, the dot of the "i" as a green block; "fi" monogram | Geist |
-| 2 | **Gancho** | Two identical hooks gripping diagonally — the Pact between merchant and funder | Sora |
-| 3 | **Módulo** | Lowercase "f" in a 3×3 module grid; the green is the last Pact | Geist Mono |
-| 4 | **Corte** | Block split by a diagonal cut; the funder's slice slides away — the atomic split | Funnel Display |
-| 5 | **Por ciento** | "%" as ring + bar + block: a percentage of every sale pays | Instrument Serif |
+| 1 | **Reja** | The bodega's barred window with a green token passing through: where the fiado happens | At 16 px the bars merge; needs a 3-bar favicon. **New in v4:** it says "bodega", and the product is now for any earner |
+| 2 | **Trazo** | A pencil loop from the fiado notebook that ends in two blocks | Can read as an "l" or a litre sign |
+| 3 | **Cuotas** | A capsule in four installments, the last one arriving | Most generic; near a battery / progress icon at 32 px |
+| 4 | **QR partido** | A QR eye split in two: one payment, two destinations | Shared territory with many payment apps; not recommended |
 
-Delivered per concept: icon, wordmark, lockup (dark / light / mono / mono-rev),
-lockup-on-Solana, avatar, phone mockups, 16 px and 32 px icon previews, and a
-1920×1080 board per concept. The summary board is the PNG in this folder.
-
-**Open brand task before choosing:** a similarity/trademark search. The team's own
-note flags that interlocked hooks and diagonal cuts are visual families with
-prior art, so "it looks distinctive to us" is not evidence.
+Previous recommendation: **Reja**. With the v4 product (shop, entrepreneur,
+individual), Reja tells only the shop's story, while **Cuotas** and **Trazo**
+fit every borrower. **Open decision for Rafael:** keep Reja as the emotional
+origin ("everything started at the bodega window") or switch to a direction that
+covers all three profiles. Any pick still needs a trademark search.
 
 ---
 
@@ -77,7 +77,7 @@ Rules:
 - Geometry is slightly **slanted** (see proposals 2 and 4); nothing else in the
   interface should tilt, or the tilt stops meaning anything.
 - No gradients beyond a single flat accent, no drop shadows for depth, no
-  "crypto neon" glow. A merchant's phone is a cheap Android in daylight.
+  "crypto neon" glow. A borrower's phone is a cheap Android in daylight.
 - The devnet/test-data badge is a real UI element: `PILOT MVP · DEVNET · TEST DATA`,
   always visible, never muted to grey-on-grey.
 
@@ -89,14 +89,14 @@ app is a brand, not a system.
 
 ## 4. Tone
 
-- **For the merchant (plain local Venezuelan Spanish):** short, concrete, no jargon,
+- **For the borrower, shop, entrepreneur or individual (plain local Venezuelan Spanish):** short, concrete, no jargon,
   no English. "Tu Pact quedó en nivel 1; se cobra solo." She never reads *wallet*
   or *blockchain*.
 - **For the funder (Spanish or English):** calm, numeric, no promises. "Este Pact
   se cobró un 42 %; quedan 58." No return figures, ever.
 - **For the judges (English):** one sentence, one diagram, one differentiator:
-  *"CredIA scores sales; FactorBridge sells invoices. Fiapact makes the sale
-  itself pay."*
+  *"CredIA scores sales; FactorBridge sells invoices. Fiapact makes your own
+  income pay."*
 - **Never in any language:** bank, finance company, guaranteed, risk-free, yield,
   investors, returns.
 
@@ -106,7 +106,8 @@ app is a brand, not a system.
 
 | Path | What it is |
 | --- | --- |
-| `docs/assets/fiapact-board-v3.png` | The five-proposal board (copied unmodified from the pilot's brand material) |
+| `docs/assets/fiapact-board-v4.png` | The four-direction v4 board (copied unmodified from the pilot's brand material) |
+| `docs/assets/fiapact-board-v3.png` | The discarded v3 board, kept for history |
 | `docs/brand.md` | This document: name status, logo status, palette, tone |
 
 There are **no SVG logo files in this repo yet** — deliberately. The moment one

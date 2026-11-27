@@ -32,7 +32,7 @@ sequenceDiagram
   API->>API: compute per-Pact limit from tier
   API->>P: issue FunderProfile (attestor signed, hashes only)
   API-->>W: marketplace unlocked
-  F->>W: opens a named Pact, reads merchant + supplier + terms
+  F->>W: opens a named Pact, reads borrower kind + purpose + payee + terms
   F->>W: "Fund this Pact"
   W->>P: fund_pact (devnet USDC into escrow)
   P-->>W: PactFunded

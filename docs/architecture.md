@@ -16,6 +16,39 @@ not working software. `docs/STATUS.md` lists the blockers.
 
 ---
 
+> **v4 note (2026-11-27): the borrower is no longer only a merchant.** Sections
+> 1–9 below describe the **v3 code as implemented** (merchant, supplier, daily
+> close). §0 summarizes the **v4 target** from
+> `specs/002-borrower-generalization.md`: a `BorrowerProfile` with a kind
+> (`Merchant` / `Entrepreneur` / `Individual`), an income source and a repay
+> mode, and a Pact with a purpose and a payee. Read "merchant" below as "borrower"
+> and "supplier" as "payee" until the spec is applied.
+
+## 0. v4 target: instruction list
+
+| # | v4 instruction | v3 code today | What changes |
+| --- | --- | --- | --- |
+| 1 | `initialize_platform` | `initialize_platform` | nothing; creates `Config` once |
+| 2 | `register_borrower` | `register_merchant` | adds `kind`, `verification` (KYB/KYC), `income_source`, `repay_mode`, `close_period` |
+| 3 | `register_funder` | `register_funder` | nothing |
+| 4 | `create_pact` | `create_pact` | adds `purpose_kind`, `payee` (was `supplier`), `purpose_hash` (was `invoice_hash`), installment fields |
+| 5 | `confirm_terms` | `confirm_terms` | nothing; `Draft -> Listed` signed by the human officer |
+| 6 | `fund_pact` | `fund_pact` | sets the first `next_due_at` for installment Pacts |
+| 7 | `pay_payee` | `pay_supplier` | rename; still only to the Pact's named payee |
+| 8 | `repay_split` | `repay_split` | any incoming payment to the borrower's QR / payment link, not only a counter sale |
+| 9 | `record_offchain_income` | `record_offchain_sale` | rename; adds `BankTransfer` method |
+| 10 | `income_close` | `daily_close` | daily **or weekly** period |
+| 11 | `pay_installment` | — | **new**: fixed installments for borrowers without sales |
+| 12 | `freeze_line` | `freeze_line` | also on a missed installment |
+| 13 | `update_score` | `update_score` | nothing |
+
+Repayment by kind: `Merchant` = percent of every sale, daily close.
+`Entrepreneur` = percent of every incoming payment, daily or weekly close.
+`Individual` = fixed installments on pay dates (percent allowed if income is
+routed to the receiving QR).
+
+---
+
 ## 1. Components
 
 ```mermaid

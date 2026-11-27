@@ -60,9 +60,9 @@ git-ignored.
 > Never invent figures: any number must come from the source docs with its cited
 > source; otherwise write "TBD".**
 
-- The only merchant persona is **Carmen**, and every mention says she is a
-  **fictional pilot persona** with test data — not a real person, not a real
-  store.
+- v4: the borrower personas are **Carmen** (shop), **Yusmary** (entrepreneur)
+  and **Andreína** (individual). Every mention says they are **fictional pilot
+  personas** with test data, not real people, stores or customers.
 - No other company project, client, store or person of the owner appears in any
   document. Not as an example, not as "a pilot we ran".
 - Numbers: cite the source inline (World Bank Findex survey 2024, ANSA via USDA
@@ -130,7 +130,8 @@ item does not authorize it.
 | `docs/architecture.md` | Components, accounts + PDA seeds, 7 instructions, Solana Pay flow | Written; code is stubbed |
 | `docs/data-model.md` | On-chain vs off-chain, hashed fields, no PII, ER diagram | Written |
 | `docs/onboarding-funder.md` | KYC/AML flow, states, failure paths | Written |
-| `docs/onboarding-merchant.md` | KYB flow, states, failure paths | Written |
+| `specs/002-borrower-generalization.md` | v4: borrower kinds, income source, purpose, payee, installments, 13 instructions | Designed, not applied |
+| `docs/onboarding-borrower.md` | Shop / entrepreneur / individual: KYB or KYC, income proof, repayment, states | Written |
 | `docs/compliance.md` | Pilot disclaimers, screening, human-in-loop, route to production | Written |
 | `docs/demo-script.md` | Shot-by-shot storyboard: 2:52 master, 1:58 Pollar cut | Written; not recorded |
 | `docs/judging-checklist.md` | Solana qualification + track matrix | Written; mostly unchecked |
@@ -145,7 +146,7 @@ item does not authorize it.
 | `programs/fiapact/src/events.rs` | Auditable events | Written |
 | `tests/fiapact.ts` | Anchor tests, one per instruction, all skipped | Skipped |
 | `apps/web/` | Funder panel: login, marketplace, pact detail, portfolio | Stubs |
-| `apps/merchant/` | Onboarding, pact status, QR checkout, daily close | Stubs |
+| `apps/merchant/` | Borrower app (v3 name): onboarding, pact status, QR checkout, daily close | Stubs |
 | `packages/sdk/` | Types, PDAs, instruction builders, Solana Pay helpers | Stubs that throw |
 | `services/ai-level/` | Rules-first level suggester, LLM optional | Stub |
 | `scripts/setup-devnet.sh` | Prints devnet steps, runs nothing | Safe to run |
@@ -153,12 +154,26 @@ item does not authorize it.
 
 ---
 
+## 3b. Vocabulary (v4)
+
+- **Borrower** = anyone who earns verifiable income: `Merchant`, `Entrepreneur`,
+  `Individual`. The v3 code still says `merchant`; read it as borrower until spec
+  002 is applied.
+- **Payee** = whoever the Pact pays (supplier, workshop, school, vendor). The v3
+  code still says `supplier`.
+- **Purpose** = closed order, invoice or accepted quote. Every Pact has one; no
+  cash lines, and individuals only for productive or income-protecting purposes.
+- Never pitch the individual flow as "personal loan" or "consumer credit"; see
+  `docs/compliance.md` §4b for the honest risk.
+
+---
+
 ## 4. Conventions
 
 - **Code, comments, commits, branches, PR text:** English. Always.
-- **User-facing product copy:** plain Venezuelan Spanish for the merchant, Spanish or
+- **User-facing product copy:** plain Venezuelan Spanish for the borrower, Spanish or
   English for the funder. Docs for the team: English.
-- **Merchant UI never says** *wallet*, *blockchain*, *on-chain*, *PDA*,
+- **Borrower UI never says** *wallet*, *blockchain*, *on-chain*, *PDA*,
   *transaction*, *hash*. She sees a level, a percentage, a pending close.
 - **Amounts:** `u64` base units (devnet USDC, 6 decimals). Basis points for
   rates. Integer math only.

@@ -6,6 +6,31 @@ devnet only, test data only, no real money.
 
 ---
 
+## v4 — borrower generalization (2026-11-27, docs only)
+
+Rafael: *"no es solo bodega, puede ser un emprendedor o personal"*. The docs now
+describe **any earner with verifiable income** as the borrower:
+
+| Kind | Persona (fictional) | Proves income with | Repays with |
+| --- | --- | --- | --- |
+| `Merchant` | Carmen, bodega | POS history | % of every sale; daily close |
+| `Entrepreneur` | Yusmary, home baker on Instagram | QR / payment-link receipts, order log, Pago Móvil statements | % of every incoming payment; daily or weekly close |
+| `Individual` | Andreína, salaried assistant | Pay slips, recurring incoming transfers | Fixed installments on pay dates |
+
+| Item | State |
+| --- | --- |
+| `specs/002-borrower-generalization.md`: state, enums, 13-instruction list, errors, events, SDK/test/app plan | ✅ written |
+| `docs/product-spec.md`, `docs/onboarding-borrower.md` (replaces `onboarding-merchant.md`), `docs/compliance.md` (§4 KYB/KYC, §4b personal-profile risk), `docs/data-model.md` §1b, `docs/architecture.md` §0, `docs/demo-script.md`, `docs/tasks.md` (G1–G6), `docs/judging-checklist.md`, `docs/brand.md`, `README.md`, `AGENTS.md` | ✅ updated |
+| Rust program, SDK, tests, apps, rules service | ⛔ **unchanged on purpose**: still the v3 merchant shape. An implementation pass was in progress on this machine, so v4 was not mixed into it |
+| Level 1 cap | **US$100 for every kind** (design value). Levels 2+ TBD |
+
+Open for Rafael (v4): (1) spec 002 option A (rename now) or B (add fields only);
+(2) show the `Individual` kind live or as a labelled screen; (3) entrepreneur
+close daily or weekly; (4) logo: keep Reja (bodega) or pick a direction that
+covers all three profiles.
+
+---
+
 ## Done in this pack
 
 | Deliverable | State |
@@ -16,7 +41,7 @@ devnet only, test data only, no real money.
 | `docs/architecture.md` | ✅ written |
 | `docs/data-model.md` | ✅ written |
 | `docs/onboarding-funder.md` | ✅ written |
-| `docs/onboarding-merchant.md` | ✅ written |
+| `docs/onboarding-merchant.md` → `docs/onboarding-borrower.md` (v4) | ✅ written |
 | `docs/compliance.md` | ✅ written |
 | `docs/demo-script.md` — 2:52 master + 1:58 Pollar cut | ✅ written |
 | `docs/judging-checklist.md` | ✅ written |
@@ -57,7 +82,7 @@ devnet only, test data only, no real money.
 | Record the video | Needs a deployed program and fixtures | `docs/demo-script.md` |
 | Logo pick (5 proposals) | Rafael decides | `docs/brand.md` §2 |
 | Name lock: Fiapact vs **Cornerpact** | Instagram handle unverified | `docs/brand.md` §1 |
-| Level caps and demo basis points | Two conflicting design value sets; pick one | `docs/onboarding-merchant.md` §3, `services/ai-level/src/rules.ts` |
+| Level caps above level 1 and demo basis points | Level 1 = US$100 (v4, every kind); levels 2+ still open | `docs/onboarding-borrower.md` §4, `services/ai-level/src/rules.ts` |
 
 ---
 
@@ -71,7 +96,8 @@ devnet only, test data only, no real money.
    against the registry. Do not build against an unverified version pin.
 3. **Level cap conflict.** The pack brief says level 1 at ~US$100; the compliance
    research used tier 1 = US$300, tier 2 = US$1,000 as design values. One table
-   must win. See `docs/onboarding-merchant.md` §3.
+   must win. v4: level 1 = US$100 for every kind; levels 2+ open. See
+   `docs/onboarding-borrower.md` §4.
 4. **Supplier ATA creation.** Created at `pay_supplier` time, or pre-created during
    onboarding? Affects the demo's click count. `docs/data-model.md` §6.
 5. **Salt storage for `kyb_hash`.** Where it lives and who can read it during the
@@ -83,7 +109,7 @@ devnet only, test data only, no real money.
    at UCV — `docs/tasks.md` F11, `docs/onboarding-funder.md` §6.
 8. **POS connector.** A real connector is out of scope; the demo may use a seeded
    export, which must be said out loud in the video.
-   `docs/onboarding-merchant.md` §6.
+   `docs/onboarding-borrower.md` §7.
 9. ~~No `Draft -> Listed` transition exists.~~ **Resolved:** `confirm_terms`
    moves `Draft -> Listed`, signed by `Pact.terms_attestor`, which for the pilot
    must be `Config.compliance_authority`. The chosen design is (b): an on-chain

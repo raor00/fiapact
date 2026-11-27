@@ -1,7 +1,9 @@
 # Data model — what is on chain, what is not
 
-**Pre-hackathon skeleton.** Shapes are agreed. The bootstrap instructions are
-implemented; the Pact lifecycle is still stubbed.
+**v4 (2026-11-27).** §2 describes the layout the v3 code implements
+(merchant-only). **§1b is the v4 borrower model** from
+`specs/002-borrower-generalization.md`, which generalizes the merchant into any
+earner with verifiable income. It is designed, not applied to the code yet.
 
 The design rule is one sentence: **the chain holds facts, amounts, states and
 hashes — never a person, never a document, never a business identifier in clear
@@ -25,7 +27,84 @@ never is.
 
 ---
 
-## 2. Entity relationship
+## 1b. v4: the borrower model (spec 002, not in the code yet)
+
+One mechanic, three kinds of borrower. The differences live in four enums, so
+the program never branches on "is this a shop".
+
+```mermaid
+erDiagram
+  BORROWER_PROFILE ||--|| SCORE : "has"
+  BORROWER_PROFILE ||--o{ PACT : "creates"
+  FUNDER_PROFILE ||--o{ PACT : "funds"
+  PACT ||--|| PACT_ESCROW : "custodies"
+  PACT ||--o{ INCOME_RECEIPT : "splits"
+  PACT ||--o{ INCOME_CLOSE : "aggregates"
+  PACT ||--o| PAYEE : "pays"
+
+  BORROWER_PROFILE {
+    pubkey owner
+    pubkey attestor
+    u8 kind "Merchant | Entrepreneur | Individual"
+    u8 verification "Kyb | Kyc"
+    bytes32 verification_hash
+    u8 income_source
+    u64 attested_income
+    u8 repay_mode "PercentOfIncoming | FixedInstallments"
+    u8 close_period "Daily | Weekly"
+    u8 tier
+    u8 level
+    bool frozen
+    u64 cap_per_pact
+    i64 expires_at
+  }
+
+  PACT {
+    u64 pact_id
+    pubkey borrower
+    pubkey funder
+    pubkey payee
+    u8 purpose_kind "ClosedOrder | Invoice | Quote"
+    bytes32 purpose_hash
+    u64 amount
+    u16 term_days
+    u16 discount_bps
+    u16 repay_bps
+    u64 installment_amount
+    u16 installment_every_days
+    i64 next_due_at
+    u8 level
+    u8 grade
+    u8 state
+  }
+
+  PAYEE {
+    pubkey wallet
+  }
+```
+
+| Enum | Variants (append-only) | Used for |
+| --- | --- | --- |
+| `BorrowerKind` | `Merchant`, `Entrepreneur`, `Individual` | copy, rules, allowed purposes |
+| `VerificationKind` | `Kyb`, `Kyc` | registered business vs person |
+| `IncomeSource` | `PosHistory`, `PaymentLinkHistory`, `SalesRecords`, `PaymentStatements`, `Payroll`, `RecurringTransfers` | which proof backed the level |
+| `RepayMode` | `PercentOfIncoming`, `FixedInstallments` | split every incoming payment vs installments on pay dates |
+| `ClosePeriod` | `Daily`, `Weekly` | rail-B settlement cadence |
+| `PurposeKind` | `ClosedOrder`, `Invoice`, `Quote` | what the Pact pays for |
+
+Default per kind: Carmen (`Merchant`) = POS history, percent, daily close.
+Yusmary (`Entrepreneur`) = payment-link history, percent, weekly close. Andreína
+(`Individual`) = payroll, fixed installments every 15 days.
+
+Rename map (v3 code → v4): `MerchantProfile` → `BorrowerProfile`,
+`kyb_hash` → `verification_hash`, `attested_gmv` → `attested_income`,
+`Pact.merchant` → `borrower`, `Pact.supplier` → `payee`, `invoice_hash` →
+`purpose_hash`, `DailyClose` → `IncomeClose`, `SaleReceipt` → `IncomeReceipt`,
+`SaleMethod` → `IncomeMethod` (+ `BankTransfer`).
+
+---
+
+## 2. Entity relationship (v3 code as implemented)
 
 ```mermaid
 erDiagram
@@ -141,11 +220,11 @@ any struct: the disbursement goes there, not to the merchant.
 
 | Field | Hash of | Why not in the clear |
 | --- | --- | --- |
-| `Pact.invoice_hash` | The closed order / invoice (canonical JSON → SHA-256) | Order line items reveal supplier pricing, customers and margins |
-| `MerchantProfile.kyb_hash` | KYB file: business ID (RIF) + salt | A RIF in the open is a business identifier; the AML research is explicit: hash of RIF + salt, **never the RIF** |
+| `Pact.invoice_hash` (v4 `purpose_hash`) | The closed order / invoice / accepted quote (canonical JSON → SHA-256) | Order line items reveal supplier pricing, customers and margins |
+| `MerchantProfile.kyb_hash` (v4 `BorrowerProfile.verification_hash`) | KYB file (business ID, RIF) or, in v4, KYC file of a person (ID) + salt | A RIF in the open is a business identifier; the AML research is explicit: hash of RIF + salt, **never the RIF** |
 | `FunderProfile.kyc_hash` | KYC file: identity + residence + source of funds | Personal data. Full stop. |
 | `FunderProfile.screening_hash` | Sanctions/PEP response + verdict | Re-identifying data; the verdict (`sanctioned`) is what the program needs |
-| `Score.history_hash` | Off-chain POS history export | Contains client-level sales detail |
+| `Score.history_hash` | Off-chain income export (POS history, payment receipts, pay slips) | Contains client-level or salary detail |
 
 ### Hash discipline
 
@@ -225,8 +304,8 @@ index. New variants go at the end; existing order never changes.
 | Data | Retention | Why |
 | --- | --- | --- |
 | On-chain facts | Permanent by nature | That is the audit trail the funder trusts |
-| KYC/KYB files | Off chain, access-controlled | Personal data; deleted per policy |
-| POS history exports | Off chain, retained while a Pact is open | Needed to explain a level; the hash on chain proves which export was used |
+| KYC/KYB files (funders and borrowers) | Off chain, access-controlled | Personal data; deleted per policy |
+| Income proof exports | Off chain, retained while a Pact is open | Needed to explain a level; the hash on chain proves which export was used |
 | Voice/WhatsApp notices | Not retained as records | They are notifications, not evidence |
 
 The pilot does not claim to be GDPR/Ley de Protección de Datos compliant. It
@@ -249,3 +328,7 @@ framework. See `docs/compliance.md`.
    acceptable. **Open.**
 4. Supplier token account: created by the funder at `pay_supplier` time, or
    pre-created during onboarding? Affects the demo's click count. **Open.**
+5. v4: rename the Rust identifiers now (spec 002 option A) or keep v3 names with
+   a glossary (option B)? **Open, Rafael decides.**
+6. v4: grace period for a missed installment. Proposal: zero, like a missed
+   close. **Open.**

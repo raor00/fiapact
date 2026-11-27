@@ -6,18 +6,22 @@
 > research sources listed in `docs/product-spec.md` and in the proposal v3
 > sources; anything unverified is marked **TBD** or **[unverified]**.
 
-**Pre-hackathon skeleton. Nothing described here is implemented yet.**
+**v4 (2026-11-27): the borrower can be a business, an entrepreneur or an
+individual with regular income.** The program implements the v3 merchant shape;
+`specs/002-borrower-generalization.md` generalizes it.
 
 ---
 
 ## 1. The pilot in one paragraph
 
 Fiapact is a **three-day technical pilot on Solana devnet**, with **test data**,
-**devnet USDC test tokens** and **fictional merchants**. There are **no real
-customers, no real merchants, no real money and no public offering**. The
+**devnet USDC test tokens** and **fictional borrowers** (a shop, an entrepreneur,
+an individual). There are **no real customers, no real borrowers, no real money
+and no public offering**. The
 platform does **not** advance its own capital and does **not** pool third-party
 funds: one **verified, named funder** funds **one named Pact**, and the program's
-escrow releases that money to the **supplier** named in that Pact.
+escrow releases that money to the **payee** (supplier, workshop, school, vendor)
+named in that Pact. Nobody receives cash.
 
 If this ever became a product, it would run through a **licensed partner** with a
 full legal and administrative process. Nothing in this repository is a claim that
@@ -30,11 +34,12 @@ such a partner exists today.
 | # | Rule | Where it is enforced |
 | --- | --- | --- |
 | 1 | **Devnet only.** No mainnet RPC, no mainnet mint, no real asset, ever | `Anchor.toml` (`cluster = "devnet"`), `.env.example`, code review |
-| 2 | **Test data only.** Every merchant, supplier and sale is fictional | `scripts/seed-test-data.ts`, fixtures |
-| 3 | **No custody of third-party funds as a business.** The program escrows one Pact and releases it to that Pact's supplier | `pay_supplier` sends only to `Pact.supplier` |
+| 2 | **Test data only.** Every borrower, payee and payment is fictional | `scripts/seed-test-data.ts`, fixtures |
+| 3 | **No custody of third-party funds as a business.** The program escrows one Pact and releases it to that Pact's payee | `pay_supplier` (v4 `pay_payee`) sends only to `Pact.supplier` (v4 `payee`) |
 | 4 | **One funder per Pact.** Pooling is phase 2 and needs a licence | program shape (single `Pact.funder`) |
 | 5 | **No PII on chain.** Hashes, levels, amounts, states only | `docs/data-model.md` |
-| 6 | **A human confirms the terms.** The agent has no signer | `create_pact` after human confirmation |
+| 6 | **A human confirms the terms.** The agent has no signer | `confirm_terms` (`Draft -> Listed`) signed by the compliance authority |
+| 9 | **Purpose-bound only.** Every Pact names a concrete purpose and a payee; individuals only for productive or income-protecting purposes; level 1 cap US$100 for every kind | `create_pact` args, rules service, human review |
 | 7 | **No yield, no return, no projection** in any copy | copy review, README, panel |
 | 8 | **Unlicensed-partner language is banned from the pitch**: no bank, no finance company, no guaranteed return | pitch and README review |
 
@@ -63,17 +68,59 @@ is missing or expired. Screening **fails closed**: no result means no funding.
 
 ---
 
-## 4. KYB (merchant)
+## 4. Verifying the borrower: KYB or KYC
 
-1. **Phone sign-up**, then business verification: the business exists, it has
-   real sales, and it passes the same sanctions/PEP screening as the funder.
-2. **POS history** is pulled or attested, and summarised off chain. Only a
-   `history_hash` and an `attested_gmv` figure reach the chain.
-3. On chain: **"verified, tier X"**, a level, and `kyb_hash` (business ID +
-   salt, **never the ID in the clear**).
+| Borrower kind | Check | On chain |
+| --- | --- | --- |
+| `Merchant`, registered | **KYB**: the business exists, has real sales, passes sanctions/PEP screening | `verification = Kyb`, `verification_hash = sha256(RIF + salt)`, tier, kind |
+| `Merchant` without registration | **KYC** of the owner; onboarded as `Entrepreneur` | `verification = Kyc` |
+| `Entrepreneur` | **KYC** of the person (+ KYB only if a business ID exists) | `verification = Kyc` (or `Kyb`) |
+| `Individual` | **KYC** of the person | `verification = Kyc` |
 
-Program-side enforcement: `create_pact` fails with `MerchantNotVerified` for a
-missing/expired profile and `LineFrozen` for a frozen line.
+For every kind:
+
+1. **Phone sign-up**, then identity or business verification, then the same
+   sanctions / PEP / government-linked screening as the funder.
+2. **Income proof** (POS history, payment-link or QR receipts, sales records,
+   pay slips, recurring incoming transfers) is pulled or attested and summarised
+   off chain. Only a `history_hash` and an attested income figure reach the
+   chain.
+3. On chain: **"verified, tier X, kind Y"**, a level, and a **salted** hash.
+   Never an ID in the clear.
+
+Program-side enforcement today (v3 code): `create_pact` fails with
+`MerchantNotVerified` for a missing/expired profile and `LineFrozen` for a frozen
+line. Spec 002 adds `KindNotAllowed` and `PurposeNotAllowed`.
+
+---
+
+## 4b. The personal profile: the honest risk
+
+Lending to a **person** for something that person buys is the profile closest to
+**consumer credit**, and consumer credit usually carries its own rules (rate
+limits, disclosure, collection practices). Which rules would apply in Venezuela
+to this design is **[unverified, TBD with a lawyer]**. We do not claim it is
+outside them.
+
+What the pilot does to stay on the purpose-bound, productive side:
+
+1. **A concrete purpose with a quote already accepted by a named payee.** No cash,
+   no open line, no "buy whatever you want".
+2. **Productive or income-protecting purposes only** for individuals: a tool,
+   equipment, a work-vehicle repair, a course or certification. Pure consumption
+   is refused.
+3. **The money goes to the payee**, never to the person.
+4. **Small and capped**: level 1 = US$100, one Pact at a time, no rollover.
+5. **The cost is a fixed term in the Pact**, published before funding, never a
+   variable rate and never described as yield.
+6. **Installments match the pay date**, so the person is not pushed into a
+   payment she cannot make.
+7. **Devnet and test data only.** Production needs a licensed partner and a
+   legal review of consumer-credit rules before an individual can borrow.
+
+**Option for the demo:** show `Merchant` and `Entrepreneur` live, and the
+`Individual` flow as a labelled screen ("roadmap, needs legal review"). Rafael
+decides.
 
 ---
 
@@ -93,11 +140,11 @@ missing/expired profile and `LineFrozen` for a frozen line.
 
 | Decision | Who decides | Program guardrail |
 | --- | --- | --- |
-| Level, amount, grade, term | Rules propose; **a human confirms** | `create_pact` requires the human-confirmed args |
+| Level, amount, grade, term, % or installment | Rules propose; **a human confirms** | `confirm_terms` signed by the compliance authority |
 | Funding | The named funder | `fund_pact` requires a verified `FunderProfile` |
-| Disbursement | Program, to the named supplier | `pay_supplier` rejects any other destination |
+| Disbursement | Program, to the named payee | `pay_supplier` (v4 `pay_payee`) rejects any other destination |
 | Freeze | Compliance officer | `freeze_line` requires `Config.compliance_authority` |
-| Level upgrade | Attestor, after an on-time close | `update_score` requires the profile attestor; a frozen line cannot be raised (it can still be marked down) |
+| Level upgrade | Attestor, after an on-time close or installment | `update_score` requires the profile attestor; a frozen line cannot be raised (it can still be marked down) |
 | Anything money-moving by the AI agent | **Never** | The agent has no key and no signer |
 
 ---
@@ -118,7 +165,8 @@ trusting us.
 
 ## 8. What is explicitly NOT done in the pilot
 
-- No real money, no real merchants, no real customers, no public operation.
+- No real money, no real borrowers, no real customers, no public operation.
+- No cash to any borrower; no personal purpose outside the productive list.
 - No pooling of third-party funds, and **no opening a Pact to many funders**.
 - No promise of return; no yield figure.
 - No Token-2022 receipt, no transfer hook (USDC is a classic SPL token and cannot
@@ -158,7 +206,9 @@ Kept short and honest, because the research is explicit about the risk:
    below it, originator and beneficiary name and wallet are still required.
    Whether Venezuela adopted its own threshold is **[unverified]**.
 7. **KYB formalities** for a non-bank platform are **[unverified]**. The business
-   ID hash already travels in `FunderProfile`/`MerchantProfile`.
+   ID hash already travels in `FunderProfile`/`MerchantProfile` (v4 `BorrowerProfile`).
+8. **Consumer-credit rules** for the `Individual` kind: **[unverified, TBD with a
+   lawyer]**; see §4b.
 
 **Every item above is roadmap. None of it is claimed as done.**
 
@@ -171,7 +221,8 @@ Kept short and honest, because the research is explicit about the risk:
 | "bank", "finance company" | "pilot", "prototype", "the program escrows one Pact" |
 | "guaranteed return", "yield", "investors" | "a verified funder funds a named Pact" |
 | "we are compliant" | "the pilot minimizes data and screens before funding; production needs a licensed partner" |
-| "on-chain credit protocol for the underserved" | "credit against a merchant's closed order, repaid from her sales" |
+| "on-chain credit protocol for the underserved" | "credit for a concrete purpose, paid to the supplier, repaid from her own income" |
+| "préstamo personal", "crédito de consumo" | "un Pact con un propósito concreto, pagado directo al proveedor" |
 | "we will operate in Venezuela" | "the pilot runs on devnet with test data" |
 
 Rationale: the words in the left column describe an authorized financial

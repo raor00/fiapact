@@ -47,8 +47,8 @@ criterion is **not published**.
 | Signal (FAQ wording) | How we answer it | Where | Status |
 | --- | --- | --- | --- |
 | Eligibility | Solana track, single Anchor program, devnet | `README.md`, `Anchor.toml` | 🟡 skeleton |
-| Product clarity | One sentence, one diagram, one flow: closed order → named funder → supplier → sales repay | `README.md` §2 | ✅ written |
-| Real-world impact | Merchant credit gap, sourced Findex numbers, a named pilot merchant persona | `docs/product-spec.md` §1 | ✅ written |
+| Product clarity | One sentence, one diagram, one flow: concrete purpose → named funder → payee → own income repays | `README.md` §2 | ✅ written |
+| Real-world impact | Credit gap for people who earn (shops, entrepreneurs, earners), sourced Findex + ENCOVI numbers, three fictional pilot personas | `docs/product-spec.md` §1 | ✅ written |
 | Demo quality | Shot-by-shot storyboard with an on-chain proof per claim | `docs/demo-script.md` | ⛔ not recorded |
 | Deployment | Devnet deploy + address in README | — | ⛔ not deployed |
 | Repo quality | Monorepo, no fake code, an executable test suite, rules in `AGENTS.md` | repo root | ✅ written (suite never executed: no toolchain, no install) |
@@ -75,7 +75,7 @@ judges check. Rewards are from the dashboard as of 26 Nov 2026.
 | **Coco Wallet** | 150 / 100 / 50 USD (300 total) | Mini app, identity and Pago Móvil — **only if it qualifies** | **Unknown — ask Friday at UCV** |
 | **Pollar** | 350 / 150 USD | Funder email login + USDC send; **video ≤ 2:00** | **Yes, if the login and send actually work** |
 | **Firecrawl** | 3 months Growth (1,197 USD per member) | BCV official rate + a parallel rate labelled unofficial, cached | **Conditional — only if integrated for real** |
-| **ElevenLabs** | 3 months Scale (897 USD per member) | Voice notices to the merchant | **Conditional — only if the voice note earns its place** |
+| **ElevenLabs** | 3 months Scale (897 USD per member) | Voice notices to the borrower | **Conditional — only if the voice note earns its place** |
 
 **Out of scope, do not claim:** Solana Mobile / Seeker (needs native Android) and
 Byte (not a game).
@@ -93,7 +93,7 @@ is used, and use it where it is natural.
 | `lending/credit` was the core of **11** projects; **2** reached the Top 30 (18 %) | Credit is a crowded, winnable lane: differentiate explicitly and technically |
 | Remittances as the central theme: **0 of 30** in the Top 30 | The diaspora funder is an **example**, never the story |
 | CredIA (#17, Ecuador) scored sales with level-based small lines and manual payment registration | We make **the sale itself** pay, atomically, and we say it in one line |
-| FactorBridge (Peru, outside the Top 30) matched invoices with buyers | We disburse to the **supplier** and collect from the merchant's POS |
+| FactorBridge (Peru, outside the Top 30) matched invoices with buyers | We disburse to the **payee** and collect from the borrower's own incoming money |
 | The only Top-30 project without a deployed program had declared a token mint | No token, no mint: a program address only |
 
 ---

@@ -23,24 +23,36 @@
 
 ## 1. What it is
 
-Fiapact is a system for a merchant — a shop, a *bodega*, any business that
-already charges through a point of sale — to get liquidity against **an order she
-has already closed**, and to pay it back **from her own sales**.
+**In one sentence:** Fiapact funds something you already agreed to buy for your
+work, pays the seller directly, and you pay it back automatically from the money
+that comes in to you.
 
-She extends credit to her customers and nobody extends credit to her. Fiapact
-turns that around with four explicit pieces:
+The borrower is **anyone who earns money they can show** (v4):
 
-1. **A closed order, not a wish.** The Pact names a **supplier** who will ship.
+| Kind | Example (fictional, test data) | Proves income with | Pays back with |
+| --- | --- | --- | --- |
+| **Shop** (`Merchant`) | Carmen's bodega buys a restock order | POS history | A share of every sale (QR at once; Pago Móvil / cash at the daily close) |
+| **Entrepreneur** | Yusmary, a home baker on Instagram, buys flour and boxes for a confirmed order | QR / payment-link receipts, order log, Pago Móvil statements | A share of every client payment (daily or weekly close) |
+| **Individual** | Andreína, paid every fifteen days, pays a course the school already quoted | Pay slips, recurring incoming transfers | Fixed installments on payday |
+
+Four pieces, the same for all three:
+
+1. **A concrete purpose, not a wish.** A closed order, an invoice or an accepted
+   quote, with a named **payee** (supplier, workshop, school, vendor).
 2. **A verified, named funder** funds that one Pact. Not a pool, not a fund.
-3. **The money goes to the supplier**, not to the merchant. The merchant never
-   holds the working capital.
-4. **The sale pays it back.** QR sales split atomically inside the payment
-   transaction; Pago Móvil and cash sales settle at the daily close. Miss the
-   close, and the line freezes.
+3. **The money goes to the payee**, never to the borrower. Nobody receives cash.
+4. **Their own income pays it back.** QR and payment-link payments split
+   atomically inside the payment transaction; Pago Móvil and cash settle at a
+   close; salaried people pay fixed installments. Miss it, and the line freezes.
 
-The on-chain object is a **Pact** — `Pact` account, `pact_id`, "Pact #123".
-Category (a subtitle, not a licence claim): **social factoring on-chain for
-merchants**.
+The on-chain object is a **Pact** (`Pact` account, `pact_id`, "Pact #123").
+Category (a subtitle, not a licence claim): **purpose-bound credit on-chain for
+people who earn**.
+
+> **Code status vs v4.** The program implements the v3 shape (merchant, supplier,
+> daily close). The generalization to the three kinds is specified in
+> [`specs/002-borrower-generalization.md`](specs/002-borrower-generalization.md)
+> and not applied to the code yet.
 
 ---
 
@@ -63,6 +75,8 @@ consulted 26 Nov 2026). The binding constraint is not account access — it is
 
 Supporting context, each with its own source, never blended into one figure:
 
+- **41.2 %** of employed people in Venezuela work on their own account,
+  July 2024 (ENCOVI 2024, IIES-UCAB): the entrepreneur profile.
 - **~65,000 traditional *abastos*** and more than 3,500 supermarkets (ANSA, June
   2023 data, cited by USDA FAS, *Venezuela Exporter Guide* VE2023-0015,
   21 Sep 2023). The 2026 census is not published, so this repo never says "65,000
@@ -79,8 +93,8 @@ Supporting context, each with its own source, never blended into one figure:
   holding the largest gap, plus **US$2.3 trillion** of demand from informal
   enterprises (IFC, *MSME Finance Gap*, 2026).
 
-**TBD:** the dollar size of the merchant working-capital gap *specifically in
-Venezuela* has no published official figure, so it is not stated anywhere in this
+**TBD:** the dollar size of the working-capital gap of shops, entrepreneurs and
+earners *specifically in Venezuela* has no published official figure, so it is not stated anywhere in this
 repository.
 
 ---
@@ -89,26 +103,28 @@ repository.
 
 ```mermaid
 flowchart TD
-  A["Merchant uploads a closed order<br/>+ supplier + POS history"] --> B["Rules (and optionally an agent)<br/>propose level, amount, grade, term"]
+  A["Borrower uploads a purpose<br/>(order / invoice / quote) + payee + income proof"] --> B["Rules (and optionally an agent)<br/>propose level, amount, grade, term"]
   B --> C{"A HUMAN confirms<br/>the terms"}
   C -->|yes| D["create_pact<br/>Pact #123 on Solana devnet<br/>invoice hash, no PII"]
   C -->|no| A
   D --> E["Verified funder funds this<br/>one named Pact (devnet USDC)"]
   E --> F["Escrow custodied by the program"]
-  F --> G["pay_supplier<br/>USDC to the SUPPLIER wallet<br/>never to the merchant"]
-  G --> H{"Merchant sells"}
-  H -->|"QR (rail A)"| I["repay_split<br/>atomic: funder + fee + score<br/>in the same transaction"]
-  H -->|"Pago Movil / cash (rail B)"| J["Recorded in the POS<br/>pending_settlement"]
-  J --> K["daily_close (America/Caracas)<br/>same split, once a day"]
+  F --> G["pay_supplier (v4 pay_payee)<br/>USDC to the PAYEE wallet<br/>never to the borrower"]
+  G --> H{"Money comes in"}
+  H -->|"QR / payment link (rail A)"| I["repay_split<br/>atomic: funder + fee + score<br/>in the same transaction"]
+  H -->|"Pago Movil / cash (rail B)"| J["Recorded<br/>pending_settlement"]
+  H -->|"salary (installments)"| P["pay_installment (v4)<br/>fixed amount on payday"]
+  P --> L
+  J --> K["close (America/Caracas)<br/>daily, or weekly for entrepreneurs"]
   I --> L{"Repaid in full?"}
   K --> L
   L -->|yes| M["update_score<br/>level up, portable score"]
   L -->|"no close, no payment"| N["freeze_line<br/>no new Pacts, no level up<br/>incoming repayment still lands"]
-  M --> O["Funder sees each repayment<br/>Merchant sees a level, not a wallet"]
+  M --> O["Funder sees each repayment<br/>Borrower sees a level, not a wallet"]
   N --> O
 ```
 
-Two rails, because in Venezuela most sales are **not** in dollars. If Pago Móvil
+Two rails, because in Venezuela most payments are **not** in dollars. If Pago Móvil
 and cash stayed outside the point of sale, "it pays itself back" would be a lie.
 
 Full detail: [`docs/architecture.md`](docs/architecture.md) ·
@@ -164,7 +180,7 @@ no row may be advertised as working before it is.
 | Chain | **Solana devnet** | Devnet USDC test tokens (Circle faucet), zero value |
 | Tests | **LiteSVM** via `anchor test` | Executable suite in `tests/fiapact.ts`; never executed here (no toolchain, no install) |
 | Funder panel | **Next.js-style** (`apps/web`) | Email login, no wallet in the UI |
-| Merchant app | Mini app + POS (`apps/merchant`) | Never shows *wallet* or *blockchain* |
+| Borrower app | Mini app (`apps/merchant`, to become `apps/borrower` in spec 002), copy per kind | Never shows *wallet* or *blockchain* |
 | Payments | **Solana Pay** transaction request | The split lives inside the payment transaction |
 | SDK | `@fiapact/sdk` (`packages/sdk`) | Types, PDAs, split math, 12 instruction builders, account readers, no IDL needed |
 | Level suggestion | `services/ai-level` | Rules first, LLM optional, human confirms |
@@ -186,20 +202,23 @@ fiapact/
 ├── .gitignore                  # .env*, *keypair*.json, id.json, target/, node_modules/, .anchor/
 ├── AGENTS.md                   # hard rules for anyone (human or agent) working here
 ├── CHANGELOG.md                # what this pack added
+├── specs/
+│   └── 002-borrower-generalization.md  # v4: borrower kinds, purpose, payee, installments
 ├── docs/
 │   ├── product-spec.md         # personas, user stories, scope, non-goals
 │   ├── architecture.md         # accounts, PDAs, 12 instructions, Solana Pay flow
 │   ├── data-model.md           # on-chain vs off-chain, what is hashed, no PII
 │   ├── onboarding-funder.md    # KYC/AML flow, states, failure paths
-│   ├── onboarding-merchant.md  # KYB flow, states, failure paths
+│   ├── onboarding-borrower.md  # shop / entrepreneur / individual: KYB or KYC, income proof, repayment
 │   ├── compliance.md           # pilot disclaimers, screening, human-in-loop
 │   ├── demo-script.md          # shot-by-shot storyboard (2:52 / 1:58)
 │   ├── judging-checklist.md    # Solana qualification + tracks, checkbox by checkbox
 │   ├── tasks.md                # Fri/Sat/Sun plan, owners, dependencies, acceptance
-│   ├── brand.md                # tagline, palette, logo status (5 proposals, pending)
+│   ├── brand.md                # tagline, palette, logo status (v4: 4 directions, pending)
 │   ├── STATUS.md               # done vs open, as of this pack
 │   └── assets/
-│       └── fiapact-board-v3.png
+│       ├── fiapact-board-v4.png
+│       └── fiapact-board-v3.png    # discarded, history only
 ├── programs/fiapact/src/
 │   ├── lib.rs                  # 12 instructions, account contexts, Caracas date rule
 │   ├── state.rs                # Config, Pact, PactEscrow, profiles, DailyClose...
@@ -208,7 +227,7 @@ fiapact/
 ├── tests/fiapact.ts            # executable lifecycle + negative tests
 ├── apps/
 │   ├── web/                    # funder panel: login, marketplace, pact detail, portfolio
-│   └── merchant/               # onboarding, pact status, QR checkout, daily close
+│   └── merchant/               # borrower app (v3 name): onboarding, pact status, QR, close
 ├── packages/sdk/               # types, PDAs, builders, account readers, Solana Pay
 ├── services/ai-level/          # rules-first level suggester, LLM optional
 └── scripts/
@@ -256,7 +275,8 @@ The devnet USDC mint is a public devnet address documented in
 
 ## 9. What this repository will not do
 
-- No mainnet, no real money, no real merchant, no real customer.
+- No mainnet, no real money, no real borrower, no real customer.
+- No cash to any borrower; individuals only for productive purposes.
 - No pooling of third-party funds; one funder ↔ one Pact.
 - No promise of return, no yield figure, no projection.
 - No private key, seed phrase, keypair JSON, API key or token in any file.
@@ -275,9 +295,12 @@ the full legal and administrative process. That is a roadmap line, not a claim.
   level-based small credit lines; repayment is registered manually.
 - **FactorBridge** (Peru, outside the May 2026 Top 30) scores the debtor through
   bureaus and matches the invoice with a buyer.
-- **Cashea** is consumer credit to the buyer, by level, at an affiliated store.
+- **Cashea** gives consumer credit so the buyer can purchase goods in its partner
+  stores. Fiapact funds a **concrete productive purpose** for whoever earns income,
+  pays the supplier or payee directly, and is repaid from the borrower's own
+  incoming money.
 
 Line for the pitch: **"CredIA scores sales; FactorBridge sells invoices. Fiapact
-makes the sale itself pay."** The split is atomic per QR sale, Pago Móvil and cash
-settle at the daily close, the disbursement goes to the supplier, and the funder
-is verified and named.
+makes your own income pay."** The split is atomic per QR payment, Pago Móvil and
+cash settle at the close, salaried people pay installments, the disbursement goes
+to the payee, and the funder is verified and named.
