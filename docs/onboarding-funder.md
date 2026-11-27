@@ -111,7 +111,7 @@ addresses on its own; the pilot does not rely on that as a control.
 | PEP / govt-linked | Blocked with the same generic message | Explain which list matched |
 | Screening API down | **Fail closed**: no funding until a clear result exists | Fall back to "probably fine" |
 | Attestation expired | Funding disabled | Keep funding on a stale attestation |
-| Wrong devnet mint in wallet | `WrongMint`, transaction fails before money moves | Retry on mainnet |
+| Wrong devnet mint in wallet | `WrongMint`, transaction fails before money moves | Retry on mainnet (never allowed) |
 | Two identical fundings (double click) | `InvalidPactState` on the second (Pact already `Funded`) | Absorb it silently |
 | Funder tries to fund a second Pact with the same money | Blocked by the escrow balance check | Allow an over-commitment |
 
