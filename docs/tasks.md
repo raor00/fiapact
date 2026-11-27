@@ -41,6 +41,29 @@ an escrow, pays the supplier, splits a sale and freezes a line.
 | F10 | **Deploy to devnet**, paste the program ID in `Anchor.toml` + `lib.rs` | `@program` | 1h | F9, **GO** | `anchor keys list` matches both files; the address resolves on the devnet explorer |
 | F11 | Coco questions at UCV (13:30–17:30): KYC for residents, mini-app qualification, Solana signing, Bs liquidity | `@pitch` + whoever attends | 2h | — | Four answers written down; nothing invented if unanswered |
 
+### Program task status (2026-11-27)
+
+Code exists for F1–F8 and for most of F9's cases. **No acceptance criterion in the
+table above is observed yet**, because nothing has been built or run: there is no
+Rust toolchain on the development machine and dependency installation has not been
+authorized. "Implemented" below means reviewed source, not working software.
+
+| Task | Code | Acceptance observed |
+| --- | --- | --- |
+| F1 `Config` bootstrap | ✅ `initialize_platform` | ❌ no validator run |
+| F2 `create_pact` + escrow + vault | ✅ including the program-derived vault | ❌ |
+| F3 `fund_pact` | ✅ full funding, obligation math | ❌ |
+| F4 `pay_supplier` | ✅ vault-authority PDA, supplier only | ❌ |
+| F5 `repay_split` | ✅ atomic split, nonce guard | ❌ |
+| F6 `record_offchain_sale` + `daily_close` | ✅ Caracas date rule, no-arg settlement | ❌ |
+| F7 `freeze_line` + `update_score` | ✅ officer constraint, upgrade gate | ❌ |
+| F8 events on every state change | ✅ 12 events, no PII | ❌ |
+| F9 `anchor test` suite | ✅ written: lifecycle + negative cases | ❌ never executed |
+| F10 devnet deploy | ⛔ not started | ⛔ needs GO |
+
+The test file is a real suite, not skipped shells, so F9 is blocked only on the
+toolchain and dependencies. See `docs/STATUS.md` for the exact blockers.
+
 **Friday risk gate at 16:00:** if F4 and F5 are not green, cut to one rail and
 finish `daily_close` on Saturday (proposal v3 §12). Do not spend Friday night on
 the virtual card.

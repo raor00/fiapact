@@ -1,7 +1,9 @@
 # Architecture — Fiapact pilot
 
-**Pre-hackathon skeleton. No instruction is implemented.** Every body in
-`programs/fiapact/src/lib.rs` returns `Ok(())` with a `TODO(impl)` block.
+**Status: all twelve instructions are implemented. Nothing has been built or run.**
+No Rust toolchain is installed on the development machine and dependency
+installation has not been authorized, so this document describes reviewed source,
+not working software. `docs/STATUS.md` lists the blockers.
 
 - Network: **Solana devnet only**. No mainnet RPC and no mainnet mint may appear
   in any config in this repository.
@@ -10,7 +12,7 @@
   Zero value. Never a real asset.
 - Program framework: Anchor (**version 1.2.2** per proposal v3 §5 —
   `TODO(rafael-go)` to verify the exact version before the first build).
-- Tests: LiteSVM via `anchor test`.
+- Tests: LiteSVM via `anchor test` — an executable suite exists; it has never run.
 
 ---
 
@@ -613,10 +615,22 @@ Failure paths that must be visible in the demo, not hidden:
 | **Notifier** | WhatsApp text + ElevenLabs voice: funded, percentage paid, close pending, level up | Carry account numbers or key material |
 | **Screening** | Sanctions/PEP check before funding; store `screened_at` + response hash on chain | Store documents or raw responses on chain |
 | **Rates** (optional, Firecrawl) | BCV official rate + parallel rate **labelled unofficial**, cached, with last-good fallback | Block a sale when scraping fails |
+| **SDK** (`packages/sdk`) | Mirror of this document in TypeScript: 12 instruction builders with explicit account metas, 8 account readers that verify owner and discriminator, split math, Caracas date | Invent a transaction, hold a private key, or depend on an IDL that does not exist |
+
+There is **no generated IDL** in this repository: an IDL is a build artifact and no
+build has run. The SDK therefore encodes instruction data itself
+(`sha256("global:<name>")[0..8] || borsh(args)`) and writes account metas by hand,
+in the same order as each context in `lib.rs`. `docs/STATUS.md` lists what that
+approach could and could not verify.
 
 ---
 
 ## 9. Deployment
+
+**Nothing here has been run.** Step 0 is `anchor build`, and no build has happened
+in this repository: there is no Rust toolchain on the development machine and
+installing one has not been authorized. The pinned Anchor version (`1.2.2`) is
+also still unconfirmed, and the installed CLI is `0.30.1`.
 
 1. `anchor keys list` → real program ID (needs GO).
 2. Paste it into `Anchor.toml` **and** `declare_id!` in `lib.rs`.

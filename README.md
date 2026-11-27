@@ -2,12 +2,16 @@
 
 **The tab that pays itself back.** · *El fiado que se paga solo.*
 
-> ### `Pre-hackathon skeleton — not implemented yet`
+> ### `Core implementation written — not built, not tested, not deployed`
 >
-> Everything in this repository is **stubs, interfaces and documentation**. The
-> Anchor program returns `Ok(())` with a `TODO(impl)` block, every SDK builder
-> throws, every test is skipped. Nothing was deployed, nothing was installed, no
-> dependency was pinned.
+> Every Anchor instruction in the spec is implemented, the TypeScript SDK builds
+> real instructions and reads accounts, and `tests/fiapact.ts` is an executable
+> suite instead of skipped shells. **None of it has been compiled or run:** there
+> is no Rust toolchain on the development machine, no dependency install was
+> authorized, and no cluster has seen this program. `docs/STATUS.md` lists the
+> blockers and exactly what was and was not verified.
+>
+> The panels, the level service and the Solana Pay endpoint are still stubs.
 >
 > **Solana devnet only. Test data only. No real money.** No mainnet RPC and no
 > mainnet mint may ever appear in this repository.
@@ -158,15 +162,15 @@ no row may be advertised as working before it is.
 | --- | --- | --- |
 | Program | **Rust + Anchor** (version 1.2.2 per proposal v3 — `TODO(verify)`) | Single program, PDAs, SPL token transfers |
 | Chain | **Solana devnet** | Devnet USDC test tokens (Circle faucet), zero value |
-| Tests | **LiteSVM** via `anchor test` | Currently all `it.skip` — see `tests/fiapact.ts` |
+| Tests | **LiteSVM** via `anchor test` | Executable suite in `tests/fiapact.ts`; never executed here (no toolchain, no install) |
 | Funder panel | **Next.js-style** (`apps/web`) | Email login, no wallet in the UI |
 | Merchant app | Mini app + POS (`apps/merchant`) | Never shows *wallet* or *blockchain* |
 | Payments | **Solana Pay** transaction request | The split lives inside the payment transaction |
-| SDK | `@fiapact/sdk` (`packages/sdk`) | Types, PDAs, instruction stubs, split math |
+| SDK | `@fiapact/sdk` (`packages/sdk`) | Types, PDAs, split math, 12 instruction builders, account readers, no IDL needed |
 | Level suggestion | `services/ai-level` | Rules first, LLM optional, human confirms |
 | Integrations | Pollar (email login, USDC send), Coco (off-ramp, Polygon/Base SDK), Firecrawl (rates), ElevenLabs + WhatsApp (notices) | Each claimed only if it actually runs |
 
-No dependency version was pinned and nothing was installed for this pack.
+No dependency version was pinned and nothing was installed for this repository, so every dependency still says `TODO_PIN_BEFORE_INSTALL`.
 
 ---
 
@@ -184,7 +188,7 @@ fiapact/
 ├── CHANGELOG.md                # what this pack added
 ├── docs/
 │   ├── product-spec.md         # personas, user stories, scope, non-goals
-│   ├── architecture.md         # accounts, PDAs, 7 instructions, Solana Pay flow
+│   ├── architecture.md         # accounts, PDAs, 12 instructions, Solana Pay flow
 │   ├── data-model.md           # on-chain vs off-chain, what is hashed, no PII
 │   ├── onboarding-funder.md    # KYC/AML flow, states, failure paths
 │   ├── onboarding-merchant.md  # KYB flow, states, failure paths
@@ -197,15 +201,15 @@ fiapact/
 │   └── assets/
 │       └── fiapact-board-v3.png
 ├── programs/fiapact/src/
-│   ├── lib.rs                  # 7 instruction stubs + account contexts
+│   ├── lib.rs                  # 12 instructions, account contexts, Caracas date rule
 │   ├── state.rs                # Config, Pact, PactEscrow, profiles, DailyClose...
 │   ├── errors.rs               # frozen error codes from 6000
-│   └── events.rs               # one event per state change, no PII
-├── tests/fiapact.ts            # Anchor tests, one per instruction, ALL SKIPPED
+│   └── events.rs               # 12 events, one per state change, no PII
+├── tests/fiapact.ts            # executable lifecycle + negative tests
 ├── apps/
 │   ├── web/                    # funder panel: login, marketplace, pact detail, portfolio
 │   └── merchant/               # onboarding, pact status, QR checkout, daily close
-├── packages/sdk/               # types, PDAs, instruction builders, Solana Pay helpers
+├── packages/sdk/               # types, PDAs, builders, account readers, Solana Pay
 ├── services/ai-level/          # rules-first level suggester, LLM optional
 └── scripts/
     ├── setup-devnet.sh         # PRINTS instructions, runs nothing

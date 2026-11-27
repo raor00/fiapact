@@ -34,10 +34,10 @@ devnet only, test data only, no real money.
 | `repay_split` (rail A atomic split, nonce burn, reservation-aware cap) | ✅ implemented (no build or test run yet) |
 | `record_offchain_sale`, `daily_close` (rail B booking and settlement) | ✅ implemented (no build or test run yet) |
 | `freeze_line`, `update_score` (officer freeze, upgrade gate) | ✅ implemented (no build or test run yet) |
-| `tests/fiapact.ts` — one test per instruction, all `it.skip` | ✅ skeleton (12 implemented-instruction cases added, still skipped) |
+| `tests/fiapact.ts` — executable lifecycle + negative suite, unskipped | ✅ written (never executed) |
 | `apps/web/` — 5 route stubs + README | ✅ skeleton |
 | `apps/merchant/` — 4 route stubs + README | ✅ skeleton |
-| `packages/sdk/` — types, PDAs, instruction stubs, Solana Pay helpers + README | ✅ skeleton |
+| `packages/sdk/` — types, PDAs, Borsh codecs, 12 builders, 8 account readers, Solana Pay helpers | ✅ implemented (never executed) |
 | `services/ai-level/` — rules-first stub + README | ✅ skeleton |
 | `scripts/` — `setup-devnet.sh` (prints only), `seed-test-data.ts` (writes nothing), README | ✅ skeleton |
 | Local commit(s), no remote | ✅ see `git log` |
@@ -102,21 +102,75 @@ devnet only, test data only, no real money.
 
 ---
 
+## Verification status — written, never built
+
+Every instruction, the SDK and the test suite exist as reviewed source. **Nothing
+was compiled, executed against a cluster, or observed green in this repository.**
+This section exists so nobody mistakes "the code is there" for "the code works".
+
+### What was actually executed
+
+| Check | How | Result |
+| --- | --- | --- |
+| Borsh encode/decode round-trip | plain Node over `packages/sdk/src/borsh.ts` | pass, including overflow and truncation guards |
+| Account layouts | Node, hand-built bytes in `state.rs` field order, decoded with `account-codec.ts` | all 8 accounts decode to the expected values; bad enum, short data and truncation throw |
+| Discriminators | Web Crypto path compared against an independent `node:crypto` digest | 12 instruction and 8 account names match `sha256(...)[0..8]` |
+| Instruction builders | Node with a stub for `@solana/web3.js` / `@solana/spl-token` | all 12 builders: expected account count, signer/writable flags, discriminator, payload round-trip, optional-Pact placeholder |
+| TypeScript syntax | `node --check` on every SDK file and the test file | parses |
+| Rust syntax shape | brace/bracket balance and lexer-state check over the four `.rs` files | balanced, no unbalanced blocks |
+| Git hygiene | `git remote -v`, `git status`, artifact scan | no remote, no install artifacts, no secrets, `repo/` untouched |
+
+### What was NOT executed, and why
+
+| Blocked check | Blocker |
+| --- | --- |
+| `cargo check` / `anchor build` | no `cargo` or `rustc` on the machine (`~/.rustup` absent); installing a toolchain is not authorized |
+| `anchor test` (LiteSVM/local validator) | same missing Rust toolchain, plus no `node_modules`: dependency installation is not authorized |
+| Program IDL generation | an IDL is a build artifact (`target/idl`); no build has run, so none exists |
+| Any SDK call against a real `Connection` | `@coral-xyz/anchor`, `@solana/web3.js` and `@solana/spl-token` are not installed |
+| Devnet deploy, keygen, airdrop | Rule 6 / Rule 1; none was attempted |
+
+### Open risks that only the first real build can settle
+
+1. **Anchor version.** `Cargo.toml` and `Anchor.toml` still pin `1.2.2`, which was
+   never confirmed against the registry. An `avm`-shimmed `anchor` invocation on
+   this machine warned `anchor-lang 1.2.2 and the current CLI 0.30.1 don't match`
+   and failed to install 1.2.2. Until someone pins one version on purpose, the
+   build result is unknown by construction.
+2. **`#[error_code]` explicit discriminants.** The enum keeps `= 6000`-style
+   values to preserve documented numbering. Whether the pinned Anchor accepts
+   explicit discriminants was never checked; if it rejects them, removing them
+   (and renumbering the docs) is the fix, in one commit.
+3. **`init-if-needed` feature.** `record_offchain_sale` needs `init_if_needed` for
+   `DailyClose` and the program manifest enables the `init-if-needed` Cargo
+   feature. Feature support in the pinned version is unverified.
+4. **Instruction discriminators in the SDK.** The builders hash the camelCase IDL
+   names (`sha256("global:createPact")`). If the first build disagrees, the single
+   place to change is `INSTRUCTION_NAMES` in `packages/sdk/src/instructions.ts`.
+5. **Account metas are hand-written.** They mirror each context in `lib.rs` in
+   order, but nothing type-checks them against the generated IDL. A build plus one
+   instruction per instruction is the only real proof.
+
+---
+
 ## Verification performed for this pack
 
 | Check | Result |
 | --- | --- |
-| `git remote -v` empty | verified before and after the commit |
-| Secret patterns (`PRIVATE KEY`, `BEGIN`, seed phrases, `sk_`, `pk_`, long base58 key blobs, API key literals) | grepped, see the close-out report |
+| `git remote -v` empty | verified before and after every commit |
+| Secret patterns (`PRIVATE KEY`, `BEGIN`, seed phrases, `sk_`, `pk_`, long base58 key blobs, API key literals) | grepped; no new secret material in any work unit |
 | No `.env`, no `*keypair*.json`, no `id.json` in the tree | verified |
 | Mainnet references in config files | none; `Anchor.toml` is `devnet`, `localnet` allowed |
 | Forbidden company/store references | none; only fictional personas, third-party integration names, and cited public research |
-| Every figure traceable to a source, otherwise `TBD` | checked document by document |
+| Every figure traceable to a source, otherwise `TBD` | checked document by document; no figure was invented for the program or the docs |
 | Program ID placeholder | base58-decodes to **32 bytes** (43 chars) in `Anchor.toml` ×2 and `declare_id!` |
 | `.env.example` | every assignment is empty; devnet/default notes live only in comments |
-| Brand asset | only `fiapact-board-v3.png` copied; no source markdown copied |
+| Brand asset | `docs/assets/fiapact-board-v3.png` restored byte-identically from `repo/` |
 | `.atl/` untouched | yes (and git-ignored) |
 | `.codegraph/` ignored | yes, added to `.gitignore` as derived local state |
 | `repo/`, `AGENTS copy.md`, `PACK-INFO.md`, `TREE.txt` | left untracked, unmodified, not committed |
-| Rust compile / `anchor build` | **not run** — no `cargo`/`rustc` on this machine and installation is not authorized |
-| `anchor test` | **not run** — same missing toolchain, no `node_modules` |
+| `target/` | exists but **empty** (`target/idl`, `target/types` only) and git-ignored. It was created by an `avm`-shimmed `anchor` invocation during a commit; that invocation failed, installed nothing and generated no IDL |
+| `node_modules`, lockfiles, `.anchor/` | absent |
+| Rust compile / `anchor build` | **not run** — no `cargo`/`rustc` and installation is not authorized |
+| `anchor test` | **not run** — same missing toolchain, plus no `node_modules` |
+| SDK execution against a real cluster | **not run** — dependencies not installed; the encoding layers were verified in Node against a local stub, as described above |

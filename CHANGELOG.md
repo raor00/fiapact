@@ -5,6 +5,47 @@ All notable changes to this repository. Format loosely follows
 
 ---
 
+## [Unreleased] — core implementation wave (2026-11-27)
+
+Ten work units from `specs/001-core-implementation.md`, each its own local commit.
+**Code only: nothing was compiled, tested against a cluster, or deployed.** See
+`docs/STATUS.md` for the blockers and for what was actually executed.
+
+### Added — program (`programs/fiapact`)
+
+- Twelve instructions: `initialize_platform`, `register_merchant`,
+  `register_funder`, `create_pact`, `confirm_terms`, `fund_pact`, `pay_supplier`,
+  `repay_split`, `record_offchain_sale`, `daily_close`, `freeze_line`,
+  `update_score`. No stub and no `TODO(impl)` remains.
+- Program-derived escrow vault (`pact-vault` PDA owned by the `pact-authority`
+  PDA) instead of an externally creatable token account.
+- Program-side Caracas business date (`UTC-4`, integer calendar math) so rail-B
+  sales cannot be backdated.
+- Fixed factoring cost at funding (`outstanding = amount + floor(amount *
+  discount_bps / 10_000)`), checked integer math throughout, and a
+  reservation-aware rail-A cap (`outstanding - pending_repayment`).
+- Errors appended to 6045 without renumbering; events grown to 12 with no PII.
+
+### Added — SDK (`packages/sdk`)
+
+- `borsh.ts`, `discriminator.ts`, `args.ts`, `account-codec.ts`: dependency-free
+  encoding and decoding that mirror `state.rs` and the instruction arguments.
+- `instructions.ts`: twelve real builders with explicit account metas, verified in
+  Node against a stub for `@solana/web3.js`.
+- `accounts.ts`: eight readers that check program owner and discriminator before
+  decoding.
+
+### Changed — tests
+
+- `tests/fiapact.ts` is an executable lifecycle and negative suite, no longer
+  `it.skip` shells. It has never run.
+
+### Changed — docs
+
+- `architecture.md`, `data-model.md`, `STATUS.md`, `tasks.md` and `README.md`
+  aligned with the implementation, including the removal of the last claim that a
+  payment unfreezes a line: there is no unfreeze in this MVP.
+
 ## [Unreleased] — pre-hackathon skeleton
 
 ### Added — documentation

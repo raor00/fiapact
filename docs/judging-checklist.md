@@ -51,7 +51,7 @@ criterion is **not published**.
 | Real-world impact | Merchant credit gap, sourced Findex numbers, a named pilot merchant persona | `docs/product-spec.md` §1 | ✅ written |
 | Demo quality | Shot-by-shot storyboard with an on-chain proof per claim | `docs/demo-script.md` | ⛔ not recorded |
 | Deployment | Devnet deploy + address in README | — | ⛔ not deployed |
-| Repo quality | Monorepo, TODOs instead of fake code, tests as explicit skips, rules in `AGENTS.md` | repo root | ✅ written |
+| Repo quality | Monorepo, no fake code, an executable test suite, rules in `AGENTS.md` | repo root | ✅ written (suite never executed: no toolchain, no install) |
 | Depth in Solana and SDKs | PDA escrow, atomic split, SPL transfer with mint check, Solana Pay transaction request, Pollar | `docs/architecture.md` §4, §7 | ⛔ stubs |
 
 The May 2026 founder said on a podcast that in May an AI judge filtered first and
