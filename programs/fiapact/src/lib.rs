@@ -25,7 +25,7 @@ use state::*;
 
 // PLACEHOLDER. Replace with the real devnet program ID after an authorized
 // `anchor deploy` (needs Rafael's GO), and keep Anchor.toml in sync.
-declare_id!("Fiapact111111111111111111111111111111111111");
+declare_id!("2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G");
 
 /// Business date (`yyyymmdd`) in **America/Caracas**, which is UTC-4 with no DST,
 /// so a fixed offset is correct and no timezone library is needed.

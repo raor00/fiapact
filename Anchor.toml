@@ -1,9 +1,12 @@
 # Fiapact — Anchor configuration (DEVNET ONLY).
 #
 # HARD RULE: `cluster` must stay `devnet` or `localnet`. Never mainnet-beta.
-# HARD RULE: the program ID below is a PLACEHOLDER. Replace it only after an
-# authorized `anchor deploy` (needs Rafael's explicit GO) and then update
-# `declare_id!` in programs/fiapact/src/lib.rs to the same base58 value.
+# HARD RULE: the program address below must match `declare_id!` in
+# programs/fiapact/src/lib.rs. It is the address of the build keypair that
+# `anchor build` generated in target/deploy/fiapact-keypair.json, synced with
+# `anchor keys sync` so the local validator run can work at all. Deploying to
+# devnet still needs Rafael's explicit GO, and that keypair must be backed up
+# before the devnet deploy or the address is lost.
 
 [toolchain]
 anchor_version = "1.2.2" # TODO(rafael-go): verify the exact Anchor version before building.
@@ -13,10 +16,10 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-fiapact = "Fiapact111111111111111111111111111111111111" # PLACEHOLDER
+fiapact = "2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G"
 
 [programs.devnet]
-fiapact = "Fiapact111111111111111111111111111111111111" # PLACEHOLDER
+fiapact = "2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G"
 
 [registry]
 url = "https://api.apr.dev"
