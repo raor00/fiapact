@@ -38,6 +38,17 @@ coverage/
 !.yarn/releases
 
 # ---------------------------------------------------------------------------
+# Local packaging artifacts (never published, never deleted)
+# ---------------------------------------------------------------------------
+# repo/ is the read-only reference copy the brand asset was restored from; the
+# rest are unpacked packaging files. Ignoring them makes an accidental `git add .`
+# fail safe instead of publishing a duplicate tree.
+repo/
+AGENTS copy.md
+PACK-INFO.md
+TREE.txt
+
+# ---------------------------------------------------------------------------
 # Local tool / editor state (do not track tool state)
 # ---------------------------------------------------------------------------
 .atl/
