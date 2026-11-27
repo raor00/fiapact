@@ -41,6 +41,8 @@ coverage/
 # Local tool / editor state (do not track tool state)
 # ---------------------------------------------------------------------------
 .atl/
+# CodeGraph index built locally for analysis; it is derived state, not source.
+.codegraph/
 .DS_Store
 .idea/
 .vscode/*
