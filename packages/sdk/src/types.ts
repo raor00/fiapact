@@ -187,6 +187,11 @@ export interface RepaySplitArgs {
   amount: bigint;
 }
 
+/** Args for freeze_line. The target Pact, when present, is an account, not an arg. */
+export interface FreezeLineArgs {
+  reasonCode: number;
+}
+
 /** Args for update_score. Mirrors instruction UpdateScoreArgs. */
 export interface UpdateScoreArgs {
   newLevel: number;

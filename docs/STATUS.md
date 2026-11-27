@@ -27,13 +27,14 @@ devnet only, test data only, no real money.
 | Root config: `Anchor.toml` (devnet), `Cargo.toml`, `package.json`, `rust-toolchain.toml`, `tsconfig.json` | ✅ skeleton |
 | `.gitignore` (`.env*`, `*keypair*.json`, `id.json`, `target/`, `node_modules/`, `.anchor/`) | ✅ written |
 | `.env.example` with every value empty | ✅ written |
-| `programs/fiapact/` — `lib.rs`, `state.rs`, `errors.rs`, `events.rs` | ⚠️ both rails implemented; freeze and score update stubbed |
+| `programs/fiapact/` — `lib.rs`, `state.rs`, `errors.rs`, `events.rs` | ✅ every instruction implemented (no build or test run yet) |
 | `initialize_platform`, `register_merchant`, `register_funder` | ✅ implemented (no build or test run yet) |
 | `create_pact`, `confirm_terms`, program-derived `pact-vault` | ✅ implemented (no build or test run yet) |
 | `fund_pact`, `pay_supplier` (funder obligation, supplier-only disbursement) | ✅ implemented (no build or test run yet) |
 | `repay_split` (rail A atomic split, nonce burn, reservation-aware cap) | ✅ implemented (no build or test run yet) |
 | `record_offchain_sale`, `daily_close` (rail B booking and settlement) | ✅ implemented (no build or test run yet) |
-| `tests/fiapact.ts` — one test per instruction, all `it.skip` | ✅ skeleton (10 implemented-instruction cases added, still skipped) |
+| `freeze_line`, `update_score` (officer freeze, upgrade gate) | ✅ implemented (no build or test run yet) |
+| `tests/fiapact.ts` — one test per instruction, all `it.skip` | ✅ skeleton (12 implemented-instruction cases added, still skipped) |
 | `apps/web/` — 5 route stubs + README | ✅ skeleton |
 | `apps/merchant/` — 4 route stubs + README | ✅ skeleton |
 | `packages/sdk/` — types, PDAs, instruction stubs, Solana Pay helpers + README | ✅ skeleton |
@@ -47,7 +48,7 @@ devnet only, test data only, no real money.
 
 | Item | Why it is blocked | Where tracked |
 | --- | --- | --- |
-| Implement the remaining instruction bodies (freeze, score) | Skeleton rule: only the reviewed work units have a GO so far | `docs/architecture.md` §4.11–4.12, `docs/tasks.md` |
+| Build, test and deploy the program | No toolchain on this machine; deploy needs Rafael's GO | `docs/STATUS.md` verification table, `docs/tasks.md` F9–F10 |
 | `anchor deploy` to devnet + real program ID | Rule 6; burns a program ID | `docs/tasks.md` F10 |
 | `solana-keygen new`, `solana airdrop` | Rule 6; creates key material | `scripts/setup-devnet.sh` (prints only) |
 | `npm install` / pin dependency versions | Rule 6; network-heavy | every `package.json` says `TODO_PIN_BEFORE_INSTALL` |

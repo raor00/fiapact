@@ -97,7 +97,7 @@ missing/expired profile and `LineFrozen` for a frozen line.
 | Funding | The named funder | `fund_pact` requires a verified `FunderProfile` |
 | Disbursement | Program, to the named supplier | `pay_supplier` rejects any other destination |
 | Freeze | Compliance officer | `freeze_line` requires `Config.compliance_authority` |
-| Level upgrade | Attestor, after an on-time close | `update_score` requires the attestor and a non-frozen line |
+| Level upgrade | Attestor, after an on-time close | `update_score` requires the profile attestor; a frozen line cannot be raised (it can still be marked down) |
 | Anything money-moving by the AI agent | **Never** | The agent has no key and no signer |
 
 ---

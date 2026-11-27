@@ -9,13 +9,7 @@
 //!   3. every sale splits atomically, in the same transaction, or not at all;
 //!   4. a missed daily close freezes the merchant line.
 //!
-//! STATUS: both settlement rails are implemented; freeze and score update are
-//! stubbed.
-//!   - Implemented: `initialize_platform`, `register_merchant`, `register_funder`,
-//!     `create_pact`, `confirm_terms`, `fund_pact`, `pay_supplier`, `repay_split`,
-//!     `record_offchain_sale`, `daily_close`.
-//!   - Stubbed: `freeze_line` and `update_score` return `Ok(())` with a
-//!     `TODO(impl)` block describing the checks to enforce.
+//! STATUS: every instruction declared by the core spec is implemented.
 //! Reference: docs/architecture.md, specs/001-core-implementation.md.
 
 use anchor_lang::prelude::*;
@@ -960,39 +954,99 @@ pub mod fiapact {
         Ok(())
     }
 
-    /// Freeze a merchant line (and optionally one Pact). New draws, new Pacts
-    /// and level upgrades fail; a repayment that already entered still counts.
+    /// Freeze a merchant line, and optionally one of its active Pacts.
     ///
-    /// Signers: `compliance_authority` (an officer), never the AI agent.
-    pub fn freeze_line(ctx: Context<FreezeLine>, reason_code: u8, pact: Option<Pubkey>) -> Result<()> {
-        let _ = &ctx;
-        // TODO(impl) checks:
-        //   - signer == Config.compliance_authority           -> UnauthorizedCompliance
-        // TODO(impl) writes:
-        //   - MerchantProfile.frozen = true
-        //   - if pact.is_some() -> Pact.state = Frozen
-        //   - emit LineFrozen { reason_code }
-        // NOTE: this instruction never moves tokens.
-        let _ = (reason_code, pact);
+    /// Signers: `Config.compliance_authority` — an officer, verified
+    /// cryptographically, never the AI agent (the agent holds no signer).
+    ///
+    /// Freezing blocks new Pacts and level upgrades. It does **not** block money
+    /// coming in: `repay_split`, `record_offchain_sale` and `daily_close` keep
+    /// working on a frozen line, because freezing must never make hiding a sale
+    /// rational. There is no unfreeze instruction in this MVP.
+    ///
+    /// This instruction never moves tokens.
+    pub fn freeze_line(ctx: Context<FreezeLine>, reason_code: u8) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+
+        let profile = &mut ctx.accounts.merchant_profile;
+        let merchant = profile.owner;
+
+        // Idempotent on the line: an already frozen line stays frozen, so an
+        // officer can still freeze an active Pact in a second call.
+        profile.frozen = true;
+
+        let frozen_pact = match ctx.accounts.pact.as_mut() {
+            Some(pact) => {
+                // Only an active obligation can be frozen. `Repaid` and
+                // `Defaulted` are facts and are never touched; `Draft`, `Listed`
+                // and `Funded` have nothing to freeze yet and are rejected
+                // loudly instead of pretending the freeze happened.
+                require!(
+                    matches!(
+                        pact.state,
+                        PactState::SupplierPaid | PactState::Repaying | PactState::Frozen
+                    ),
+                    FiapactError::InvalidPactState
+                );
+                pact.state = PactState::Frozen;
+                Some(pact.key())
+            }
+            None => None,
+        };
+
+        emit!(LineFrozen {
+            merchant,
+            pact: frozen_pact,
+            reason_code,
+            by: ctx.accounts.authority.key(),
+            at: now,
+        });
+
         Ok(())
     }
 
     /// Update the portable score and the merchant level from a new attestation.
     ///
-    /// Signers: `attestor` (must equal MerchantProfile.attestor).
-    /// Level only goes up when the Pact closed on time. `history_hash` points to
-    /// the off-chain export; the export itself is never on chain.
+    /// Signers: `MerchantProfile.attestor`, verified cryptographically.
+    /// `history_hash` points to the off-chain export; the export itself never
+    /// reaches the chain.
+    ///
+    /// A frozen line cannot be **upgraded**: a level increase is exactly what a
+    /// freeze must stop. Lowering or repeating the level is still allowed, so a
+    /// bad result can be recorded honestly while the line is frozen.
     pub fn update_score(ctx: Context<UpdateScore>, args: UpdateScoreArgs) -> Result<()> {
-        let _ = &ctx;
-        // TODO(impl) checks:
-        //   - signer == MerchantProfile.attestor              -> UnauthorizedAuthority
-        //   - MerchantProfile.frozen == false                 -> LineFrozen
-        //   - args.new_level in (current_level, MAX_LEVEL]    -> CapExceeded
-        // TODO(impl) writes:
-        //   - Score.level, on_time_payments, closed_pacts, history_hash, updated_at
-        //   - MerchantProfile.level
-        //   - emit LevelUpdated
-        let _ = args;
+        let now = Clock::get()?.unix_timestamp;
+        let profile = &ctx.accounts.merchant_profile;
+
+        require!(args.new_level <= MAX_LEVEL, FiapactError::InvalidLevel);
+
+        let previous_level = profile.level;
+        if args.new_level > previous_level {
+            require!(!profile.frozen, FiapactError::LineFrozen);
+        }
+        let merchant = profile.owner;
+
+        let profile = &mut ctx.accounts.merchant_profile;
+        profile.level = args.new_level;
+
+        let score = &mut ctx.accounts.score;
+        score.merchant = merchant;
+        score.level = args.new_level;
+        score.on_time_payments = args.on_time_payments;
+        score.closed_pacts = args.closed_pacts;
+        score.history_hash = args.history_hash;
+        score.updated_at = now;
+
+        emit!(LevelUpdated {
+            merchant,
+            previous_level,
+            new_level: args.new_level,
+            on_time_payments: args.on_time_payments,
+            closed_pacts: args.closed_pacts,
+            history_hash: args.history_hash,
+            at: now,
+        });
+
         Ok(())
     }
 }
@@ -1513,31 +1567,38 @@ pub struct RecordOffchainSale<'info> {
 
 #[derive(Accounts)]
 pub struct FreezeLine<'info> {
-    pub authority: Signer<'info>,
-
-    #[account(seeds = [b"config"], bump = config.bump, has_one = compliance_authority)]
+    #[account(seeds = [b"config"], bump = config.bump)]
     pub config: Account<'info, Config>,
 
-    /// CHECK: must equal `Config.compliance_authority`. Validated by `has_one`.
-    pub compliance_authority: UncheckedAccount<'info>,
+    /// The compliance authority is the only account allowed to freeze a line.
+    #[account(
+        constraint = authority.key() == config.compliance_authority @ FiapactError::UnauthorizedCompliance,
+    )]
+    pub authority: Signer<'info>,
 
     #[account(mut)]
     pub merchant_profile: Account<'info, MerchantProfile>,
 
-    /// Optional Pact to freeze alongside the merchant line.
+    /// Optional Pact to freeze alongside the merchant line. To freeze the line
+    /// only, pass the program id as this account key.
+    #[account(mut)]
     pub pact: Option<Account<'info, Pact>>,
 }
 
 #[derive(Accounts)]
 #[instruction(args: UpdateScoreArgs)]
 pub struct UpdateScore<'info> {
-    pub attestor: Signer<'info>,
-
     #[account(seeds = [b"config"], bump = config.bump)]
     pub config: Account<'info, Config>,
 
     #[account(mut)]
     pub merchant_profile: Account<'info, MerchantProfile>,
+
+    /// Only the attested merchant attestor may write the score.
+    #[account(
+        constraint = attestor.key() == merchant_profile.attestor @ FiapactError::UnauthorizedAuthority,
+    )]
+    pub attestor: Signer<'info>,
 
     #[account(
         mut,
@@ -1547,6 +1608,7 @@ pub struct UpdateScore<'info> {
     )]
     pub score: Account<'info, Score>,
 
-    /// CHECK: must equal `MerchantProfile.owner`. Validated by `has_one`.
+    /// CHECK: must equal `MerchantProfile.owner`. Enforced by `address`.
+    #[account(address = merchant_profile.owner)]
     pub merchant: UncheckedAccount<'info>,
 }

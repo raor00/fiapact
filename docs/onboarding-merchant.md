@@ -68,7 +68,7 @@ stateDiagram-v2
   PactFunded --> Repaying: sales split / daily close
   Repaying --> Level2: Pact repaid on time
   Repaying --> Frozen: missed close or missed repayment
-  Frozen --> Repaying: officer unfreezes after settlement
+  Frozen --> Frozen: sales and closings still land
   Frozen --> Defaulted: written off
   Blocked --> [*]
   KybRejected --> [*]

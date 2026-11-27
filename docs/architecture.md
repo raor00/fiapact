@@ -231,24 +231,32 @@ program holds it".
 ```mermaid
 stateDiagram-v2
   [*] --> Draft: create_pact
-  Draft --> Listed: human confirms terms
+  Draft --> Listed: confirm_terms (human)
   Listed --> Funded: fund_pact
   Funded --> SupplierPaid: pay_supplier
   SupplierPaid --> Repaying: repay_split / daily_close
   Repaying --> Repaying: more sales
+  SupplierPaid --> Repaid: full settlement
   Repaying --> Repaid: outstanding == 0
-  SupplierPaid --> Frozen: freeze_line (missed close)
-  Repaying --> Frozen: freeze_line (missed close)
+  SupplierPaid --> Frozen: freeze_line
+  Repaying --> Frozen: freeze_line
+  Frozen --> Frozen: sales and closings still land
+  Frozen --> Repaid: outstanding == 0
   Repaying --> Defaulted: mark_default (roadmap)
   Repaid --> [*]
-  Frozen --> Repaying: officer unfreezes after settlement
   Defaulted --> [*]
 ```
 
-`Frozen` **blocks new Pacts and level upgrades.** It does **not** block an
-incoming repayment: money that arrives while frozen still reduces `outstanding`.
-That asymmetry is the whole point — freezing must never make it rational to hide
-a sale.
+`Frozen` **blocks new Pacts and level upgrades.** It does **not** block money
+coming in: `repay_split`, `record_offchain_sale` and `daily_close` all keep
+working, and a partial payment decrements `outstanding` without lifting the
+freeze. That asymmetry is the whole point — freezing must never make it rational
+to hide a sale.
+
+**Only officer action changes a freeze, and this MVP ships no unfreeze
+instruction at all.** There is no automatic unfreeze: a payment does not thaw a
+line, and the only exit from `Frozen` is full settlement, which moves the Pact to
+the terminal `Repaid` because that fact is simply true.
 
 > **Implemented:** `confirm_terms` (§4.5) performs `Draft → Listed`, signed by
 > `Pact.terms_attestor`, which on this build must also be
@@ -259,10 +267,10 @@ a sale.
 
 ## 4. Instructions
 
-Eleven instructions are declared: five implemented (three bootstrap plus Pact
-creation and terms confirmation) and six still stubbed for funding, disbursement,
-the two settlement rails, freeze and score. `record_offchain_sale` from the core
-spec lands with its own work unit. Common conventions:
+Twelve instructions are declared and implemented: three bootstrap instructions,
+the Pact lifecycle (creation, human confirmation, funding, supplier
+disbursement) and both settlement rails plus freeze and score. Common
+conventions:
 
 - All amounts are `u64` **base units** (devnet USDC, 6 decimals).
 - All token movement uses `spl_token::transfer_checked` with the mint checked
@@ -464,27 +472,39 @@ magic timer.
 
 | | |
 | --- | --- |
-| **Signers** | `compliance_authority` |
-| **Accounts** | `config` (`has_one = compliance_authority`), `merchant_profile` (write), `pact` (optional, write) |
-| **Args** | `reason_code: u8`, `pact: Option<Pubkey>` |
-| **Checks** | signer is the compliance authority |
-| **Writes** | `MerchantProfile.frozen = true`; optional `Pact.state = Frozen` |
-| **Event** | `LineFrozen` |
-| **Errors** | `UnauthorizedCompliance` |
+| **Signers** | `authority` — must equal `Config.compliance_authority` (constraint) |
+| **Accounts** | `config` (read), `authority`, `merchant_profile` (write), `pact` (optional, write; pass the program id for the line only) |
+| **Args** | `reason_code: u8` |
+| **Checks** | signer is the compliance authority; when a Pact is supplied it must be in `{SupplierPaid, Repaying, Frozen}` |
+| **Writes** | `MerchantProfile.frozen = true` (idempotent); optional `Pact.state = Frozen` |
+| **Event** | `LineFrozen` with merchant, optional pact, reason code and officer |
+| **Errors** | `UnauthorizedCompliance`, `InvalidPactState` |
 
-Never moves tokens. Never callable by the AI agent — the agent has no signer.
+Never moves tokens, and never callable by the AI agent — the agent has no signer.
+`Repaid` and `Defaulted` are facts and are never frozen; a supplied `Draft`,
+`Listed` or `Funded` Pact is rejected with `InvalidPactState` instead of silently
+pretending the freeze happened. Repeating the call is safe: the line stays frozen
+and the officer can still freeze an active Pact afterwards.
+
+There is **no unfreeze instruction** in this MVP. A partial payment does not lift
+a freeze; only full settlement moves a frozen Pact to the terminal `Repaid`.
 
 ### 4.12 `update_score`
 
 | | |
 | --- | --- |
-| **Signers** | `attestor` (must equal `MerchantProfile.attestor`) |
-| **Accounts** | `config`, `merchant_profile` (write), `score` (write, `has_one = merchant`), `merchant` |
+| **Signers** | `attestor` — must equal `MerchantProfile.attestor` (constraint) |
+| **Accounts** | `config` (read), `merchant_profile` (write), `attestor`, `score` (write, seeds `["score", merchant]`, `has_one = merchant`), `merchant` (address pinned to `MerchantProfile.owner`) |
 | **Args** | `new_level`, `on_time_payments`, `closed_pacts`, `history_hash[32]` |
-| **Checks** | attestor matches; `!MerchantProfile.frozen`; `new_level` in `(current, MAX_LEVEL]` |
-| **Writes** | `Score` fields, `MerchantProfile.level` |
-| **Event** | `LevelUpdated` |
-| **Errors** | `UnauthorizedAuthority`, `LineFrozen`, `CapExceeded` |
+| **Checks** | attestor matches the profile attestor; `new_level ≤ MAX_LEVEL`; a **level increase** on a frozen line fails |
+| **Writes** | `Score.level`, counters, `history_hash`, `updated_at`; `MerchantProfile.level` |
+| **Event** | `LevelUpdated` with previous and new level, counters and hash |
+| **Errors** | `UnauthorizedAuthority`, `InvalidLevel`, `LineFrozen` |
+
+A frozen line cannot be upgraded — that is exactly what a freeze must stop — but
+it can still be marked **down** or held level, so a bad result is recorded
+honestly instead of being hidden until the line thaws. `history_hash` points to
+the off-chain export; the export itself never reaches the chain.
 
 ---
 

@@ -238,14 +238,36 @@ describe("fiapact", () => {
     // the obligation reaches zero, then Repaid.
   });
 
-  it.skip("freeze_line blocks new draws but still accepts an incoming repayment", async () => {
-    // TODO: assert MerchantProfile.frozen == true, create_pact fails with
-    // LineFrozen, and repay_split on the frozen Pact still lands.
-    // Negative case: a non-compliance signer fails with UnauthorizedCompliance.
+  it.skip("freeze_line freezes the line and one active Pact but never a settled one", async () => {
+    // TODO: call freeze_line(complianceAuthority, reasonCode, pact) on a Pact in
+    // SupplierPaid or Repaying, then assert:
+    //   - MerchantProfile.frozen == true
+    //   - Pact.state == Frozen
+    //   - LineFrozen emitted with merchant, pact, reasonCode and the officer
+    //   - no token balance changed anywhere
+    //   - a second freeze_line with the program id as the optional account keeps
+    //     frozen == true (idempotent) and freezes no Pact
+    // Negative cases:
+    //   - a signer that is not Config.compliance_authority -> UnauthorizedCompliance
+    //   - a Pact in Draft, Listed, Funded, Repaid or Defaulted -> InvalidPactState,
+    //     and its state is unchanged
+    // Frozen behaviour (locks the acceptance criterion):
+    //   - create_pact on the frozen profile fails with LineFrozen
+    //   - update_score that raises the level fails with LineFrozen
+    //   - repay_split, record_offchain_sale and daily_close still land on the
+    //     frozen Pact, and a partial payment leaves the state Frozen
   });
 
-  it.skip("update_score raises the level after an on-time close", async () => {
-    // TODO: assert Score.level == new_level, LevelUpdated emitted, and that a
-    // different attestor fails with UnauthorizedAuthority.
+  it.skip("update_score writes the score and only the attestor may raise a frozen line", async () => {
+    // TODO: call update_score(attestor, newLevel > current, counters, hash),
+    // then assert:
+    //   - Score.level, onTimePayments, closedPacts, historyHash, updatedAt written
+    //   - MerchantProfile.level == newLevel
+    //   - LevelUpdated emitted with previousLevel and newLevel
+    // Negative cases:
+    //   - a signer that is not MerchantProfile.attestor -> UnauthorizedAuthority
+    //   - newLevel > MAX_LEVEL                 -> InvalidLevel
+    //   - a level increase while frozen        -> LineFrozen
+    //   - a level decrease or the same level while frozen succeeds
   });
 });

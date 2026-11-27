@@ -77,7 +77,11 @@ export async function dailyClose(
   throw new NotImplementedError("daily_close");
 }
 
-/** freeze_line — compliance officer freezes a merchant line and optionally a Pact. */
+/**
+ * freeze_line — compliance officer freezes a merchant line and optionally a Pact.
+ * The Pact, when present, travels as an optional account, not as an argument, so
+ * the account frozen is always the account supplied.
+ */
 export async function freezeLine(
   _ctx: ProgramContext,
   _merchant: PublicKey,
