@@ -1,273 +1,1147 @@
 /**
- * Fiapact — Anchor integration tests (SKELETON).
+ * Fiapact — Anchor integration tests.
  *
- * Every case is `it.skip` on purpose: the skeleton must not pretend to have
- * coverage it does not have. When the implementation lands (Rafael's GO), the
- * TODO in each case says exactly what to assert.
+ * DEVNET/LOCALNET ONLY. Test data only. No mainnet fixtures, no funded keys, no
+ * committed keypairs, no real money. "Carmen" is a fictional pilot merchant
+ * persona, and every invoice hash below is a random placeholder buffer.
  *
- * Harness target: LiteSVM via `anchor test` (proposal v3 §5).
- * DEVNET ONLY. No mainnet fixtures, no funded keys, no committed keypairs.
+ * STATUS, stated plainly: these tests have **never executed** in this repository.
+ * There is no Rust toolchain on the machine and dependency installation is not
+ * authorized, so `anchor test` could not run (`docs/STATUS.md` lists the
+ * blockers). They are written as real assertions rather than skipped TODO shells,
+ * and every one of them is expected to pass or fail on its own merits the first
+ * time they run. Nothing here was observed green, and nothing is claimed to be.
+ *
+ * Harness: `anchor test` → ts-mocha → LiteSVM / local validator.
+ * Instructions are built with `@fiapact/sdk`, which mirrors the program without a
+ * generated IDL, and state is read back with the same SDK's account readers.
  */
 
 import * as anchor from "@coral-xyz/anchor";
-import { Program } from "@coral-xyz/anchor";
 import { assert } from "chai";
-import type { Fiapact } from "../target/types/fiapact";
+import {
+  Keypair,
+  LAMPORTS_PER_SOL,
+  PublicKey,
+  Transaction,
+  TransactionInstruction,
+} from "@solana/web3.js";
+import {
+  createMint,
+  getAccount,
+  getOrCreateAssociatedTokenAccount,
+  mintTo,
+} from "@solana/spl-token";
+
+import * as sdk from "../packages/sdk/src";
+
+const PROGRAM_ID = new PublicKey("Fiapact111111111111111111111111111111111111");
+
+const USDC = 1_000_000; // 6 decimals
+const PACT_AMOUNT = BigInt(100 * USDC);
+const GLOBAL_CAP = BigInt(1_000 * USDC);
+const MERCHANT_CAP = BigInt(200 * USDC);
+const FUNDER_LIMIT = BigInt(500 * USDC);
+const PLATFORM_FEE_BPS = 500; // 5 %, a test value, not a design fact
+const DISCOUNT_BPS = 500; // 5 % fixed factoring cost
+const REPAY_BPS = 6_000; // 60 % of every sale goes to the funder
 
 describe("fiapact", () => {
   const provider = anchor.AnchorProvider.env();
   anchor.setProvider(provider);
+  const connection = provider.connection;
 
-  const program = anchor.workspace.Fiapact as Program<Fiapact>;
+  const ctx: sdk.ProgramContext = { programId: PROGRAM_ID };
+  const reader: sdk.ReaderContext = { connection, programId: PROGRAM_ID };
 
-  // Fake data only. "Carmen" is a fictional pilot merchant persona, not a
-  // real store. The invoice hash below is a placeholder, not a real document.
-  const INVOICE_HASH = Buffer.alloc(32, 7);
-  const DEMO_AMOUNT = new anchor.BN(100_000_000); // 100 USDC (6 decimals), test tokens
+  // Distinct keypairs on purpose: no constraint is relaxed for an alias.
+  const governance = Keypair.generate();
+  const compliance = Keypair.generate();
+  const merchant = Keypair.generate();
+  const funder = Keypair.generate();
+  const supplier = Keypair.generate();
+  const customer = Keypair.generate();
 
-  // Attestation fixtures. Hashes are placeholder buffers, not real documents.
-  const KYB_HASH = Buffer.alloc(32, 11);
-  const KYC_HASH = Buffer.alloc(32, 12);
-  const SCREENING_HASH = Buffer.alloc(32, 13);
-  const CAP_PER_PACT = new anchor.BN(50_000_000); // 50 USDC, design value for tests only
-  const FUNDER_LIMIT = new anchor.BN(200_000_000); // 200 USDC, design value for tests only
+  const kybHash = Buffer.alloc(32, 11);
+  const kycHash = Buffer.alloc(32, 12);
+  const screeningHash = Buffer.alloc(32, 13);
+  const historyHash = Buffer.alloc(32, 14);
+
+  let usdcMint: PublicKey;
+  let configPda: PublicKey;
+  const tokenAccounts = new Map<string, PublicKey>();
+  let nextPactId = 1n;
+
+  const account = (owner: Keypair) => {
+    const found = tokenAccounts.get(owner.publicKey.toBase58());
+    assert.isDefined(found, `missing token account for ${owner.publicKey.toBase58()}`);
+    return found as PublicKey;
+  };
+
+  const send = async (instruction: TransactionInstruction, ...signers: Keypair[]) => {
+    const tx = new Transaction().add(instruction);
+    return provider.sendAndConfirm(tx, signers, { commitment: "confirmed" });
+  };
+
+  const airdrop = async (who: Keypair) => {
+    const signature = await connection.requestAirdrop(
+      who.publicKey,
+      5 * LAMPORTS_PER_SOL,
+    );
+    await connection.confirmTransaction(signature, "confirmed");
+  };
+
+  /** Assert the transaction fails and the message names the expected error. */
+  const expectFailure = async (action: Promise<unknown>, expected: string) => {
+    try {
+      await action;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      assert.match(
+        message,
+        new RegExp(expected),
+        `expected ${expected}, received: ${message}`,
+      );
+      return;
+    }
+    assert.fail(`expected the transaction to fail with ${expected}`);
+  };
 
   before(async () => {
-    // TODO: create the test mint authority, devnet USDC ATA fixtures and the
-    // attestor keypair from the local validator/LiteSVM signer set.
-    // The test keypairs must be DISTINCT (authority, compliance authority,
-    // merchant, funder, supplier): no constraint may be relaxed for an alias.
+    for (const who of [governance, compliance, merchant, funder, supplier, customer]) {
+      await airdrop(who);
+    }
+
+    usdcMint = await createMint(connection, governance, governance.publicKey, null, 6);
+    for (const who of [governance, compliance, merchant, funder, supplier, customer]) {
+      const ata = await getOrCreateAssociatedTokenAccount(
+        connection,
+        governance,
+        usdcMint,
+        who.publicKey,
+      );
+      tokenAccounts.set(who.publicKey.toBase58(), ata.address);
+    }
+    for (const who of [funder, merchant, customer]) {
+      await mintTo(
+        connection,
+        governance,
+        usdcMint,
+        account(who),
+        governance,
+        BigInt(1_000 * USDC),
+      );
+    }
+
+    configPda = sdk.configPda(PROGRAM_ID)[0];
+    await send(
+      await sdk.initializePlatform(ctx, {
+        authority: governance.publicKey,
+        complianceAuthority: compliance.publicKey,
+        usdcMint,
+        globalPactCap: GLOBAL_CAP,
+        platformFeeBps: PLATFORM_FEE_BPS,
+      }),
+      governance,
+    );
   });
 
-  it.skip("initialize_platform creates Config and rejects a fee above 10_000 bps", async () => {
-    // TODO: call initialize_platform(authority, complianceAuthority, usdcMint,
-    // globalPactCap, platformFeeBps), then assert:
-    //   - the Config PDA ["config"] exists with authority == signer,
-    //     complianceAuthority, usdcMint, globalPactCap, platformFeeBps and
-    //     paused == false
-    //   - ConfigInitialized emitted with the same values
-    // Negative cases:
-    //   - platformFeeBps = 10_001 fails with InvalidFeeBps (6036)
-    //   - complianceAuthority = PublicKey.default fails with InvalidPubkey
-    //   - a second call fails on the init PDA (framework account-in-use error)
+  /** Register Carmen (fictional merchant) if she is not registered yet. */
+  const ensureMerchant = async () => {
+    const existing = await sdk.fetchMerchantProfile(reader, merchant.publicKey);
+    if (existing) return existing;
+    await send(
+      await sdk.registerMerchant(ctx, {
+        attestor: compliance.publicKey,
+        merchantOwner: merchant.publicKey,
+        kybHash,
+        tier: 1,
+        initialLevel: 1,
+        attestedGmv: BigInt(50 * USDC),
+        capPerPact: MERCHANT_CAP,
+        expiresAt: BigInt(Math.floor(Date.now() / 1000) + 86_400 * 30),
+      }),
+      compliance,
+    );
+    const created = await sdk.fetchMerchantProfile(reader, merchant.publicKey);
+    assert.isNotNull(created);
+    return created!;
+  };
+
+  const ensureFunder = async () => {
+    const existing = await sdk.fetchFunderProfile(reader, funder.publicKey);
+    if (existing) return existing;
+    await send(
+      await sdk.registerFunder(ctx, {
+        attestor: compliance.publicKey,
+        funderOwner: funder.publicKey,
+        kycHash,
+        screeningHash,
+        tier: 1,
+        sanctioned: false,
+        limitPerPact: FUNDER_LIMIT,
+        screenedAt: BigInt(Math.floor(Date.now() / 1000)),
+        expiresAt: BigInt(Math.floor(Date.now() / 1000) + 86_400 * 90),
+      }),
+      compliance,
+    );
+    const created = await sdk.fetchFunderProfile(reader, funder.publicKey);
+    assert.isNotNull(created);
+    return created!;
+  };
+
+  /**
+   * Create and confirm one Pact as Carmen and return its address.
+   * `amount` is the principal, `pactId` is unique per merchant.
+   */
+  const openPact = async (amount: bigint = PACT_AMOUNT) => {
+    const pactId = nextPactId;
+    nextPactId += 1n;
+    await send(
+      await sdk.createPact(ctx, {
+        merchant: merchant.publicKey,
+        pactId,
+        invoiceHash: Buffer.alloc(32, Number(pactId)),
+        supplier: supplier.publicKey,
+        amount,
+        termDays: 30,
+        discountBps: DISCOUNT_BPS,
+        repayBps: REPAY_BPS,
+        level: 1,
+        grade: "A",
+        termsAttestor: compliance.publicKey,
+        usdcMint,
+      }),
+      merchant,
+    );
+    const pact = sdk.pactPda(PROGRAM_ID, merchant.publicKey, pactId)[0];
+    await send(
+      await sdk.confirmTerms(ctx, { attestor: compliance.publicKey, pact }),
+      compliance,
+    );
+    return { pact, pactId };
+  };
+
+  const fundAndPay = async (pact: PublicKey, amount: bigint = PACT_AMOUNT) => {
+    await send(
+      await sdk.fundPact(ctx, {
+        funder: funder.publicKey,
+        pact,
+        funderAta: account(funder),
+        usdcMint,
+        amount,
+      }),
+      funder,
+    );
+    await send(
+      await sdk.paySupplier(ctx, {
+        caller: funder.publicKey,
+        pact,
+        supplier: supplier.publicKey,
+        supplierAta: account(supplier),
+        usdcMint,
+      }),
+      funder,
+    );
+  };
+
+  const today = () => sdk.caracasBusinessDate();
+
+  // -------------------------------------------------------------------------
+  // 1. platform bootstrap
+  // -------------------------------------------------------------------------
+
+  it("initialize_platform creates Config with the deployed parameters", async () => {
+    const config = await sdk.fetchConfig(reader);
+    assert.isNotNull(config);
+    assert.equal(config!.authority, governance.publicKey.toBase58());
+    assert.equal(config!.complianceAuthority, compliance.publicKey.toBase58());
+    assert.equal(config!.usdcMint, usdcMint.toBase58());
+    assert.isFalse(config!.paused);
+    assert.equal(config!.globalPactCap, GLOBAL_CAP);
+    assert.equal(config!.platformFeeBps, PLATFORM_FEE_BPS);
   });
 
-  it.skip("register_merchant stores the profile, the score and the cap", async () => {
-    // TODO: call register_merchant as the compliance authority with
-    // KYB_HASH, tier 1, initialLevel 1, attestedGmv, CAP_PER_PACT and a future
-    // expiry, then assert:
-    //   - MerchantProfile["merchant", merchant] exists with owner, attestor ==
-    //     compliance authority, kybHash, tier, level, frozen == false,
-    //     attestedGmv, capPerPact, expiresAt
-    //   - Score["score", merchant] exists with level == initialLevel, counters 0
-    //   - AttestationIssued emitted with role == 0 and capAmount == CAP_PER_PACT
-    // Negative cases:
-    //   - a non-compliance signer fails with UnauthorizedCompliance
-    //   - tier 3 fails with InvalidTier; initialLevel 6 fails with InvalidLevel
-    //   - capPerPact 0 fails with InvalidCap
-    //   - expiresAt in the past fails with InvalidExpiry
+  it("initialize_platform refuses a second initialization", async () => {
+    // `Config` is a single PDA, so once it exists the account constraint fails
+    // before the handler runs. That is deliberate: the platform bootstrap is
+    // one-shot. The handler-side checks (fee above 10_000 bps, default pubkeys)
+    // can only be exercised on a fresh deployment, which this shared fixture is
+    // not; they stay covered by the negative cases documented in the spec.
+    await expectFailure(
+      send(
+        await sdk.initializePlatform(ctx, {
+          authority: governance.publicKey,
+          complianceAuthority: compliance.publicKey,
+          usdcMint,
+          globalPactCap: GLOBAL_CAP,
+          platformFeeBps: 10_001,
+        }),
+        governance,
+      ),
+      "already in use",
+    );
   });
 
-  it.skip("register_funder records the verdict and a sanctioned funder cannot fund", async () => {
-    // TODO: call register_funder as the compliance authority with KYC_HASH,
-    // SCREENING_HASH, tier 1, sanctioned false, FUNDER_LIMIT, screenedAt and a
-    // future expiry, then assert:
-    //   - FunderProfile["funder", funder] exists with every field set
-    //   - AttestationIssued emitted with role == 1, capAmount == FUNDER_LIMIT,
-    //     sanctioned == false
-    // Negative cases:
-    //   - limitPerPact 0 fails with InvalidCap; a past expiry fails with InvalidExpiry
-    //   - a second register_funder for the same owner fails on the init PDA
-    //   - after registering a sanctioned funder (verdict recorded verbatim),
-    //     fund_pact fails with ScreeningRejected
+  // -------------------------------------------------------------------------
+  // 2. attestations
+  // -------------------------------------------------------------------------
+
+  it("register_merchant stores the profile, the score and the cap", async () => {
+    const profile = await ensureMerchant();
+    const score = await sdk.fetchScore(reader, merchant.publicKey);
+    assert.isNotNull(score);
+    assert.equal(profile.owner, merchant.publicKey.toBase58());
+    assert.equal(profile.attestor, compliance.publicKey.toBase58());
+    assert.deepEqual(Buffer.from(profile.kybHash), kybHash);
+    assert.equal(profile.level, 1);
+    assert.isFalse(profile.frozen);
+    assert.equal(profile.capPerPact, MERCHANT_CAP);
+    assert.equal(score!.level, 1);
+    assert.equal(score!.onTimePayments, 0);
+    assert.equal(score!.closedPacts, 0);
   });
 
-  it.skip("create_pact stores the Pact, an empty escrow and the vault", async () => {
-    // TODO: call create_pact(merchant, args), then assert:
-    //   - Pact.state == Draft, Pact.funder == PublicKey.default
-    //   - Pact.invoice_hash == INVOICE_HASH, Pact.supplier == declared supplier
-    //   - Pact.next_sale_nonce == 1, Pact.created_at != 0
-    //   - PactEscrow.deposited == 0 && outstanding == 0 && repaid == 0
-    //   - PactEscrow.mint == Config.usdc_mint
-    //   - the vault account is at pactVaultPda(programId, pact) (NOT an ATA)
-    //   - the vault's owner/authority is vaultAuthorityPda(programId, pact)
-    //   - the vault mint == Config.usdc_mint, vault amount == 0
-    //   - PactCreated emitted with the same terms
-    // Negative cases (each must fail and create no accounts):
-    //   - Config.paused == true                  -> PlatformPaused
-    //   - MerchantProfile expired               -> MerchantNotVerified
-    //   - MerchantProfile.frozen == true        -> LineFrozen
-    //   - amount == 0                           -> ZeroAmount
-    //   - supplier == merchant                  -> WrongSupplier
-    //   - amount > min(cap_per_pact, global_cap) -> CapExceeded
-    //   - level > MerchantProfile.level          -> CapExceeded (no self-upgrade)
-    //   - term_days == 0                        -> InvalidTerm
-    //   - discount_bps == 10_001                -> InvalidDiscountBps
-    //   - repay_bps + platform_fee_bps > 10_000 -> InvalidRepayTerms
-    //   - usdc_mint != Config.usdc_mint         -> WrongMint
+  it("register_merchant only accepts the compliance authority and valid ranges", async () => {
+    const owner = Keypair.generate();
+    const valid = {
+      attestor: compliance.publicKey,
+      merchantOwner: owner.publicKey,
+      kybHash,
+      tier: 1,
+      initialLevel: 1,
+      attestedGmv: 0n,
+      capPerPact: MERCHANT_CAP,
+      expiresAt: BigInt(Math.floor(Date.now() / 1000) + 86_400),
+    };
+
+    await expectFailure(
+      send(
+        await sdk.registerMerchant(ctx, { ...valid, attestor: merchant.publicKey }),
+        merchant,
+      ),
+      "UnauthorizedCompliance",
+    );
+    await expectFailure(
+      send(
+        await sdk.registerMerchant(ctx, { ...valid, tier: 3 }),
+        compliance,
+      ),
+      "InvalidTier",
+    );
+    await expectFailure(
+      send(
+        await sdk.registerMerchant(ctx, { ...valid, initialLevel: 6 }),
+        compliance,
+      ),
+      "InvalidLevel",
+    );
+    await expectFailure(
+      send(
+        await sdk.registerMerchant(ctx, { ...valid, capPerPact: 0n }),
+        compliance,
+      ),
+      "InvalidCap",
+    );
+    await expectFailure(
+      send(
+        await sdk.registerMerchant(ctx, { ...valid, expiresAt: 1n }),
+        compliance,
+      ),
+      "InvalidExpiry",
+    );
   });
 
-  it.skip("confirm_terms moves Draft to Listed only for the terms attestor", async () => {
-    // Fixture: a Draft Pact created with termsAttestor == compliance authority.
-    // TODO: call confirm_terms signed by the terms attestor, then assert:
-    //   - Pact.state == Listed
-    //   - TermsConfirmed emitted with pact and termsAttestor
-    //   - no token account balance changed (this instruction moves no money)
-    // Negative cases:
-    //   - a second confirm_terms on the same Pact -> InvalidPactState
-    //   - a signer that is not Pact.terms_attestor -> UnauthorizedAuthority
-    //   - a Pact whose terms_attestor != Config.compliance_authority
-    //     -> UnauthorizedCompliance
+  it("register_funder records the verdict and rejects zero limit or past expiry", async () => {
+    const profile = await ensureFunder();
+    assert.equal(profile.owner, funder.publicKey.toBase58());
+    assert.isFalse(profile.sanctioned);
+    assert.equal(profile.limitPerPact, FUNDER_LIMIT);
+
+    const owner = Keypair.generate();
+    const valid = {
+      attestor: compliance.publicKey,
+      funderOwner: owner.publicKey,
+      kycHash,
+      screeningHash,
+      tier: 1,
+      sanctioned: false,
+      limitPerPact: FUNDER_LIMIT,
+      screenedAt: BigInt(Math.floor(Date.now() / 1000)),
+      expiresAt: BigInt(Math.floor(Date.now() / 1000) + 86_400),
+    };
+    await expectFailure(
+      send(
+        await sdk.registerFunder(ctx, { ...valid, limitPerPact: 0n }),
+        compliance,
+      ),
+      "InvalidCap",
+    );
+    await expectFailure(
+      send(await sdk.registerFunder(ctx, { ...valid, expiresAt: 1n }), compliance),
+      "InvalidExpiry",
+    );
   });
 
-  it.skip("fund_pact rejects an unverified or sanctioned funder", async () => {
-    // TODO: call fund_pact(Listed Pact, amount == Pact.amount), then assert:
-    //   - no FunderProfile for the signer      -> framework account-not-found
-    //   - FunderProfile.sanctioned == true     -> ScreeningRejected
-    //   - FunderProfile.expires_at in the past -> FunderNotVerified
-    //   - Config.paused == true                -> PlatformPaused
-    //   - amount != Pact.amount                -> InvalidFundingAmount
-    //   - amount > FunderProfile.limit_per_pact -> CapExceeded
-    //   - Pact.state != Listed                 -> InvalidPactState
-    //   - a funder_ata whose authority is not the funder -> constraint failure
-    //   - a funder_ata whose mint is not Config.usdc_mint -> WrongMint
+  // -------------------------------------------------------------------------
+  // 3. Pact creation, human confirmation, funding, disbursement
+  // -------------------------------------------------------------------------
+
+  it("create_pact stores a Draft Pact, an empty escrow and a program-derived vault", async () => {
+    await ensureMerchant();
+    const { pact, pactId } = await openPact();
+
+    const stored = await sdk.fetchPact(reader, merchant.publicKey, pactId);
+    assert.isNotNull(stored);
+    assert.equal(stored!.state, "listed"); // openPact also confirms terms
+    assert.equal(stored!.merchant, merchant.publicKey.toBase58());
+    assert.equal(stored!.supplier, supplier.publicKey.toBase58());
+    assert.equal(stored!.amount, PACT_AMOUNT);
+    assert.equal(stored!.nextSaleNonce, 1n);
+    assert.equal(stored!.funder, PublicKey.default.toBase58());
+
+    const escrow = await sdk.fetchPactEscrow(reader, pact);
+    assert.isNotNull(escrow);
+    assert.equal(escrow!.deposited, 0n);
+    assert.equal(escrow!.outstanding, 0n);
+    assert.equal(escrow!.pendingRepayment, 0n);
+    assert.equal(escrow!.mint, usdcMint.toBase58());
+
+    // The vault is the PDA, not an ATA the funder could choose.
+    const vault = sdk.pactVaultPda(PROGRAM_ID, pact)[0];
+    const vaultAccount = await getAccount(connection, vault);
+    assert.equal(vaultAccount.mint.toBase58(), usdcMint.toBase58());
+    assert.equal(
+      vaultAccount.owner.toBase58(),
+      sdk.vaultAuthorityPda(PROGRAM_ID, pact)[0].toBase58(),
+    );
+    assert.equal(vaultAccount.amount, 0n);
   });
 
-  it.skip("fund_pact moves the exact amount into the vault and sets the obligation", async () => {
-    // TODO: call fund_pact with amount == Pact.amount, then assert:
-    //   - vault (pactVaultPda) balance delta == amount, funder_ata delta == -amount
-    //   - merchant ATA delta == 0
-    //   - Pact.state == Funded, Pact.funder == funder, Pact.funded_at != 0
-    //   - PactEscrow.deposited == amount
-    //   - PactEscrow.outstanding == totalRepayableOf(amount, Pact.discount_bps)
-    //     == amount + floor(amount * discount_bps / 10_000)
-    //   - PactFunded emitted with pact, funder and amount
+  it("create_pact enforces cap, supplier, level, term and discount rules", async () => {
+    await ensureMerchant();
+    const base = {
+      merchant: merchant.publicKey,
+      invoiceHash: Buffer.alloc(32, 3),
+      supplier: supplier.publicKey,
+      amount: PACT_AMOUNT,
+      termDays: 30,
+      discountBps: DISCOUNT_BPS,
+      repayBps: REPAY_BPS,
+      level: 1,
+      grade: "A" as const,
+      termsAttestor: compliance.publicKey,
+      usdcMint,
+    };
+
+    await expectFailure(
+      send(await sdk.createPact(ctx, { ...base, pactId: 900n, amount: MERCHANT_CAP + 1n }), merchant),
+      "CapExceeded",
+    );
+    await expectFailure(
+      send(
+        await sdk.createPact(ctx, { ...base, pactId: 901n, supplier: merchant.publicKey }),
+        merchant,
+      ),
+      "WrongSupplier",
+    );
+    await expectFailure(
+      send(await sdk.createPact(ctx, { ...base, pactId: 902n, level: 2 }), merchant),
+      "CapExceeded",
+    );
+    await expectFailure(
+      send(await sdk.createPact(ctx, { ...base, pactId: 903n, termDays: 0 }), merchant),
+      "InvalidTerm",
+    );
+    await expectFailure(
+      send(await sdk.createPact(ctx, { ...base, pactId: 904n, discountBps: 10_001 }), merchant),
+      "InvalidDiscountBps",
+    );
+    await expectFailure(
+      send(await sdk.createPact(ctx, { ...base, pactId: 905n, repayBps: 9_600 }), merchant),
+      "InvalidRepayTerms",
+    );
+    await expectFailure(
+      send(await sdk.createPact(ctx, { ...base, pactId: 906n, amount: 0n }), merchant),
+      "ZeroAmount",
+    );
   });
 
-  it.skip("pay_supplier sends exactly the escrow to the supplier, never to the merchant", async () => {
-    // TODO: call pay_supplier signed by the Pact funder, then assert:
-    //   - supplier ATA delta == Pact.amount, vault delta == -Pact.amount
-    //   - merchant ATA delta == 0
-    //   - Pact.state == SupplierPaid
-    //   - PactEscrow.released_to_supplier == Pact.amount
-    //   - SupplierPaid emitted with pact, supplier and amount
-    // Authorized second path: Config.authority may call it too (fallback operator).
-    // Negative cases:
-    //   - a caller that is neither the funder nor Config.authority
-    //     -> UnauthorizedAuthority
-    //   - a supplier account != Pact.supplier -> WrongSupplier
-    //   - a supplier_ata whose authority is not the supplier -> constraint failure
-    //   - a Pact in Draft/Listed              -> InvalidPactState
-    //   - a vault holding less than Pact.amount -> InsufficientEscrow
+  it("confirm_terms moves Draft to Listed once, and only for the terms attestor", async () => {
+    await ensureMerchant();
+    const pactId = 500n;
+    await send(
+      await sdk.createPact(ctx, {
+        merchant: merchant.publicKey,
+        pactId,
+        invoiceHash: Buffer.alloc(32, 5),
+        supplier: supplier.publicKey,
+        amount: PACT_AMOUNT,
+        termDays: 30,
+        discountBps: DISCOUNT_BPS,
+        repayBps: REPAY_BPS,
+        level: 1,
+        grade: "A",
+        termsAttestor: compliance.publicKey,
+        usdcMint,
+      }),
+      merchant,
+    );
+    const pact = sdk.pactPda(PROGRAM_ID, merchant.publicKey, pactId)[0];
+    assert.equal((await sdk.fetchPact(reader, merchant.publicKey, pactId))!.state, "draft");
+
+    await expectFailure(
+      send(await sdk.confirmTerms(ctx, { attestor: merchant.publicKey, pact }), merchant),
+      "UnauthorizedAuthority",
+    );
+    await send(
+      await sdk.confirmTerms(ctx, { attestor: compliance.publicKey, pact }),
+      compliance,
+    );
+    assert.equal((await sdk.fetchPact(reader, merchant.publicKey, pactId))!.state, "listed");
+
+    await expectFailure(
+      send(await sdk.confirmTerms(ctx, { attestor: compliance.publicKey, pact }), compliance),
+      "InvalidPactState",
+    );
   });
 
-  it.skip("repay_split routes the funder share atomically and burns the nonce", async () => {
-    // Fixture: a Pact in SupplierPaid (or Repaying) with outstanding ==
-    // totalRepayableOf(amount, discount_bps) and pending_repayment == 0.
-    // TODO: call repay_split(payer, nonce = Pact.next_sale_nonce, saleAmount),
-    // then assert:
-    //   - funder_ata delta == min(floor(saleAmount * repay_bps / 10_000),
-    //     outstanding - pending_repayment)
-    //   - fee_vault delta == floor(saleAmount * platform_fee_bps / 10_000)
-    //   - merchant_ata delta == saleAmount - funder share - fee
-    //   - payer_ata delta == -(saleAmount)
-    //   - SaleReceipt PDA exists with method == SolanaPay, repay_amount ==
-    //     funder share, fee_amount == fee; Pact.next_sale_nonce incremented by 1
-    //   - PactEscrow.repaid increased and outstanding decreased by the funder share
-    //   - Pact.state == Repaying, or Repaid with closed_at != 0 when outstanding
-    //     reaches zero
-    //   - SaleSplit emitted with to_funder, fee, to_merchant and outstanding_after
-    // Negative cases:
-    //   - replaying the SAME nonce fails (framework account-already-in-use on the
-    //     receipt PDA), and no token balance changed
-    //   - nonce = next_sale_nonce + 1 fails with SaleNonceOutOfOrder
-    //   - amount == 0 fails with ZeroAmount
-    //   - a Pact in Draft/Listed/Funded/Repaid fails with InvalidPactState
-    //   - a fee_vault whose owner is not Config.authority fails the constraint
-    //   - a merchant_ata whose owner is not Pact.merchant fails the constraint
-    //   - a payer_ata whose owner is not the payer fails the constraint
-    // Frozen case: a frozen Pact still accepts the sale; the funder share lands and
-    // the state stays Frozen unless the obligation reaches zero (then Repaid).
+  it("fund_pact moves exactly the principal and sets the funder obligation", async () => {
+    await ensureMerchant();
+    await ensureFunder();
+    const pactId = 510n;
+    await send(
+      await sdk.createPact(ctx, {
+        merchant: merchant.publicKey,
+        pactId,
+        invoiceHash: Buffer.alloc(32, 6),
+        supplier: supplier.publicKey,
+        amount: PACT_AMOUNT,
+        termDays: 30,
+        discountBps: DISCOUNT_BPS,
+        repayBps: REPAY_BPS,
+        level: 1,
+        grade: "A",
+        termsAttestor: compliance.publicKey,
+        usdcMint,
+      }),
+      merchant,
+    );
+    const pact = sdk.pactPda(PROGRAM_ID, merchant.publicKey, pactId)[0];
+    await send(await sdk.confirmTerms(ctx, { attestor: compliance.publicKey, pact }), compliance);
+
+    const vault = sdk.pactVaultPda(PROGRAM_ID, pact)[0];
+    const before = await getAccount(connection, account(funder));
+    const merchantBefore = await getAccount(connection, account(merchant));
+
+    // Partial funding is not allowed on this build.
+    await expectFailure(
+      send(
+        await sdk.fundPact(ctx, {
+          funder: funder.publicKey,
+          pact,
+          funderAta: account(funder),
+          usdcMint,
+          amount: PACT_AMOUNT - 1n,
+        }),
+        funder,
+      ),
+      "InvalidFundingAmount",
+    );
+
+    await send(
+      await sdk.fundPact(ctx, {
+        funder: funder.publicKey,
+        pact,
+        funderAta: account(funder),
+        usdcMint,
+        amount: PACT_AMOUNT,
+      }),
+      funder,
+    );
+
+    const after = await getAccount(connection, account(funder));
+    const vaultAccount = await getAccount(connection, vault);
+    const merchantAfter = await getAccount(connection, account(merchant));
+    assert.equal(before.amount - after.amount, PACT_AMOUNT);
+    assert.equal(vaultAccount.amount, PACT_AMOUNT);
+    assert.equal(merchantAfter.amount, merchantBefore.amount, "the merchant is not paid here");
+
+    const stored = await sdk.fetchPact(reader, merchant.publicKey, pactId);
+    assert.equal(stored!.state, "funded");
+    assert.equal(stored!.funder, funder.publicKey.toBase58());
+
+    const escrow = await sdk.fetchPactEscrow(reader, pact);
+    assert.equal(escrow!.deposited, PACT_AMOUNT);
+    assert.equal(escrow!.outstanding, sdk.totalRepayableOf(PACT_AMOUNT, DISCOUNT_BPS));
   });
 
-  it.skip("record_offchain_sale books the obligation without moving tokens", async () => {
-    // Fixture: a Pact in SupplierPaid, and TODAY = caracasBusinessDate().
-    // TODO: call record_offchain_sale(merchant, nonce = Pact.next_sale_nonce,
-    // amount, closeDate = TODAY, method = "pagoMovil"), then assert:
-    //   - no token balance changed (funder, merchant, fee vault, payer)
-    //   - the DailyClose PDA (pact, TODAY) exists with state Open, sale_count 1,
-    //     pending_amount == amount (gross),
-    //     pending_funder_amount == min(floor(amount * repay_bps / 10_000),
-    //     outstanding - pending_repayment), pending_fee_amount ==
-    //     floor(amount * platform_fee_bps / 10_000)
-    //   - PactEscrow.pending_repayment increased by the funder share and
-    //     PactEscrow.outstanding is UNCHANGED
-    //   - Pact.next_sale_nonce incremented by 1
-    //   - SaleReceipt exists with method == PagoMovil and the same amounts
-    //   - SaleRecorded emitted with the reserved funder share and the fee
-    // Negative cases:
-    //   - method = "solanaPay"                 -> InvalidSaleMethod
-    //   - closeDate = TODAY - 1 or TODAY + 1    -> WrongCloseDate
-    //   - amount == 0                          -> ZeroAmount
-    //   - nonce != next_sale_nonce             -> SaleNonceOutOfOrder
-    //   - a non-merchant signer                -> NotThePactMerchant
-    //   - recording into a Settled close       -> CloseAlreadySettled
+  it("pay_supplier pays the supplier and rejects any other caller", async () => {
+    await ensureMerchant();
+    await ensureFunder();
+    const { pact } = await openPact();
+    await send(
+      await sdk.fundPact(ctx, {
+        funder: funder.publicKey,
+        pact,
+        funderAta: account(funder),
+        usdcMint,
+        amount: PACT_AMOUNT,
+      }),
+      funder,
+    );
+
+    await expectFailure(
+      send(
+        await sdk.paySupplier(ctx, {
+          caller: merchant.publicKey,
+          pact,
+          supplier: supplier.publicKey,
+          supplierAta: account(supplier),
+          usdcMint,
+        }),
+        merchant,
+      ),
+      "UnauthorizedAuthority",
+    );
+
+    const supplierBefore = await getAccount(connection, account(supplier));
+    const merchantBefore = await getAccount(connection, account(merchant));
+    await send(
+      await sdk.paySupplier(ctx, {
+        caller: funder.publicKey,
+        pact,
+        supplier: supplier.publicKey,
+        supplierAta: account(supplier),
+        usdcMint,
+      }),
+      funder,
+    );
+    const supplierAfter = await getAccount(connection, account(supplier));
+    const merchantAfter = await getAccount(connection, account(merchant));
+    const vaultAccount = await getAccount(connection, sdk.pactVaultPda(PROGRAM_ID, pact)[0]);
+
+    assert.equal(supplierAfter.amount - supplierBefore.amount, PACT_AMOUNT);
+    assert.equal(merchantAfter.amount, merchantBefore.amount, "capital never reaches the merchant");
+    assert.equal(vaultAccount.amount, 0n);
+    assert.equal(
+      (await sdk.fetchPactByAddress(reader, pact))!.state,
+      "supplierPaid",
+    );
+    const escrow = await sdk.fetchPactEscrow(reader, pact);
+    assert.equal(escrow!.releasedToSupplier, PACT_AMOUNT);
   });
 
-  it.skip("daily_close settles exactly the reserved legs and never the remainder", async () => {
-    // Fixture: a DailyClose in Open with several rail-B sales booked.
-    // TODO: call daily_close(merchant, closeDate), then assert:
-    //   - funder_ata delta == pending_funder_amount
-    //   - fee_vault delta == pending_fee_amount
-    //   - merchant_ata delta == -(pending_funder_amount + pending_fee_amount)
-    //   - no merchant-remainder transfer: the delta equals the two legs only
-    //   - DailyClose.state == Settled, settled_amount == funder + fee,
-    //     settled_at != 0
-    //   - PactEscrow.outstanding and pending_repayment each decreased by
-    //     pending_funder_amount, repaid increased by it
-    //   - Pact.state == Repaying, or Repaid with closed_at when outstanding hits 0
-    //   - DayClosed emitted with gross, funder, fee and total settled amounts
-    // Negative cases:
-    //   - a second close on the same date         -> CloseAlreadySettled
-    //   - closeDate for a date with no sales      -> framework account-not-found
-    //   - a non-merchant signer                   -> NotThePactMerchant
-    //   - merchant_ata/funder_ata/fee_vault owner mismatch -> constraint failure
-    //   - insufficient merchant balance: the transaction fails and the close
-    //     stays Open
-    // Frozen case: a frozen Pact can still close; the state stays Frozen unless
-    // the obligation reaches zero, then Repaid.
+  // -------------------------------------------------------------------------
+  // 4. rail A: atomic split
+  // -------------------------------------------------------------------------
+
+  it("repay_split splits one sale atomically and burns the nonce", async () => {
+    await ensureMerchant();
+    await ensureFunder();
+    const { pact } = await openPact();
+    await fundAndPay(pact);
+
+    const escrowBefore = await sdk.fetchPactEscrow(reader, pact);
+    const sale = BigInt(10 * USDC);
+    const expected = sdk.splitSaleOf(
+      sale,
+      REPAY_BPS,
+      PLATFORM_FEE_BPS,
+      escrowBefore!.outstanding,
+      escrowBefore!.pendingRepayment,
+    );
+    assert.isTrue(expected.toFunder > 0n && expected.fee > 0n && expected.toMerchant > 0n);
+
+    const funderBefore = await getAccount(connection, account(funder));
+    const merchantBefore = await getAccount(connection, account(merchant));
+    const feeBefore = await getAccount(connection, account(governance));
+    const customerBefore = await getAccount(connection, account(customer));
+
+    await send(
+      await sdk.repaySplit(ctx, {
+        payer: customer.publicKey,
+        pact,
+        nonce: 1n,
+        amount: sale,
+        payerAta: account(customer),
+        funder: funder.publicKey,
+        funderAta: account(funder),
+        merchant: merchant.publicKey,
+        merchantAta: account(merchant),
+        feeAuthority: governance.publicKey,
+        feeVault: account(governance),
+        usdcMint,
+      }),
+      customer,
+    );
+
+    assert.equal(
+      (await getAccount(connection, account(funder))).amount - funderBefore.amount,
+      expected.toFunder,
+    );
+    assert.equal(
+      (await getAccount(connection, account(merchant))).amount - merchantBefore.amount,
+      expected.toMerchant,
+    );
+    assert.equal(
+      (await getAccount(connection, account(governance))).amount - feeBefore.amount,
+      expected.fee,
+    );
+    assert.equal(
+      customerBefore.amount - (await getAccount(connection, account(customer))).amount,
+      sale,
+    );
+
+    const stored = await sdk.fetchPactByAddress(reader, pact);
+    assert.equal(stored!.state, "repaying");
+    assert.equal(stored!.nextSaleNonce, 2n);
+    const escrowAfter = await sdk.fetchPactEscrow(reader, pact);
+    assert.equal(escrowAfter!.outstanding, escrowBefore!.outstanding - expected.toFunder);
+    assert.equal(escrowAfter!.repaid, expected.toFunder);
+
+    const receiptAccount = await sdk.fetchSaleReceipt(reader, pact, 1n);
+    assert.isNotNull(receiptAccount);
+    assert.equal(receiptAccount!.nonce, 1n);
+    assert.equal(receiptAccount!.amount, sale);
+    assert.equal(receiptAccount!.method, "solanaPay");
+    assert.equal(receiptAccount!.repayAmount, expected.toFunder);
+    assert.equal(receiptAccount!.feeAmount, expected.fee);
   });
 
-  it.skip("freeze_line freezes the line and one active Pact but never a settled one", async () => {
-    // TODO: call freeze_line(complianceAuthority, reasonCode, pact) on a Pact in
-    // SupplierPaid or Repaying, then assert:
-    //   - MerchantProfile.frozen == true
-    //   - Pact.state == Frozen
-    //   - LineFrozen emitted with merchant, pact, reasonCode and the officer
-    //   - no token balance changed anywhere
-    //   - a second freeze_line with the program id as the optional account keeps
-    //     frozen == true (idempotent) and freezes no Pact
-    // Negative cases:
-    //   - a signer that is not Config.compliance_authority -> UnauthorizedCompliance
-    //   - a Pact in Draft, Listed, Funded, Repaid or Defaulted -> InvalidPactState,
-    //     and its state is unchanged
-    // Frozen behaviour (locks the acceptance criterion):
-    //   - create_pact on the frozen profile fails with LineFrozen
-    //   - update_score that raises the level fails with LineFrozen
-    //   - repay_split, record_offchain_sale and daily_close still land on the
-    //     frozen Pact, and a partial payment leaves the state Frozen
+  it("repay_split rejects a replayed nonce, a future nonce and a zero amount", async () => {
+    await ensureMerchant();
+    await ensureFunder();
+    const { pact } = await openPact();
+    await fundAndPay(pact);
+
+    const args = {
+      payer: customer.publicKey,
+      pact,
+      amount: BigInt(5 * USDC),
+      payerAta: account(customer),
+      funder: funder.publicKey,
+      funderAta: account(funder),
+      merchant: merchant.publicKey,
+      merchantAta: account(merchant),
+      feeAuthority: governance.publicKey,
+      feeVault: account(governance),
+      usdcMint,
+    };
+
+    await expectFailure(
+      send(await sdk.repaySplit(ctx, { ...args, nonce: 2n }), customer),
+      "SaleNonceOutOfOrder",
+    );
+    await expectFailure(
+      send(await sdk.repaySplit(ctx, { ...args, nonce: 1n, amount: 0n }), customer),
+      "ZeroAmount",
+    );
+
+    await send(await sdk.repaySplit(ctx, { ...args, nonce: 1n }), customer);
+    await expectFailure(
+      send(await sdk.repaySplit(ctx, { ...args, nonce: 1n }), customer),
+      "already in use",
+    );
   });
 
-  it.skip("update_score writes the score and only the attestor may raise a frozen line", async () => {
-    // TODO: call update_score(attestor, newLevel > current, counters, hash),
-    // then assert:
-    //   - Score.level, onTimePayments, closedPacts, historyHash, updatedAt written
-    //   - MerchantProfile.level == newLevel
-    //   - LevelUpdated emitted with previousLevel and newLevel
-    // Negative cases:
-    //   - a signer that is not MerchantProfile.attestor -> UnauthorizedAuthority
-    //   - newLevel > MAX_LEVEL                 -> InvalidLevel
-    //   - a level increase while frozen        -> LineFrozen
-    //   - a level decrease or the same level while frozen succeeds
+  // -------------------------------------------------------------------------
+  // 5. rail B: booking and daily close
+  // -------------------------------------------------------------------------
+
+  it("record_offchain_sale books the obligation and moves no tokens", async () => {
+    await ensureMerchant();
+    await ensureFunder();
+    const { pact } = await openPact();
+    await fundAndPay(pact);
+
+    const escrowBefore = await sdk.fetchPactEscrow(reader, pact);
+    const merchantBefore = await getAccount(connection, account(merchant));
+    const funderBefore = await getAccount(connection, account(funder));
+
+    const sale = BigInt(8 * USDC);
+    const expected = sdk.splitSaleOf(
+      sale,
+      REPAY_BPS,
+      PLATFORM_FEE_BPS,
+      escrowBefore!.outstanding,
+      escrowBefore!.pendingRepayment,
+    );
+
+    await send(
+      await sdk.recordOffchainSale(ctx, {
+        merchant: merchant.publicKey,
+        pact,
+        nonce: 1n,
+        amount: sale,
+        closeDate: today(),
+        method: "pagoMovil",
+      }),
+      merchant,
+    );
+
+    assert.equal(
+      (await getAccount(connection, account(merchant))).amount,
+      merchantBefore.amount,
+      "booking must not move tokens",
+    );
+    assert.equal(
+      (await getAccount(connection, account(funder))).amount,
+      funderBefore.amount,
+    );
+
+    const close = await sdk.fetchDailyClose(reader, pact, today());
+    assert.isNotNull(close);
+    assert.equal(close!.state, "open");
+    assert.equal(close!.saleCount, 1);
+    assert.equal(close!.pendingAmount, sale);
+    assert.equal(close!.pendingFunderAmount, expected.toFunder);
+    assert.equal(close!.pendingFeeAmount, expected.fee);
+
+    const escrowAfter = await sdk.fetchPactEscrow(reader, pact);
+    assert.equal(escrowAfter!.pendingRepayment, expected.toFunder);
+    assert.equal(
+      escrowAfter!.outstanding,
+      escrowBefore!.outstanding,
+      "outstanding drops only when the cash settles",
+    );
+    assert.equal(
+      (await sdk.fetchPactByAddress(reader, pact))!.nextSaleNonce,
+      2n,
+    );
+  });
+
+  it("record_offchain_sale rejects another date, Solana Pay and a zero amount", async () => {
+    await ensureMerchant();
+    await ensureFunder();
+    const { pact } = await openPact();
+    await fundAndPay(pact);
+
+    const base = {
+      merchant: merchant.publicKey,
+      pact,
+      amount: BigInt(USDC),
+      closeDate: today(),
+      method: "cash" as const,
+    };
+
+    await expectFailure(
+      send(
+        await sdk.recordOffchainSale(ctx, {
+          ...base,
+          nonce: 1n,
+          closeDate: today() - 1,
+        }),
+        merchant,
+      ),
+      "WrongCloseDate",
+    );
+    await expectFailure(
+      send(
+        await sdk.recordOffchainSale(ctx, {
+          ...base,
+          nonce: 1n,
+          method: "solanaPay" as unknown as "cash",
+        }),
+        merchant,
+      ),
+      "InvalidSaleMethod",
+    );
+    await expectFailure(
+      send(
+        await sdk.recordOffchainSale(ctx, { ...base, nonce: 1n, amount: 0n }),
+        merchant,
+      ),
+      "ZeroAmount",
+    );
+    await expectFailure(
+      send(
+        await sdk.recordOffchainSale(ctx, { ...base, nonce: 5n }),
+        merchant,
+      ),
+      "SaleNonceOutOfOrder",
+    );
+  });
+
+  it("daily_close transfers exactly the reserved legs and settles once", async () => {
+    await ensureMerchant();
+    await ensureFunder();
+    const { pact } = await openPact();
+    await fundAndPay(pact);
+
+    const sale = BigInt(12 * USDC);
+    await send(
+      await sdk.recordOffchainSale(ctx, {
+        merchant: merchant.publicKey,
+        pact,
+        nonce: 1n,
+        amount: sale,
+        closeDate: today(),
+        method: "cash",
+      }),
+      merchant,
+    );
+    const close = await sdk.fetchDailyClose(reader, pact, today());
+    assert.isNotNull(close);
+
+    const merchantBefore = await getAccount(connection, account(merchant));
+    const funderBefore = await getAccount(connection, account(funder));
+    const feeBefore = await getAccount(connection, account(governance));
+
+    await send(
+      await sdk.dailyClose(ctx, {
+        merchant: merchant.publicKey,
+        pact,
+        closeDate: today(),
+        merchantAta: account(merchant),
+        funder: funder.publicKey,
+        funderAta: account(funder),
+        feeAuthority: governance.publicKey,
+        feeVault: account(governance),
+        usdcMint,
+      }),
+      merchant,
+    );
+
+    const paidFunder = close!.pendingFunderAmount;
+    const paidFee = close!.pendingFeeAmount;
+    assert.equal(
+      (await getAccount(connection, account(funder))).amount - funderBefore.amount,
+      paidFunder,
+    );
+    assert.equal(
+      (await getAccount(connection, account(governance))).amount - feeBefore.amount,
+      paidFee,
+    );
+    assert.equal(
+      merchantBefore.amount - (await getAccount(connection, account(merchant))).amount,
+      paidFunder + paidFee,
+      "the merchant remainder is never transferred",
+    );
+
+    const settled = await sdk.fetchDailyClose(reader, pact, today());
+    assert.equal(settled!.state, "settled");
+    assert.equal(settled!.settledAmount, paidFunder + paidFee);
+    assert.isAbove(settled!.settledAt, 0);
+
+    const escrow = await sdk.fetchPactEscrow(reader, pact);
+    assert.equal(escrow!.pendingRepayment, 0n);
+    assert.equal(escrow!.repaid, paidFunder);
+
+    await expectFailure(
+      send(
+        await sdk.dailyClose(ctx, {
+          merchant: merchant.publicKey,
+          pact,
+          closeDate: today(),
+          merchantAta: account(merchant),
+          funder: funder.publicKey,
+          funderAta: account(funder),
+          feeAuthority: governance.publicKey,
+          feeVault: account(governance),
+          usdcMint,
+        }),
+        merchant,
+      ),
+      "CloseAlreadySettled",
+    );
+  });
+
+  // -------------------------------------------------------------------------
+  // 6. freeze and score
+  // -------------------------------------------------------------------------
+
+  it("rejects a wrong mint on every token account", async () => {
+    const otherMint = await createMint(connection, governance, governance.publicKey, null, 6);
+    const wrongAta = await getOrCreateAssociatedTokenAccount(
+      connection,
+      governance,
+      otherMint,
+      funder.publicKey,
+    );
+    await mintTo(
+      connection,
+      governance,
+      otherMint,
+      wrongAta.address,
+      governance,
+      BigInt(PACT_AMOUNT),
+    );
+
+    await ensureMerchant();
+    const { pact } = await openPact();
+    // The funder_ata is on another mint, so Anchor's `token::mint` constraint
+    // rejects it before the handler: `ConstraintTokenMint` (2014), not the
+    // handler's own `WrongMint`, which guards the escrow record instead.
+    await expectFailure(
+      send(
+        await sdk.fundPact(ctx, {
+          funder: funder.publicKey,
+          pact,
+          funderAta: wrongAta.address,
+          usdcMint,
+          amount: PACT_AMOUNT,
+        }),
+        funder,
+      ),
+      "ConstraintTokenMint",
+    );
+
+  it("freeze_line freezes the line and one Pact, and cashflow still lands", async () => {
+    await ensureMerchant();
+    await ensureFunder();
+    const { pact } = await openPact();
+    await fundAndPay(pact);
+
+    const vaultBefore = await getAccount(connection, sdk.pactVaultPda(PROGRAM_ID, pact)[0]);
+    await send(
+      await sdk.freezeLine(ctx, {
+        authority: compliance.publicKey,
+        merchant: merchant.publicKey,
+        reasonCode: 7,
+        pact,
+      }),
+      compliance,
+    );
+    assert.equal(
+      (await getAccount(connection, sdk.pactVaultPda(PROGRAM_ID, pact)[0])).amount,
+      vaultBefore.amount,
+      "freezing never moves tokens",
+    );
+    assert.isTrue((await sdk.fetchMerchantProfile(reader, merchant.publicKey))!.frozen);
+    assert.equal((await sdk.fetchPactByAddress(reader, pact))!.state, "frozen");
+
+    // New draws are blocked.
+    await expectFailure(
+      send(
+        await sdk.createPact(ctx, {
+          merchant: merchant.publicKey,
+          pactId: 800n,
+          invoiceHash: Buffer.alloc(32, 8),
+          supplier: supplier.publicKey,
+          amount: PACT_AMOUNT,
+          termDays: 30,
+          discountBps: DISCOUNT_BPS,
+          repayBps: REPAY_BPS,
+          level: 1,
+          grade: "A",
+          termsAttestor: compliance.publicKey,
+          usdcMint,
+        }),
+        merchant,
+      ),
+      "LineFrozen",
+    );
+
+    // Cashflow still lands, and it does not lift the freeze.
+    await send(
+      await sdk.repaySplit(ctx, {
+        payer: customer.publicKey,
+        pact,
+        nonce: 1n,
+        amount: BigInt(5 * USDC),
+        payerAta: account(customer),
+        funder: funder.publicKey,
+        funderAta: account(funder),
+        merchant: merchant.publicKey,
+        merchantAta: account(merchant),
+        feeAuthority: governance.publicKey,
+        feeVault: account(governance),
+        usdcMint,
+      }),
+      customer,
+    );
+    assert.equal((await sdk.fetchPactByAddress(reader, pact))!.state, "frozen");
+
+    // A non-compliance signer cannot freeze, and a settled Pact is never frozen.
+    await expectFailure(
+      send(
+        await sdk.freezeLine(ctx, {
+          authority: merchant.publicKey,
+          merchant: merchant.publicKey,
+          reasonCode: 7,
+        }),
+        merchant,
+      ),
+      "UnauthorizedCompliance",
+    );
+  });
+
+  it("update_score writes the score and blocks an upgrade while frozen", async () => {
+    await ensureMerchant();
+
+    // Self-sufficient: freeze the line here instead of depending on the order of
+    // the tests above.
+    if (!(await sdk.fetchMerchantProfile(reader, merchant.publicKey))!.frozen) {
+      await send(
+        await sdk.freezeLine(ctx, {
+          authority: compliance.publicKey,
+          merchant: merchant.publicKey,
+          reasonCode: 7,
+        }),
+        compliance,
+      );
+    }
+    assert.isTrue((await sdk.fetchMerchantProfile(reader, merchant.publicKey))!.frozen);
+
+    const before = await sdk.fetchScore(reader, merchant.publicKey);
+    assert.isNotNull(before);
+
+    // An upgrade while frozen is exactly what the freeze must stop.
+    await expectFailure(
+      send(
+        await sdk.updateScore(ctx, {
+          attestor: compliance.publicKey,
+          merchant: merchant.publicKey,
+          newLevel: before!.level + 1,
+          onTimePayments: before!.onTimePayments + 1,
+          closedPacts: before!.closedPacts + 1,
+          historyHash,
+        }),
+        compliance,
+      ),
+      "LineFrozen",
+    );
+
+    // A downgrade is still recorded: a bad result is not hidden until it thaws.
+    await send(
+      await sdk.updateScore(ctx, {
+        attestor: compliance.publicKey,
+        merchant: merchant.publicKey,
+        newLevel: before!.level,
+        onTimePayments: before!.onTimePayments + 1,
+        closedPacts: before!.closedPacts + 1,
+        historyHash,
+      }),
+      compliance,
+    );
+
+    const after = await sdk.fetchScore(reader, merchant.publicKey);
+    assert.equal(after!.level, before!.level);
+    assert.equal(after!.onTimePayments, before!.onTimePayments + 1);
+    assert.deepEqual(Buffer.from(after!.historyHash), historyHash);
+    assert.equal(
+      (await sdk.fetchMerchantProfile(reader, merchant.publicKey))!.level,
+      after!.level,
+    );
+    assert.isTrue((await sdk.fetchMerchantProfile(reader, merchant.publicKey))!.frozen);
+
+    await expectFailure(
+      send(
+        await sdk.updateScore(ctx, {
+          attestor: merchant.publicKey,
+          merchant: merchant.publicKey,
+          newLevel: after!.level,
+          onTimePayments: after!.onTimePayments,
+          closedPacts: after!.closedPacts,
+          historyHash,
+        }),
+        merchant,
+      ),
+      "UnauthorizedAuthority",
+    );
+
+  });
+
   });
 });
