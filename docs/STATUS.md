@@ -74,8 +74,8 @@ covers all three profiles.
 
 | Item | Why it is blocked | Where tracked |
 | --- | --- | --- |
-| Build, test and deploy the program | No toolchain on this machine; deploy needs Rafael's GO | `docs/STATUS.md` verification table, `docs/tasks.md` F9–F10 |
-| `anchor deploy` to devnet + real program ID | Rule 6; burns a program ID | `docs/tasks.md` F10 |
+| ~~Build, test and deploy the program~~ **Done (devnet)** | Toolchain installed and authorized, build and 18 tests green, program deployed at `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` | § Devnet deployment below |
+| ~~`anchor deploy` to devnet + real program ID~~ **Done** | Program id `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`, deploy signature `45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D` | § Devnet deployment below |
 | `solana-keygen new`, `solana airdrop` | Rule 6; creates key material | `scripts/setup-devnet.sh` (prints only) |
 | `npm install` / pin dependency versions | Rule 6; network-heavy | every `package.json` says `TODO_PIN_BEFORE_INSTALL` |
 | GitHub remote, public repo, push | Rule 3 | `README.md` §4, `docs/judging-checklist.md` S5 |
@@ -197,7 +197,7 @@ This section exists so nobody mistakes "the code is there" for "the code works".
 | Mainnet references in config files | none; `Anchor.toml` is `devnet`, `localnet` allowed |
 | Forbidden company/store references | none; only fictional personas, third-party integration names, and cited public research |
 | Every figure traceable to a source, otherwise `TBD` | checked document by document; no figure was invented for the program or the docs |
-| Program ID placeholder | base58-decodes to **32 bytes** (43 chars) in `Anchor.toml` ×2 and `declare_id!` |
+| Program ID | `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` in `Anchor.toml` ×2, `declare_id!`, the SDK tests and the devnet deployment agree |
 | `.env.example` | every assignment is empty; devnet/default notes live only in comments |
 | Brand asset | `docs/assets/fiapact-board-v3.png` restored byte-identically from `repo/` |
 | `.atl/` untouched | yes (and git-ignored) |
@@ -267,3 +267,44 @@ deployment was to a throwaway local validator started for the test run.
   explicitly started `solana-test-validator` with the program deployed by hand.
 - The suite assumes a **fresh validator**: it creates pacts with small, deterministic
   ids, so a second run against the same ledger collides on the Pact PDAs.
+
+---
+
+## Devnet deployment (2026-11-27)
+
+Rafael authorized, for this unit only: obtaining devnet SOL, deploying the program
+to devnet, creating a public GitHub repo and pushing `main`. **Hackathon submission
+is still not authorized** and has not happened.
+
+| Item | Value |
+| --- | --- |
+| Program id | `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` |
+| Owner | `BPFLoaderUpgradeab1e11111111111111111111111111` (`executable: true`) |
+| ProgramData address | `G9tyWADw5p4HYya47PGvfVA1XU88ZBocGfCEjT8CvrrH` |
+| Upgrade authority | `F93B9DZgiWS6mYr5mcjCncMuVqMpAUaHBL6oduRZsSjg` (the existing CLI devnet wallet) |
+| Deploy signature | `45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D` |
+| Deployed data length | 436912 bytes — identical to `target/deploy/fiapact.so` |
+| Deployed in slot | 527007463 |
+| Program account balance | 2.2203918 devnet SOL (rent) |
+| Fund transfer signature | `5Xws3tA1mvRaW2ShbpBq4tHz9hX6UtXJjyx1M4azo5M1nosabWDtSdqB9D9XXw8ZBVagL959TrpSwpDhJhWwcLNY` |
+
+How the SOL was obtained, exactly: `solana airdrop` was rate-limited from this
+machine on every attempt (2 SOL and 1 SOL, three retries, plus a third-party devnet
+RPC that requires an API key), so the project wallet was seeded with **3.5 devnet
+SOL** from an existing devnet-only local wallet (`3uFYUqXtjHpQCxpoQxSYuJ1dgtkPDT2uH1wmK87iAgUQ`)
+by a plain transfer. That wallet held 6.78 devnet SOL before the transfer and can be
+topped up from the faucet later. No private key was printed, moved into the repo or
+committed.
+
+Build artifacts and key material:
+- `target/deploy/fiapact-keypair.json` (program keypair) was copied to
+  `~/.config/solana/fiapact-program-2mNnRw.json` with mode `600`, and
+  `~/.config/solana` is mode `700`. Both are outside the repository; `target/` is
+  git-ignored and nothing key-shaped is tracked.
+- The same `.so` that the local validator ran was deployed; `solana program show`
+  reports the identical data length.
+
+Not claimed, in any document: a live app link, a demo video, a completed hackathon
+submission, or any devnet transaction beyond the deploy, the funding transfer and the
+local test run.
+

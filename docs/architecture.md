@@ -685,10 +685,11 @@ camelCase. `docs/STATUS.md` lists what this approach could and could not verify.
 
 ## 9. Deployment
 
-**Nothing here has been run.** Step 0 is `anchor build`, and no build has happened
-in this repository: there is no Rust toolchain on the development machine and
-installing one has not been authorized. The pinned Anchor version (`1.2.2`) is
-also still unconfirmed, and the installed CLI is `0.30.1`.
+**Steps 0–3 have been run.** `anchor build` was executed with Anchor CLI `1.2.2`
+(on Rust 1.100.0 and Agave 4.4.1) and the program is deployed on devnet at
+`2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`. `anchor keys sync` had already aligned the address, so step 2 needed no
+manual edit. Remaining blockers, unchanged: a live app link, the demo video and the
+hackathon submission itself.
 
 1. `anchor keys list` → real program ID (needs GO).
 2. Paste it into `Anchor.toml` **and** `declare_id!` in `lib.rs`.

@@ -38,7 +38,7 @@ an escrow, pays the supplier, splits a sale and freezes a line.
 | F7 | `freeze_line` + `update_score` | `@program` | 2h | F2 | Non-compliance signer fails with `UnauthorizedCompliance`; a frozen line blocks a new Pact and a level increase; a repayment still lands while frozen; a frozen Pact is never unfrozen by a payment |
 | F8 | Events on every state change + audit page data source | `@program` | 1h | F2–F7 | Every instruction emits exactly one event; no PII field in any event |
 | F9 | LiteSVM tests: happy path + 5 named negative cases | `@program` | 2h | F1–F8 | `anchor test` green, including `frozen_line_rejects_draw` and `over_cap_fails` |
-| F10 | **Deploy to devnet**, paste the program ID in `Anchor.toml` + `lib.rs` | `@program` | 1h | F9, **GO** | `anchor keys list` matches both files; the address resolves on the devnet explorer |
+| F10 | **Deploy to devnet**, paste the program ID in `Anchor.toml` + `lib.rs` | `@program` | 1h | F9, **GO** | ✅ done 2026-11-27: `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` in both files and on the devnet explorer |
 | F11 | Coco questions at UCV (13:30–17:30): KYC for residents, mini-app qualification, Solana signing, Bs liquidity | `@pitch` + whoever attends | 2h | — | Four answers written down; nothing invented if unanswered |
 
 ### Program task status (2026-11-27)
@@ -59,7 +59,7 @@ authorized. "Implemented" below means reviewed source, not working software.
 | F7 `freeze_line` + `update_score` | ✅ officer constraint, upgrade gate | ❌ |
 | F8 events on every state change | ✅ 12 events, no PII | ❌ |
 | F9 `anchor test` suite | ✅ written: lifecycle + negative cases | ❌ never executed |
-| F10 devnet deploy | ⛔ not started | ⛔ needs GO |
+| F10 devnet deploy | ✅ deployed at `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` | ✅ `solana program show` reports it executable on devnet |
 
 The test file is a real suite, not skipped shells, so F9 is blocked only on the
 toolchain and dependencies. See `docs/STATUS.md` for the exact blockers.
@@ -153,8 +153,8 @@ below is authoritative.
 
 ## Submission-day checklist
 
-- [ ] Program deployed on **devnet**, address in `README.md` **and** in `Anchor.toml` / `declare_id!`.
-- [ ] Repo has a **remote and is public** — this requires a **separate GO**; there is no remote today.
+- [x] Program deployed on **devnet**, address `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` in `README.md` **and** in `Anchor.toml` / `declare_id!` (2026-11-27).
+- [x] Repo has a **remote and is public** (authorized 2026-11-27). Pushing further changes still stays a deliberate act.
 - [ ] README: pitch, problem with sources, how it works, stack, setup, built/demo/roadmap.
 - [ ] Live demo link works on a phone with mobile data.
 - [ ] Video ≤ 3:00, or ≤ 2:00 with the Pollar cut, captions on, devnet visible.

@@ -2,14 +2,14 @@
 
 **The tab that pays itself back.** · *El fiado que se paga solo.*
 
-> ### `Core implementation written — not built, not tested, not deployed`
+> ### `Program deployed on devnet — no live app, no video, not submitted`
 >
-> Every Anchor instruction in the spec is implemented, the TypeScript SDK builds
-> real instructions and reads accounts, and `tests/fiapact.ts` is an executable
-> suite instead of skipped shells. **None of it has been compiled or run:** there
-> is no Rust toolchain on the development machine, no dependency install was
-> authorized, and no cluster has seen this program. `docs/STATUS.md` lists the
-> blockers and exactly what was and was not verified.
+> All twelve Anchor instructions are implemented, the TypeScript SDK builds real
+> instructions and reads accounts, and `tests/fiapact.ts` runs 18 integration tests
+> green against a local validator. The program is deployed on **devnet** at
+> `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`. The panels, the Solana Pay
+> endpoint and the video are still stubs, and **nothing has been submitted**.
+> `docs/STATUS.md` records what was verified, with signatures.
 >
 > The panels, the level service and the Solana Pay endpoint are still stubs.
 >
@@ -152,15 +152,18 @@ Full detail: [`docs/architecture.md`](docs/architecture.md) ·
 
 | Item | Value |
 | --- | --- |
-| Program ID (devnet) | **TBD** — after an authorized `anchor deploy` |
-| Live demo link | **TBD** |
+| Program ID (devnet) | [`2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`](https://explorer.solana.com/address/2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G?cluster=devnet) |
+| Deploy signature | [`45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D`](https://explorer.solana.com/tx/45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D?cluster=devnet) |
+| Upgrade authority | `F93B9DZgiWS6mYr5mcjCncMuVqMpAUaHBL6oduRZsSjg` (devnet-only wallet, key kept outside the repo) |
+| Live demo link | **TBD** — the panels are still stubs |
 | Video | **TBD** — storyboard in [`docs/demo-script.md`](docs/demo-script.md) (2:52 master, 1:58 Pollar cut) |
 | Network | Solana **devnet** |
-| Explorer links | **TBD** |
+| Explorer links | Program and deploy signature above; no app to link yet |
 
-Nothing here is deployed. The program address will be a **program** address, not
-a token mint: 29 of the 30 projects in the May 2026 Top 30 had a deployed
-program, and the one that declared a mint instead was the exception.
+The program is deployed and executable on devnet; the product around it is not. The
+address above is a **program** address, not a token mint: 29 of the 30 projects in
+the May 2026 Top 30 had a deployed program, and the one that declared a mint
+instead was the exception.
 
 ---
 
@@ -209,7 +212,7 @@ No dependency version was pinned and nothing was installed for this repository, 
 
 ```
 fiapact/
-├── Anchor.toml                 # cluster = devnet, PLACEHOLDER program id
+├── Anchor.toml                 # cluster = devnet, program id 2mNnRw6u…
 ├── Cargo.toml                  # Rust workspace (programs/fiapact)
 ├── package.json                # npm workspaces: apps/*, packages/*, services/*
 ├── rust-toolchain.toml         # pinned channel, no install performed

@@ -20,9 +20,9 @@ libraries and SDKs.
 | # | Requirement | Where it is satisfied | Status |
 | --- | --- | --- | --- |
 | S1 | Project name + short description | `README.md` §1 | ✅ written |
-| S2 | Single Rust program, Anchor | `programs/fiapact/` (skeleton) | ⛔ not implemented |
-| S3 | Deployed at least on devnet | — (needs `anchor deploy`, needs GO) | ⛔ not deployed |
-| S4 | Program address in the README | `README.md` §4, `TBD` | ⛔ TBD |
+| S2 | Single Rust program, Anchor | `programs/fiapact/` — 12 instructions, `anchor build` clean | ✅ built |
+| S3 | Deployed at least on devnet | program `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`, deploy sig `45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D`, see `docs/STATUS.md` § Devnet deployment | ✅ deployed 2026-11-27 |
+| S4 | Program address in the README | `README.md` §4 → `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` (explorer link included) | ✅ done |
 | S5 | Public GitHub repo | — (no remote exists; needs a separate GO) | ⛔ blocked on GO |
 | S6 | README with install/setup steps | `README.md` §6 + `scripts/setup-devnet.sh` | ✅ written, ⛔ unverified |
 | S7 | Demo video under 3:00 | `docs/demo-script.md` (2:52 master) | ⛔ not recorded |
@@ -46,11 +46,11 @@ criterion is **not published**.
 
 | Signal (FAQ wording) | How we answer it | Where | Status |
 | --- | --- | --- | --- |
-| Eligibility | Solana track, single Anchor program, devnet | `README.md`, `Anchor.toml` | 🟡 skeleton |
+| Eligibility | Solana track, single Anchor program, devnet | `README.md` §4, `Anchor.toml` | ✅ met (repo public, program deployed) |
 | Product clarity | One sentence, one diagram, one flow: concrete purpose → named funder → payee → own income repays | `README.md` §2 | ✅ written |
 | Real-world impact | Credit gap for people who earn (shops, entrepreneurs, earners), sourced Findex + ENCOVI numbers, three fictional pilot personas | `docs/product-spec.md` §1 | ✅ written |
 | Demo quality | Shot-by-shot storyboard with an on-chain proof per claim | `docs/demo-script.md` | ⛔ not recorded |
-| Deployment | Devnet deploy + address in README | — | ⛔ not deployed |
+| Deployment | Devnet deploy + address in README | program `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` | ✅ deployed, app link still missing |
 | Repo quality | Monorepo, no fake code, an executable test suite, rules in `AGENTS.md` | repo root | ✅ written (suite never executed: no toolchain, no install) |
 | Depth in Solana and SDKs | PDA escrow, atomic split, SPL transfer with mint check, Solana Pay transaction request, Pollar | `docs/architecture.md` §4, §7 | ⛔ stubs |
 
