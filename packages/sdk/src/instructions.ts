@@ -11,10 +11,17 @@
  * 2. Instruction data is `sha256("global:<name>")[0..8] || borsh(args)`, assembled
  *    by `args.ts`. No IDL, no code generation, no new dependency.
  *
- * Caveat that must be re-checked at the first real build: Anchor hashes the
- * **IDL name**, which is camelCase. If the program rejects a builder with
- * `InstructionFallbackNotFound`, `INSTRUCTION_NAMES` below is the single place to
- * fix.
+ * The discriminator preimage is the **snake_case Rust handler name**, not the
+ * camelCase name the generated IDL exposes. anchor-syn 0.30.1 builds the on-chain
+ * constant as `sighash("global", ix.raw_method.sig.ident.to_string())`
+ * (`codegen/program/instruction.rs`) and dispatch matches on that constant
+ * (`codegen/program/dispatch.rs`); the camelCase form only names the generated
+ * `instruction::<Camel>` struct. So `create_pact` is `sha256("global:create_pact")`,
+ * and hashing `global:createPact` would make the program answer
+ * `InstructionFallbackNotFound`.
+ *
+ * `packages/sdk/scripts/check-discriminators.mjs` fails the build (or the review)
+ * if these names ever drift from the program's own `pub fn` names.
  *
  * DEVNET ONLY. A wrong RPC or a wrong mint is a defect, not a workaround.
  */
@@ -57,22 +64,24 @@ import { concatBytes } from "./borsh";
 import type { Grade, SaleMethod } from "./types";
 
 /**
- * Anchor hashes these IDL names into the 8-byte discriminators. Keep them in sync
- * with the program's instruction names (camelCase of each handler).
+ * Builder key -> discriminator preimage. Every value is the exact snake_case
+ * identifier of the handler in `programs/fiapact/src/lib.rs`, because that is what
+ * Anchor hashes. Never camelCase these: `global:createPact` is a different digest
+ * that the program does not dispatch.
  */
 export const INSTRUCTION_NAMES = {
-  initializePlatform: "initializePlatform",
-  registerMerchant: "registerMerchant",
-  registerFunder: "registerFunder",
-  createPact: "createPact",
-  confirmTerms: "confirmTerms",
-  fundPact: "fundPact",
-  paySupplier: "paySupplier",
-  repaySplit: "repaySplit",
-  recordOffchainSale: "recordOffchainSale",
-  dailyClose: "dailyClose",
-  freezeLine: "freezeLine",
-  updateScore: "updateScore",
+  initializePlatform: "initialize_platform",
+  registerMerchant: "register_merchant",
+  registerFunder: "register_funder",
+  createPact: "create_pact",
+  confirmTerms: "confirm_terms",
+  fundPact: "fund_pact",
+  paySupplier: "pay_supplier",
+  repaySplit: "repay_split",
+  recordOffchainSale: "record_offchain_sale",
+  dailyClose: "daily_close",
+  freezeLine: "freeze_line",
+  updateScore: "update_score",
 } as const;
 
 export interface ProgramContext {

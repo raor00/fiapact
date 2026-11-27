@@ -40,6 +40,16 @@ Ten work units from `specs/001-core-implementation.md`, each its own local commi
 - `tests/fiapact.ts` is an executable lifecycle and negative suite, no longer
   `it.skip` shells. It has never run.
 
+### Fixed
+
+- **SDK discriminators were wrong.** The twelve builders hashed the camelCase IDL
+  name (`sha256("global:createPact")`), so every hand-built instruction would have
+  been rejected with `InstructionFallbackNotFound`. Anchor hashes the Rust handler
+  identifier instead (`sha256("global:create_pact")`); the SDK now uses the exact
+  snake_case names, and `packages/sdk/scripts/check-discriminators.mjs` fails if the
+  SDK name set and the program's `pub fn` names ever diverge, or if any preimage
+  stops being snake_case.
+
 ### Changed — docs
 
 - `architecture.md`, `data-model.md`, `STATUS.md`, `tasks.md` and `README.md`

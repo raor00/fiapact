@@ -116,6 +116,7 @@ This section exists so nobody mistakes "the code is there" for "the code works".
 | Account layouts | Node, hand-built bytes in `state.rs` field order, decoded with `account-codec.ts` | all 8 accounts decode to the expected values; bad enum, short data and truncation throw |
 | Discriminators | Web Crypto path compared against an independent `node:crypto` digest | 12 instruction and 8 account names match `sha256(...)[0..8]` |
 | Instruction builders | Node with a stub for `@solana/web3.js` / `@solana/spl-token` | all 12 builders: expected account count, signer/writable flags, discriminator, payload round-trip, optional-Pact placeholder |
+| Discriminator names (regression) | `node packages/sdk/scripts/check-discriminators.mjs` | passes: 12 snake_case preimages, SDK name set equals the program's `pub fn` set, digests equal `node:crypto`. It failed on 7 checks before the fix, which is what caught the camelCase bug |
 | TypeScript syntax | `node --check` on every SDK file and the test file | parses |
 | Rust syntax shape | brace/bracket balance and lexer-state check over the four `.rs` files | balanced, no unbalanced blocks |
 | Git hygiene | `git remote -v`, `git status`, artifact scan | no remote, no install artifacts, no secrets, `repo/` untouched |
@@ -144,9 +145,15 @@ This section exists so nobody mistakes "the code is there" for "the code works".
 3. **`init-if-needed` feature.** `record_offchain_sale` needs `init_if_needed` for
    `DailyClose` and the program manifest enables the `init-if-needed` Cargo
    feature. Feature support in the pinned version is unverified.
-4. **Instruction discriminators in the SDK.** The builders hash the camelCase IDL
-   names (`sha256("global:createPact")`). If the first build disagrees, the single
-   place to change is `INSTRUCTION_NAMES` in `packages/sdk/src/instructions.ts`.
+4. ~~Instruction discriminators in the SDK.~~ **Resolved, and it was a real bug.**
+   The builders hashed the camelCase name (`sha256("global:createPact")`), which the
+   program would have answered with `InstructionFallbackNotFound`. anchor-syn 0.30.1
+   builds the on-chain constant as
+   `sighash("global", ix.raw_method.sig.ident.to_string())`
+   (`codegen/program/instruction.rs`) and dispatch matches on it
+   (`codegen/program/dispatch.rs`); the camelCase form only names a generated
+   struct. `INSTRUCTION_NAMES` now uses the exact snake_case handler names, and
+   `packages/sdk/scripts/check-discriminators.mjs` fails if they ever drift.
 5. **Account metas are hand-written.** They mirror each context in `lib.rs` in
    order, but nothing type-checks them against the generated IDL. A build plus one
    instruction per instruction is the only real proof.

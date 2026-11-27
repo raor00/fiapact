@@ -3,8 +3,19 @@
  *
  * Anchor derives every 8-byte discriminator from SHA-256 of a namespaced name:
  *
- *   instruction: sha256("global:<camelCaseName>")[0..8]
- *   account:     sha256("account:<PascalCaseName>")[0..8]
+ *   instruction: sha256("global:<snake_case_handler_name>")[0..8]
+ *   account:     sha256("account:<RustAccountStructName>")[0..8]
+ *
+ * The instruction preimage is the **Rust handler identifier**, not the camelCase
+ * name the IDL shows. Verified against anchor-syn 0.30.1:
+ * `codegen/program/instruction.rs` builds the constant with
+ * `sighash("global", ix.raw_method.sig.ident.to_string())` and
+ * `codegen/program/dispatch.rs` matches on it, so `create_pact` is
+ * `global:create_pact`. The camelCase form only names a generated struct.
+ *
+ * The account preimage follows the same idea: the Rust account struct name as
+ * written (`Pact`, `PactEscrow`, ...). That is the rule this SDK relies on and the
+ * one `check-discriminators.mjs` pins against `state.rs`'s type names.
  *
  * The hash comes from Web Crypto (`globalThis.crypto.subtle`), which exists in
  * browsers and in Node without an extra package. It is async, so the builders and

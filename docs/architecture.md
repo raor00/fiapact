@@ -618,10 +618,15 @@ Failure paths that must be visible in the demo, not hidden:
 | **SDK** (`packages/sdk`) | Mirror of this document in TypeScript: 12 instruction builders with explicit account metas, 8 account readers that verify owner and discriminator, split math, Caracas date | Invent a transaction, hold a private key, or depend on an IDL that does not exist |
 
 There is **no generated IDL** in this repository: an IDL is a build artifact and no
-build has run. The SDK therefore encodes instruction data itself
-(`sha256("global:<name>")[0..8] || borsh(args)`) and writes account metas by hand,
-in the same order as each context in `lib.rs`. `docs/STATUS.md` lists what that
-approach could and could not verify.
+build has run. The SDK therefore encodes instruction data itself and writes account
+metas by hand, in the same order as each context in `lib.rs`.
+
+The discriminator preimage is the **snake_case Rust handler name**, per anchor-syn
+0.30.1 (`sighash("global", ix.raw_method.sig.ident.to_string())`, matched in
+`codegen/program/dispatch.rs`): `create_pact` hashes as `global:create_pact`, not
+`global:createPact`. `packages/sdk/scripts/check-discriminators.mjs` fails if the
+SDK names drift from the program's own `pub fn` names or if any preimage becomes
+camelCase. `docs/STATUS.md` lists what this approach could and could not verify.
 
 ---
 

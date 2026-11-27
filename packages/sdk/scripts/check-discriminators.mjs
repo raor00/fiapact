@@ -1,0 +1,174 @@
+/**
+ * Regression check: the SDK's instruction discriminators must use the exact
+ * snake_case Rust handler names.
+ *
+ * Anchor hashes `sha256("global:<name>")[0..8]` where `<name>` is the Rust method
+ * identifier. From anchor-syn 0.30.1:
+ *   - `codegen/program/instruction.rs` builds the DISCRIMINATOR constant with
+ *     `sighash(SIGHASH_GLOBAL_NAMESPACE, ix.raw_method.sig.ident.to_string())`,
+ *     i.e. the snake_case identifier, NOT the camelCase struct name it generates;
+ *   - `codegen/program/dispatch.rs` matches on that constant.
+ * The camelCase form is only the name of the generated `instruction::<Camel>`
+ * struct. So `create_pact` hashes as `global:create_pact`, and a client that
+ * hashes `global:createPact` builds an instruction the program rejects with
+ * `InstructionFallbackNotFound`.
+ *
+ * This check reads both sides and fails if they ever drift:
+ *   1. every preimage in `src/instructions.ts` is snake_case (no uppercase);
+ *   2. at least the multi-word ones are present, so a camelCase regression is
+ *      caught even if every name were capitalized consistently;
+ *   3. the SDK name set equals the `pub fn` set inside the program's `#[program]`;
+ *   4. the discriminator function itself hashes `global:<name>` (compared against
+ *      an independent `node:crypto` digest when the runtime can load the module).
+ *
+ * Dependency-free. Needs Node with TypeScript type stripping for step 4 only; if
+ * that is unavailable the first three checks still run and step 4 says so.
+ *
+ * Usage: node packages/sdk/scripts/check-discriminators.mjs
+ */
+
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repoRoot = join(here, "..", "..", "..");
+const instructionsPath = join(repoRoot, "packages/sdk/src/instructions.ts");
+const programPath = join(repoRoot, "programs/fiapact/src/lib.rs");
+const discriminatorPath = join(repoRoot, "packages/sdk/src/discriminator.ts");
+
+const failures = [];
+const pass = (label, detail = "") => console.log(`ok   ${label}${detail ? ` — ${detail}` : ""}`);
+const fail = (label, detail) => {
+  failures.push(`${label}: ${detail}`);
+  console.log(`FAIL ${label} — ${detail}`);
+};
+
+const hex = (bytes) => Buffer.from(bytes).toString("hex");
+const reference = (namespace, name) =>
+  createHash("sha256").update(`${namespace}:${name}`).digest().subarray(0, 8).toString("hex");
+
+/** `builderKey: "preimage"` entries of the INSTRUCTION_NAMES map. */
+function parseInstructionNames(source) {
+  const start = source.indexOf("export const INSTRUCTION_NAMES");
+  if (start === -1) throw new Error("INSTRUCTION_NAMES not found in instructions.ts");
+  const end = source.indexOf("} as const", start);
+  if (end === -1) throw new Error("INSTRUCTION_NAMES map is not terminated by `} as const`");
+  const body = source.slice(start, end);
+  const entries = [...body.matchAll(/([A-Za-z0-9_]+)\s*:\s*"([^"]*)"/g)].map(
+    ([, key, value]) => ({ key, value }),
+  );
+  if (entries.length === 0) throw new Error("INSTRUCTION_NAMES has no entries");
+  return entries;
+}
+
+/** `pub fn <name>(` handlers declared inside the program module. */
+function parseProgramHandlers(source) {
+  const start = source.indexOf("#[program]");
+  if (start === -1) throw new Error("#[program] not found in lib.rs");
+  const body = source.slice(start);
+  return [...body.matchAll(/pub fn ([a-z0-9_]+)\s*\(/g)].map(([, name]) => name);
+}
+
+/** The twelve instructions the core spec declares, in program order. */
+const EXPECTED_INSTRUCTIONS = [
+  "initialize_platform",
+  "register_merchant",
+  "register_funder",
+  "create_pact",
+  "confirm_terms",
+  "fund_pact",
+  "pay_supplier",
+  "repay_split",
+  "record_offchain_sale",
+  "daily_close",
+  "freeze_line",
+  "update_score",
+];
+
+const instructionsSource = await readFile(instructionsPath, "utf8");
+const programSource = await readFile(programPath, "utf8");
+
+const entries = parseInstructionNames(instructionsSource);
+const handlers = parseProgramHandlers(programSource);
+const preimages = entries.map((entry) => entry.value);
+
+// 1. every preimage is snake_case
+const notSnake = entries.filter((entry) => !/^[a-z][a-z0-9_]*$/.test(entry.value));
+if (notSnake.length > 0) {
+  fail(
+    "snake_case preimages",
+    notSnake.map((entry) => `${entry.key} -> "${entry.value}"`).join(", "),
+  );
+} else {
+  pass("snake_case preimages", `${entries.length} names`);
+}
+
+// 2. a multi-word preimage must exist, and specifically the ones that regressed
+const multiword = preimages.filter((name) => name.includes("_"));
+if (multiword.length < 6) {
+  fail("multiword snake_case names", `expected at least 6, found ${multiword.length}`);
+} else {
+  pass("multiword snake_case names", `${multiword.length} of ${preimages.length}`);
+}
+for (const required of ["create_pact", "record_offchain_sale", "initialize_platform"]) {
+  if (!preimages.includes(required)) {
+    fail("required preimage", `"${required}" is missing (camelCase regression?)`);
+  }
+}
+
+// 3. SDK names must match the program handlers exactly
+const expected = handlers.filter((name) => EXPECTED_INSTRUCTIONS.includes(name));
+if (expected.length !== EXPECTED_INSTRUCTIONS.length) {
+  const absent = EXPECTED_INSTRUCTIONS.filter((name) => !expected.includes(name));
+  fail("program declares every instruction", `missing from lib.rs: ${absent.join(", ")}`);
+}
+const missingInSdk = expected.filter((name) => !preimages.includes(name));
+const extraInSdk = preimages.filter((name) => !expected.includes(name));
+if (missingInSdk.length > 0) fail("program handlers covered", `missing: ${missingInSdk.join(", ")}`);
+if (extraInSdk.length > 0) fail("no phantom names", `not in the program: ${extraInSdk.join(", ")}`);
+if (missingInSdk.length === 0 && extraInSdk.length === 0) {
+  pass("SDK names equal program handlers", `${expected.length} instructions`);
+}
+
+// 4. the ORIGINAL regression: at least one multiword preimage must hash snake_case
+const createPactSnake = reference("global", "create_pact");
+const createPactCamel = reference("global", "createPact");
+if (createPactSnake === createPactCamel) fail("sanity", "digest collision, impossible");
+else pass("multiword preimages differ from camelCase", `global:create_pact = ${createPactSnake}`);
+
+let discriminatorModule = null;
+try {
+  discriminatorModule = await import(pathToFileURL(discriminatorPath).href);
+} catch (error) {
+  console.log(
+    `skip discriminator module check — runtime cannot load the .ts module (${error.code ?? error.message})`,
+  );
+}
+if (discriminatorModule) {
+  let mismatches = 0;
+  for (const name of preimages) {
+    const ours = hex(await discriminatorModule.instructionDiscriminator(name));
+    const ref = reference("global", name);
+    if (ours !== ref) {
+      mismatches += 1;
+      fail("discriminator digest", `${name}: ${ours} !== ${ref}`);
+    }
+  }
+  for (const name of ["Config", "Pact", "PactEscrow", "DailyClose"]) {
+    const ours = hex(await discriminatorModule.accountDiscriminator(name));
+    const ref = reference("account", name);
+    if (ours !== ref) {
+      mismatches += 1;
+      fail("account discriminator digest", `${name}: ${ours} !== ${ref}`);
+    }
+  }
+  if (mismatches === 0) pass("digests match node:crypto", "12 instructions + 4 accounts");
+}
+
+if (failures.length > 0) {
+  console.error(`\n${failures.length} discriminator check(s) failed`);
+  process.exit(1);
+}
+console.log("\nAll discriminator checks passed");

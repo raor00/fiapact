@@ -33,8 +33,20 @@ There is no generated IDL in this repository, so the SDK does not depend on one:
 
 1. account metas are written out explicitly, in the same order as the instruction
    context in `programs/fiapact/src/lib.rs`;
-2. instruction data is `sha256("global:<idlName>")[0..8] || borsh(args)`, assembled
-   by `args.ts` / `borsh.ts` with no third-party coder.
+2. instruction data is `sha256("global:<snake_case_handler_name>")[0..8] || borsh(args)`,
+   assembled by `args.ts` / `borsh.ts` with no third-party coder.
+
+The preimage is the **Rust handler identifier**, not the camelCase name the IDL
+would show. anchor-syn 0.30.1 builds the on-chain constant with
+`sighash("global", ix.raw_method.sig.ident.to_string())` and dispatch matches on
+it, so `create_pact` is `global:create_pact`. Hashing `global:createPact` produces
+a digest the program answers with `InstructionFallbackNotFound`.
+
+`scripts/check-discriminators.mjs` pins this: it reads the `pub fn` names out of
+`lib.rs`, compares them with `INSTRUCTION_NAMES`, rejects any uppercase preimage,
+and re-derives the digests with `node:crypto`. Run it with
+`npm --workspace @fiapact/sdk run check:discriminators` (or plain
+`node packages/sdk/scripts/check-discriminators.mjs`); it needs no install.
 
 Both halves were exercised in Node against a stub for `@solana/web3.js`: all
 twelve builders produce the expected account count, flags, discriminator and
@@ -62,6 +74,9 @@ verification blockers in `docs/STATUS.md`.
 - [ ] Unit tests for `splitSaleOf`, `platformFeeOf`, `factoringFeeOf`,
       `caracasBusinessDate` and the codecs (DST-free, but boundaries still deserve
       a test).
-- [ ] Confirm `INSTRUCTION_NAMES` in `src/instructions.ts` against the first real
-      build: Anchor hashes the IDL instruction names, and that mapping is the one
-      assumption the probe cannot check.
+- [x] Discriminator preimages: confirmed against anchor-syn 0.30.1 — the Rust
+      snake_case handler name, not the camelCase IDL name — and guarded by
+      `scripts/check-discriminators.mjs`.
+- [ ] Confirm the same rule holds in whatever Anchor version is finally pinned:
+      the repository still says `1.2.2`, which was never verified, and the
+      installed CLI is `0.30.1`.

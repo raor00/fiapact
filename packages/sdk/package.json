@@ -2,11 +2,12 @@
   "name": "@fiapact/sdk",
   "version": "0.0.0",
   "private": true,
-  "description": "Fiapact TypeScript client (skeleton): account types, instruction stubs, Solana Pay helpers.",
+  "description": "Fiapact TypeScript client: account types, instruction builders, account readers, Solana Pay helpers.",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "scripts": {
-    "build": "echo 'TODO: tsc build after GO' && exit 0"
+    "build": "echo 'TODO: tsc build after GO' && exit 0",
+    "check:discriminators": "node scripts/check-discriminators.mjs"
   },
   "dependencies": {
     "@coral-xyz/anchor": "TODO_PIN_BEFORE_INSTALL",
