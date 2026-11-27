@@ -2,7 +2,7 @@
   "name": "fiapact",
   "private": true,
   "version": "0.1.0",
-  "description": "Fiapact — the tab that pays itself back. Pre-hackathon skeleton, Solana devnet only.",
+  "description": "Fiapact \u2014 the tab that pays itself back. Pre-hackathon skeleton, Solana devnet only.",
   "license": "UNLICENSED",
   "workspaces": [
     "apps/*",
@@ -14,9 +14,23 @@
     "test": "echo 'TODO: no root test runner yet' && exit 0",
     "test:anchor": "anchor test",
     "build:sdk": "echo 'TODO: tsc build for @fiapact/sdk' && exit 0",
-    "seed:devnet": "echo 'TODO: run scripts/seed-test-data.ts after GO' && exit 0"
+    "seed:devnet": "echo 'TODO: run scripts/seed-test-data.ts after GO' && exit 0",
+    "check:discriminators": "pnpm --filter @fiapact/sdk run check:discriminators"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "@anchor-lang/core": "1.2.2",
+    "@solana/spl-token": "0.4.15",
+    "@solana/web3.js": "1.98.4",
+    "@types/chai": "4.3.20",
+    "@types/mocha": "10.0.10",
+    "@types/node": "22.20.7",
+    "chai": "4.5.0",
+    "mocha": "10.8.2",
+    "ts-mocha": "11.1.0",
+    "ts-node": "10.9.2",
+    "typescript": "5.9.3"
   }
 }

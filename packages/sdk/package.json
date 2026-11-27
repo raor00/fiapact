@@ -9,12 +9,11 @@
     "build": "echo 'TODO: tsc build after GO' && exit 0",
     "check:discriminators": "node scripts/check-discriminators.mjs"
   },
-  "dependencies": {
-    "@coral-xyz/anchor": "TODO_PIN_BEFORE_INSTALL",
-    "@solana/spl-token": "TODO_PIN_BEFORE_INSTALL",
-    "@solana/web3.js": "TODO_PIN_BEFORE_INSTALL"
-  },
   "devDependencies": {
-    "typescript": "TODO_PIN_BEFORE_INSTALL"
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@solana/spl-token": "0.4.15",
+    "@solana/web3.js": "1.98.4"
   }
 }

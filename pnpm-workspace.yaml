@@ -1,0 +1,12 @@
+# pnpm workspace. Anchor 1.2.2 (CLI, anchor-lang, anchor-spl) is published on
+# crates.io, and its TypeScript client is @anchor-lang/core@1.2.2.
+#
+# Only packages/* is a pnpm workspace member: the SDK is what the program tests
+# import. apps/* and services/* still carry TODO_PIN_BEFORE_INSTALL and are not
+# installed here; wiring them is a separate, deliberate step.
+packages:
+  - "packages/*"
+allowBuilds:
+  bigint-buffer: set this to true or false
+  bufferutil: set this to true or false
+  utf-8-validate: set this to true or false
