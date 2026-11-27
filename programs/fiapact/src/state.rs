@@ -210,6 +210,11 @@ pub struct PactEscrow {
     /// Remaining funder obligation: principal plus the fixed factoring fee.
     /// It becomes `amount + floor(amount * discount_bps / 10_000)` at funding.
     pub outstanding: u64,
+    /// Funder obligation already reserved by rail-B sales that are recorded but
+    /// not settled yet. Rail A caps its funder share at
+    /// `outstanding - pending_repayment`, so the two rails cannot overcommit the
+    /// same obligation. Starts at zero; only `record_offchain_sale` increases it.
+    pub pending_repayment: u64,
     pub bump: u8,
 }
 

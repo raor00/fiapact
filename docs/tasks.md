@@ -33,7 +33,7 @@ an escrow, pays the supplier, splits a sale and freezes a line.
 | F2 | `create_pact` + `Pact` / `PactEscrow` init, seeds, caps | `@program` | 3h | F1 | Test creates a Pact; a second call with the same `pact_id` fails; `amount > cap` fails with `CapExceeded` |
 | F3 | `fund_pact` with `transfer_checked` + mint check | `@program` | 2h | F2 | Vault balance increases by exactly `Pact.amount`; an amount that is not the full `Pact.amount` fails with `InvalidFundingAmount`; wrong mint fails with `WrongMint`; unverified or sanctioned funder fails |
 | F4 | `pay_supplier` signed by the vault-authority PDA | `@program` | 2h | F3 | Supplier ATA increases; merchant ATA unchanged; any other supplier fails with `WrongSupplier` |
-| F5 | `repay_split` + `SaleReceipt` replay guard | `@program` | 3h | F4 | Split math matches basis points; replaying a nonce fails with `DuplicateSaleNonce`; state moves to `Repaying` |
+| F5 | `repay_split` + `SaleReceipt` replay guard | `@program` | 3h | F4 | Split math matches basis points (funder share capped at `outstanding - pending_repayment`); replaying a nonce fails on the existing receipt PDA; a nonce that is not `next_sale_nonce` fails with `SaleNonceOutOfOrder`; state moves to `Repaying` |
 | F6 | `daily_close` + `DailyClose` date rule (America/Caracas) | `@program` | 2h | F5 | A close for today settles; a close for the wrong date fails; double settle fails |
 | F7 | `freeze_line` + `update_score` | `@program` | 2h | F2 | Non-compliance signer fails; frozen line blocks a new Pact; a repayment still lands while frozen |
 | F8 | Events on every state change + audit page data source | `@program` | 1h | F2–F7 | Every instruction emits exactly one event; no PII field in any event |

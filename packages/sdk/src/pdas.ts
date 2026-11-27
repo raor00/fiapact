@@ -113,10 +113,36 @@ export function caracasBusinessDate(now: Date = new Date()): number {
   return y * 10_000 + m * 100 + d;
 }
 
-/** Funder share of one sale, floored, capped at the outstanding principal. */
-export function funderShareOf(amount: bigint, repayBps: number): bigint {
-  const share = (amount * BigInt(repayBps)) / BPS_DENOMINATOR;
-  return share > amount ? amount : share;
+/**
+ * One rail-A sale split, mirroring `repay_split`. All values are floored on the
+ * program and the funder share is capped by the unreserved obligation.
+ */
+export interface SaleSplitAmounts {
+  toFunder: bigint;
+  fee: bigint;
+  toMerchant: bigint;
+}
+
+/**
+ * Mirrors the `repay_split` math exactly: funder share floored from `repayBps`
+ * and capped at `outstanding - pendingRepayment`, platform fee floored from
+ * `platformFeeBps`, and the merchant receiving the rest. The program guarantees
+ * `repayBps + platformFeeBps <= 10_000` at `create_pact`, so the remainder never
+ * goes negative.
+ */
+export function splitSaleOf(
+  amount: bigint,
+  repayBps: number,
+  platformFeeBps: number,
+  outstanding: bigint,
+  pendingRepayment: bigint = 0n,
+): SaleSplitAmounts {
+  const available =
+    outstanding > pendingRepayment ? outstanding - pendingRepayment : 0n;
+  const requested = (amount * BigInt(repayBps)) / BPS_DENOMINATOR;
+  const toFunder = requested < available ? requested : available;
+  const fee = (amount * BigInt(platformFeeBps)) / BPS_DENOMINATOR;
+  return { toFunder, fee, toMerchant: amount - toFunder - fee };
 }
 
 /** Platform fee of one sale, floored. Pilot value comes from Config, not code. */

@@ -103,6 +103,7 @@ erDiagram
     u64 released_to_supplier
     u64 repaid
     u64 outstanding
+    u64 pending_repayment
   }
 
   SALE_RECEIPT {
@@ -189,6 +190,13 @@ any struct: the disbursement goes there, not to the merchant.
 - Nonces are per Pact, strictly increasing. `Pact.next_sale_nonce` starts at `1`
   and is the single source of truth: a sale must use exactly that value, so a
   duplicate and an out-of-order jump fail before any receipt is initialized.
+- Rail A (`repay_split`) burns the nonce by creating the receipt PDA, and a
+  duplicate therefore surfaces as the framework's account-already-in-use error.
+  A nonce that is not exactly `next_sale_nonce` fails with `SaleNonceOutOfOrder`.
+- `PactEscrow.pending_repayment` is what keeps the two rails honest: rail B
+  reserves obligation when it records an off-chain sale, and rail A caps its
+  funder share at `outstanding - pending_repayment`, so the same obligation is
+  never promised twice before the cash settles.
 
 ### Enums are append-only
 

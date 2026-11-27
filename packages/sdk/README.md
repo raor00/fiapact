@@ -35,6 +35,7 @@ Three consumers read the same chain state and must never disagree:
 
 - [ ] Generate the IDL and derive the Anchor `Program` client instead of
       hand-written builders, if the team prefers codegen.
-- [ ] Unit tests for `funderShareOf`, `platformFeeOf` and `caracasBusinessDate`
+- [ ] Unit tests for `splitSaleOf`, `platformFeeOf`, `factoringFeeOf` and
+      `caracasBusinessDate`
       (DST-free, but boundary times still deserve a test).
 - [ ] Pin dependency versions; nothing was installed for this skeleton.

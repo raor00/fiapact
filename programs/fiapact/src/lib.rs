@@ -9,12 +9,12 @@
 //!   3. every sale splits atomically, in the same transaction, or not at all;
 //!   4. a missed daily close freezes the merchant line.
 //!
-//! STATUS: bootstrap, Pact creation, funding and disbursement implemented; the
-//! two settlement rails, freeze and score update are still stubbed.
+//! STATUS: bootstrap, Pact creation, funding, disbursement and the Solana Pay
+//! rail are implemented; the off-chain rail, freeze and score update are stubbed.
 //!   - Implemented: `initialize_platform`, `register_merchant`, `register_funder`,
-//!     `create_pact`, `confirm_terms`, `fund_pact`, `pay_supplier`.
-//!   - Stubbed: `repay_split`, `daily_close`, `freeze_line`, `update_score` return
-//!     `Ok(())` with a `TODO(impl)` block describing the checks to enforce.
+//!     `create_pact`, `confirm_terms`, `fund_pact`, `pay_supplier`, `repay_split`.
+//!   - Stubbed: `daily_close`, `freeze_line`, `update_score` return `Ok(())` with a
+//!     `TODO(impl)` block describing the checks to enforce.
 //! Reference: docs/architecture.md, specs/001-core-implementation.md.
 
 use anchor_lang::prelude::*;
@@ -267,6 +267,8 @@ pub mod fiapact {
         escrow.deposited = 0;
         escrow.released_to_supplier = 0;
         escrow.repaid = 0;
+        // Nothing is reserved by rail-B until an off-chain sale is recorded.
+        escrow.pending_repayment = 0;
         // Outstanding stays zero until the funder deposits: the platform is not
         // on the hook for a Draft or Listed Pact.
         escrow.outstanding = 0;
@@ -480,23 +482,171 @@ pub mod fiapact {
     /// The nonce makes the receipt unique: if the SaleReceipt PDA exists, that
     /// nonce is already burned and the instruction fails.
     pub fn repay_split(ctx: Context<RepaySplit>, args: RepaySplitArgs) -> Result<()> {
-        let _ = &ctx;
-        // TODO(impl) checks:
-        //   - Pact.state in {SupplierPaid, Repaying}         -> InvalidPactState
-        //   - args.nonce == Pact-level next nonce (or strictly greater) -> SaleNonceOutOfOrder
-        //   - SaleReceipt PDA absent for (pact, nonce)       -> DuplicateSaleNonce
-        //   - args.amount > 0                                -> ZeroAmount
-        //   - split = amount * Pact.repay_bps / 10_000, capped at outstanding
-        //       -> MathOverflow / InsufficientEscrow
-        //   - fee = amount * Config.platform_fee_bps / 10_000
-        // TODO(impl) writes:
-        //   - spl_token::transfer_checked(payer_ata -> funder_ata, to_funder)
-        //   - spl_token::transfer_checked(payer_ata -> fee_vault, fee)
-        //   - init SaleReceipt (seeds ["sale-receipt", pact, nonce])
-        //   - PactEscrow.repaid += to_funder, outstanding -= to_funder
-        //   - Pact.state = Repaying | Repaid
-        //   - emit SaleSplit
-        let _ = args;
+        let config = &ctx.accounts.config;
+        let pact = &ctx.accounts.pact;
+        let escrow = &ctx.accounts.pact_escrow;
+        let now = Clock::get()?.unix_timestamp;
+
+        require!(args.amount > 0, FiapactError::ZeroAmount);
+        // A frozen line still accepts incoming cashflow: freezing must never make
+        // it rational to hide a sale. It only blocks new draws.
+        require!(
+            matches!(
+                pact.state,
+                PactState::SupplierPaid | PactState::Repaying | PactState::Frozen
+            ),
+            FiapactError::InvalidPactState
+        );
+        // Exactly the expected nonce, checked before anything is created.
+        require!(
+            args.nonce == pact.next_sale_nonce,
+            FiapactError::SaleNonceOutOfOrder
+        );
+        require!(escrow.pact == pact.key(), FiapactError::InvalidPactState);
+        require!(
+            escrow.mint == ctx.accounts.usdc_mint.key(),
+            FiapactError::WrongMint
+        );
+
+        // Funder share: requested basis points, capped by the obligation that is
+        // not already reserved by unsettled rail-B sales.
+        let requested = u64::try_from(
+            (args.amount as u128)
+                .checked_mul(pact.repay_bps as u128)
+                .ok_or(FiapactError::MathOverflow)?
+                / 10_000,
+        )
+        .map_err(|_| FiapactError::MathOverflow)?;
+        let available = escrow
+            .outstanding
+            .checked_sub(escrow.pending_repayment)
+            .ok_or(FiapactError::MathOverflow)?;
+        let to_funder = core::cmp::min(requested, available);
+
+        let fee = u64::try_from(
+            (args.amount as u128)
+                .checked_mul(config.platform_fee_bps as u128)
+                .ok_or(FiapactError::MathOverflow)?
+                / 10_000,
+        )
+        .map_err(|_| FiapactError::MathOverflow)?;
+
+        // `repay_bps + platform_fee_bps <= 10_000` is enforced at create_pact, so
+        // this subtraction cannot underflow; checked anyway, never assumed.
+        let to_merchant = args
+            .amount
+            .checked_sub(to_funder)
+            .and_then(|rest| rest.checked_sub(fee))
+            .ok_or(FiapactError::MathOverflow)?;
+
+        let decimals = ctx.accounts.usdc_mint.decimals;
+        let token_program = ctx.accounts.token_program.to_account_info();
+
+        // All three legs leave from the customer in the same instruction, so the
+        // split is atomic: either every non-zero leg lands or none does.
+        if to_funder > 0 {
+            token::transfer_checked(
+                CpiContext::new(
+                    token_program.clone(),
+                    TransferChecked {
+                        from: ctx.accounts.payer_ata.to_account_info(),
+                        mint: ctx.accounts.usdc_mint.to_account_info(),
+                        to: ctx.accounts.funder_ata.to_account_info(),
+                        authority: ctx.accounts.payer.to_account_info(),
+                    },
+                ),
+                to_funder,
+                decimals,
+            )?;
+        }
+
+        if fee > 0 {
+            token::transfer_checked(
+                CpiContext::new(
+                    token_program.clone(),
+                    TransferChecked {
+                        from: ctx.accounts.payer_ata.to_account_info(),
+                        mint: ctx.accounts.usdc_mint.to_account_info(),
+                        to: ctx.accounts.fee_vault.to_account_info(),
+                        authority: ctx.accounts.payer.to_account_info(),
+                    },
+                ),
+                fee,
+                decimals,
+            )?;
+        }
+
+        if to_merchant > 0 {
+            token::transfer_checked(
+                CpiContext::new(
+                    token_program,
+                    TransferChecked {
+                        from: ctx.accounts.payer_ata.to_account_info(),
+                        mint: ctx.accounts.usdc_mint.to_account_info(),
+                        to: ctx.accounts.merchant_ata.to_account_info(),
+                        authority: ctx.accounts.payer.to_account_info(),
+                    },
+                ),
+                to_merchant,
+                decimals,
+            )?;
+        }
+
+        let pact_key = pact.key();
+        let nonce = args.nonce;
+        let outstanding_after = escrow
+            .outstanding
+            .checked_sub(to_funder)
+            .ok_or(FiapactError::MathOverflow)?;
+
+        let pact = &mut ctx.accounts.pact;
+        pact.next_sale_nonce = pact
+            .next_sale_nonce
+            .checked_add(1)
+            .ok_or(FiapactError::MathOverflow)?;
+        // `Frozen` is never lifted by a repayment: only the officer's marker can
+        // change, and there is no unfreeze instruction in this MVP. A fully
+        // settled obligation is terminal and true, so it does become `Repaid`.
+        pact.state = if outstanding_after == 0 {
+            PactState::Repaid
+        } else if pact.state == PactState::Frozen {
+            PactState::Frozen
+        } else {
+            PactState::Repaying
+        };
+        if outstanding_after == 0 {
+            pact.closed_at = now;
+        }
+
+        let escrow = &mut ctx.accounts.pact_escrow;
+        escrow.repaid = escrow
+            .repaid
+            .checked_add(to_funder)
+            .ok_or(FiapactError::MathOverflow)?;
+        escrow.outstanding = outstanding_after;
+
+        let receipt = &mut ctx.accounts.sale_receipt;
+        receipt.pact = pact_key;
+        receipt.nonce = nonce;
+        receipt.amount = args.amount;
+        receipt.method = SaleMethod::SolanaPay;
+        receipt.repay_amount = to_funder;
+        receipt.fee_amount = fee;
+        receipt.recorded_at = now;
+        receipt.bump = ctx.bumps.sale_receipt;
+
+        emit!(SaleSplit {
+            pact: pact_key,
+            nonce,
+            amount: args.amount,
+            method: SaleMethod::SolanaPay as u8,
+            to_funder,
+            fee,
+            to_merchant,
+            outstanding_after,
+            at: now,
+        });
+
         Ok(())
     }
 
@@ -922,22 +1072,33 @@ pub struct RepaySplit<'info> {
     )]
     pub sale_receipt: Account<'info, SaleReceipt>,
 
-    #[account(mut, token::mint = config.usdc_mint)]
+    #[account(mut, token::mint = usdc_mint, token::authority = payer)]
     pub payer_ata: Account<'info, TokenAccount>,
 
-    /// CHECK: the Pact funder wallet, checked against `Pact.funder`.
-    #[account(mut, address = pact.funder)]
+    /// CHECK: the Pact funder wallet. Enforced by `address`.
+    #[account(address = pact.funder)]
     pub funder: UncheckedAccount<'info>,
 
-    #[account(mut, token::mint = config.usdc_mint)]
+    #[account(mut, token::mint = usdc_mint, token::authority = funder)]
     pub funder_ata: Account<'info, TokenAccount>,
 
-    /// CHECK: platform fee vault owner. Checked against `Config.authority`.
+    /// CHECK: the Pact merchant wallet. Enforced by `address`.
+    #[account(address = pact.merchant)]
+    pub merchant: UncheckedAccount<'info>,
+
+    #[account(mut, token::mint = usdc_mint, token::authority = merchant)]
+    pub merchant_ata: Account<'info, TokenAccount>,
+
+    /// CHECK: platform fee vault owner. Enforced by `address`.
     #[account(address = config.authority)]
     pub fee_authority: UncheckedAccount<'info>,
 
-    #[account(mut, token::mint = config.usdc_mint)]
+    #[account(mut, token::mint = usdc_mint, token::authority = fee_authority)]
     pub fee_vault: Account<'info, TokenAccount>,
+
+    /// Devnet USDC mint. Pinned to `Config.usdc_mint`.
+    #[account(address = config.usdc_mint)]
+    pub usdc_mint: Account<'info, Mint>,
 
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,

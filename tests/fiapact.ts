@@ -162,9 +162,32 @@ describe("fiapact", () => {
   });
 
   it.skip("repay_split routes the funder share atomically and burns the nonce", async () => {
-    // TODO: assert funder delta == amount * repay_bps / 10_000, fee vault delta
-    // == amount * platform_fee_bps / 10_000, SaleReceipt created, and that
-    // replaying the same nonce fails with DuplicateSaleNonce.
+    // Fixture: a Pact in SupplierPaid (or Repaying) with outstanding ==
+    // totalRepayableOf(amount, discount_bps) and pending_repayment == 0.
+    // TODO: call repay_split(payer, nonce = Pact.next_sale_nonce, saleAmount),
+    // then assert:
+    //   - funder_ata delta == min(floor(saleAmount * repay_bps / 10_000),
+    //     outstanding - pending_repayment)
+    //   - fee_vault delta == floor(saleAmount * platform_fee_bps / 10_000)
+    //   - merchant_ata delta == saleAmount - funder share - fee
+    //   - payer_ata delta == -(saleAmount)
+    //   - SaleReceipt PDA exists with method == SolanaPay, repay_amount ==
+    //     funder share, fee_amount == fee; Pact.next_sale_nonce incremented by 1
+    //   - PactEscrow.repaid increased and outstanding decreased by the funder share
+    //   - Pact.state == Repaying, or Repaid with closed_at != 0 when outstanding
+    //     reaches zero
+    //   - SaleSplit emitted with to_funder, fee, to_merchant and outstanding_after
+    // Negative cases:
+    //   - replaying the SAME nonce fails (framework account-already-in-use on the
+    //     receipt PDA), and no token balance changed
+    //   - nonce = next_sale_nonce + 1 fails with SaleNonceOutOfOrder
+    //   - amount == 0 fails with ZeroAmount
+    //   - a Pact in Draft/Listed/Funded/Repaid fails with InvalidPactState
+    //   - a fee_vault whose owner is not Config.authority fails the constraint
+    //   - a merchant_ata whose owner is not Pact.merchant fails the constraint
+    //   - a payer_ata whose owner is not the payer fails the constraint
+    // Frozen case: a frozen Pact still accepts the sale; the funder share lands and
+    // the state stays Frozen unless the obligation reaches zero (then Repaid).
   });
 
   it.skip("daily_close settles the pending Pago Movil and cash total", async () => {

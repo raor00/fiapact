@@ -92,8 +92,12 @@ pub struct SaleSplit {
     pub nonce: u64,
     pub amount: u64,
     pub method: u8,
+    /// Actually transferred to the funder in this instruction.
     pub to_funder: u64,
+    /// Actually transferred to the platform fee vault.
     pub fee: u64,
+    /// Actually transferred to the merchant: the rest of the sale.
+    pub to_merchant: u64,
     pub outstanding_after: u64,
     pub at: i64,
 }

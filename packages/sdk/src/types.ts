@@ -117,6 +117,11 @@ export interface PactEscrowAccount {
    * (`amount + floor(amount * discountBps / 10_000)` at funding).
    */
   outstanding: bigint;
+  /**
+   * Obligation already reserved by recorded-but-unsettled rail-B sales. Rail A
+   * caps its funder share at `outstanding - pendingRepayment`.
+   */
+  pendingRepayment: bigint;
   bump: number;
 }
 

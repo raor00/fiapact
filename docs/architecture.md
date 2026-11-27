@@ -174,6 +174,7 @@ records what happened to it.
 | `released_to_supplier` | `u64` | Total disbursed. |
 | `repaid` | `u64` | Total routed back to the funder. |
 | `outstanding` | `u64` | Remaining funder obligation: principal plus the fixed factoring fee. `amount + floor(amount * discount_bps / 10_000)` at funding. |
+| `pending_repayment` | `u64` | Funder obligation already reserved by rail-B sales that are recorded but not settled. Rail A caps its funder share at `outstanding - pending_repayment`. |
 | `bump` | `u8` | PDA bump. |
 
 **Seeds:** `["pact-escrow", pact]`
@@ -389,15 +390,28 @@ program through the `pact-authority` PDA.
 | | |
 | --- | --- |
 | **Signers** | `payer` (the customer at the counter) |
-| **Accounts** | `config`, `pact` (write), `pact_escrow` (write), `sale_receipt` (init, seeds `["sale-receipt", pact, nonce]`), `payer_ata`, `funder`, `funder_ata`, `fee_authority`, `fee_vault`, `token_program` |
+| **Accounts** | `config` (read), `pact` (write), `pact_escrow` (write), `sale_receipt` (init, seeds `["sale-receipt", pact, nonce]`), `payer_ata` (mint checked, owner pinned to the payer), `funder` (pinned to `Pact.funder`), `funder_ata` (owner pinned to the funder), `merchant` (pinned to `Pact.merchant`), `merchant_ata` (owner pinned to the merchant), `fee_authority` (pinned to `Config.authority`), `fee_vault` (owner pinned to that authority), `usdc_mint` (pinned to `Config.usdc_mint`), `token_program` |
 | **Args** | `nonce`, `amount` |
-| **Checks** | `Pact.state ∈ {SupplierPaid, Repaying}`; receipt PDA absent (replay guard); `nonce` strictly increasing; `amount > 0`; split math has no overflow; split capped at `outstanding` |
-| **Split** | `to_funder = amount * Pact.repay_bps / 10_000`; `fee = amount * Config.platform_fee_bps / 10_000`; remainder stays with the merchant |
-| **Writes** | `payer_ata → funder_ata` and `payer_ata → fee_vault` in the **same transaction**; `SaleReceipt` init; `PactEscrow.repaid/outstanding`; `state = Repaying \| Repaid` |
-| **Event** | `SaleSplit` |
-| **Errors** | `InvalidPactState`, `DuplicateSaleNonce`, `SaleNonceOutOfOrder`, `ZeroAmount`, `MathOverflow`, `InsufficientEscrow` |
+| **Checks** | `amount > 0`; `Pact.state ∈ {SupplierPaid, Repaying, Frozen}`; `nonce == Pact.next_sale_nonce`; escrow belongs to this Pact and this mint; every token account and owner as listed above |
+| **Split** | `to_funder = min(floor(amount * repay_bps / 10_000), outstanding - pending_repayment)`; `fee = floor(amount * platform_fee_bps / 10_000)`; `to_merchant = amount - to_funder - fee` |
+| **Writes** | three `transfer_checked` legs from `payer_ata` to `funder_ata`, `fee_vault` and `merchant_ata` in the **same transaction**; `SaleReceipt` init (`method = SolanaPay`); `Pact.next_sale_nonce += 1`; `PactEscrow.repaid += to_funder`, `outstanding -= to_funder`; `state = Repaying \| Repaid` (plus `closed_at`) |
+| **Event** | `SaleSplit` with `amount`, `to_funder`, `fee`, `to_merchant`, `outstanding_after` |
+| **Errors** | `InvalidPactState`, `ZeroAmount`, `SaleNonceOutOfOrder`, `WrongMint`, `MathOverflow` |
 
-Atomicity is the claim: there is no "settlement later" and no operator step.
+Atomicity is the claim: there is no "settlement later" and no operator step. A
+zero leg is skipped instead of transferred (the platform fee can floor to zero on
+a tiny sale), and the accounting still records the exact amounts.
+
+Nonce discipline: the receipt PDA seeds are `(pact, nonce)`, so a replayed nonce
+fails at constraint time with the framework's account-already-in-use error, before
+the handler runs. A nonce that is not exactly `Pact.next_sale_nonce` — including a
+future one — fails with `SaleNonceOutOfOrder` before any transfer or receipt
+write. `DuplicateSaleNonce` stays reserved for a build that adds explicit
+duplicate detection; it is not raised on this path.
+
+A `Frozen` Pact still accepts a sale, and the repayment does **not** lift the
+freeze: only a full settlement moves the state to `Repaid`, because that fact is
+terminal and true. There is no unfreeze instruction in this MVP.
 
 ### 4.9 `daily_close` — rail B
 
@@ -472,6 +486,9 @@ Event shapes that carry role-specific fields:
 
 - `TermsConfirmed` records the Pact and the confirming attestor, so the answer to
   "who made this fundable" is one signature lookup away.
+- `SaleSplit` records the three actual legs (`to_funder`, `fee`, `to_merchant`)
+  and `outstanding_after`, so the split can be audited without recomputing basis
+  points that may have floored to zero.
 - `ConfigInitialized` records `global_pact_cap` and `platform_fee_bps`, so the
   deployed parameters are auditable from the signature alone.
 - `AttestationIssued.role` is `ROLE_MERCHANT = 0` or `ROLE_FUNDER = 1`
@@ -501,13 +518,13 @@ sequenceDiagram
   C->>C: scan QR
   C->>API: GET transaction request
   API->>API: validate pact, nonce, amount, repay_bps
-  API->>P: build repay_split (payer = C, funder_ata, fee_vault, receipt PDA)
+  API->>P: build repay_split (payer = C, funder_ata, merchant_ata, fee_vault, receipt PDA)
   API-->>C: { transaction, message }
   C->>P: sign + send
-  P->>P: checks (state, replay guard, split math)
-  P->>F: transfer funder share
-  P->>P: fee_vault transfer + SaleReceipt init
-  P-->>C: SaleSplit event
+  P->>P: checks (state, exact nonce, split math, owners and mints)
+  P->>F: transfer funder share (capped at outstanding - pending_repayment)
+  P->>P: transfer platform fee + merchant remainder, init SaleReceipt
+  P-->>C: SaleSplit event (to_funder, fee, to_merchant, outstanding_after)
   API->>POS: sale confirmed (signature)
   POS->>POS: receipt printed / notice sent
 ```
@@ -516,8 +533,12 @@ Failure paths that must be visible in the demo, not hidden:
 
 - The customer edits the amount → the endpoint rebuilds with server-side
   `repay_bps`; the client cannot choose the split.
-- The same nonce is replayed → `DuplicateSaleNonce`, transaction fails, no money
-  moves.
+- The same nonce is replayed → the receipt PDA already exists, the transaction
+  fails on that account constraint, and no money moves. A nonce that is not
+  exactly `Pact.next_sale_nonce` fails with `SaleNonceOutOfOrder` before any
+  transfer.
+- The funder share floors to zero, or the platform fee does → that leg is
+  skipped; the accounting still records the actual amounts.
 - The RPC is down → the POS says so plainly. It never marks a sale as paid.
 
 `packages/sdk/src/solana-pay.ts` holds the stubs (`buildRepayQrUri` is real;
