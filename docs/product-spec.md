@@ -138,6 +138,7 @@ whether the story is done.
 | B7 | As an individual I pay a **fixed installment** on my pay date | `pay_installment` moves at least the installment; the next due date advances |
 | B8 | As a borrower I get a **notice** when something changes | Voice/WhatsApp notice on funded, paid to payee, % paid, close pending, installment due, level up |
 | B9 | As a borrower I can **never** see a wallet address or the word blockchain | UI copy test: grep the borrower app for "wallet"/"blockchain"; must be empty in user-facing strings |
+| B10 | As a borrower I **earn my level by paying**: on time moves me up ($100 → $250 → $500, example values), late freezes me, default drops me a level and locks me | `evaluate_pact` applies the rule on chain; the audit page shows every event with an explorer link |
 
 ### Funder
 
@@ -220,7 +221,9 @@ whether the story is done.
   we do not borrow its numbers either. The personal profile is the closest to
   consumer-credit rules, and `docs/compliance.md` §4b says so plainly.
 - **No mobile-native app** (Solana Mobile / Seeker track is out of scope).
-- **No Telegram bot, no token, no NFT, no airdrop.**
+- **No Telegram bot, no tradable token, no NFT, no airdrop.** The optional
+  reputation points (spec 002 §7.4) are Token-2022 **non-transferable**: they
+  cannot be sold or sent, carry no money value, and only unlock better terms.
 
 ---
 

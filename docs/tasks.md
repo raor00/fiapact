@@ -84,6 +84,10 @@ not collide with whoever is building F1–F10.
 | G3 | `pay_installment` + freeze on a missed installment | `@program` | 2h | G2, F7 | Installment advances `next_due_at`; a short amount fails with `InstallmentTooSmall`; past due + freeze blocks the next Pact |
 | G4 | Weekly close for entrepreneurs (`close_period = Weekly`) | `@program` | 1h | F6 | A receipt for the current week accumulates; settle works once per week |
 | G5 | SDK + discriminator check + tests for the two new happy paths | `@program` | 2h | G1–G4 | `check:discriminators` passes; Yusmary (weekly) and Andreína (installments) paths green |
+| G7 | `BorrowerProfile` counters + `kyc_attested` + `Config.level_limits` ($100/$250/$500 example); `create_pact` enforces the limit | `@program` | 1.5h | G1 | Over-limit Pact fails at each level; `kyc_attested = false` fails |
+| G8 | `evaluate_pact` (permissionless, deterministic): on time = level up, late = freeze, default = downgrade + lock; idempotent | `@program` | 2h | G2–G4, F7 | The four rule cases pass as skipped tests turned on after the build; a second call changes nothing |
+| G9 | Optional: `init_reputation_mint` + points minted in `evaluate_pact` (Token-2022 NonTransferable) | `@program` | 2h | G8 | Points minted once per on-time Pact; a points transfer fails; off switch works |
+| G10 | Events on every state change (17) + public audit page `apps/web/app/audit` with devnet explorer links | `@program` + `@web` | 2h | G1–G8 | Every instruction emits one event; the page lists them for one Pact with working explorer links |
 | G6 | Seed data: Carmen, Yusmary, Andreína (fictional) + rules per income source | `@ai` | 1.5h | G1 | Level 1 = US$100 for every kind; one reason sentence per proposal |
 
 ---

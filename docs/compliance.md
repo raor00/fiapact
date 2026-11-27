@@ -222,6 +222,7 @@ Kept short and honest, because the research is explicit about the risk:
 | "guaranteed return", "yield", "investors" | "a verified funder funds a named Pact" |
 | "we are compliant" | "the pilot minimizes data and screens before funding; production needs a licensed partner" |
 | "on-chain credit protocol for the underserved" | "credit for a concrete purpose, paid to the supplier, repaid from her own income" |
+| "token", "cashback", "rewards worth X" for the points | "puntos de reputación, no se pueden vender ni transferir" |
 | "préstamo personal", "crédito de consumo" | "un Pact con un propósito concreto, pagado directo al proveedor" |
 | "we will operate in Venezuela" | "the pilot runs on devnet with test data" |
 

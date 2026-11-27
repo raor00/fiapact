@@ -21,6 +21,12 @@ program, SDK, tests and apps are unchanged.**
 - `docs/compliance.md` §4b: the personal profile and consumer-credit risk.
 - `docs/assets/fiapact-board-v4.png` (logo v4, four directions, pending).
 
+### Added (v4.1, 16:19)
+- Spec 002 §7: on-chain levels (`evaluate_pact`, deterministic rules), 
+  `BorrowerProfile` counters and KYC flag, `Config.level_limits` (US$100/250/500
+  example), optional Token-2022 non-transferable reputation points, 17 events,
+  public audit page with explorer links; tasks G7–G10.
+
 ### Changed
 - README, AGENTS, product spec, data model (§1b), architecture (§0), demo
   script, tasks (G1–G6), judging checklist, brand, STATUS: three fictional

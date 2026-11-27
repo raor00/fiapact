@@ -34,7 +34,7 @@ the program never branches on "is this a shop".
 
 ```mermaid
 erDiagram
-  BORROWER_PROFILE ||--|| SCORE : "has"
+  CONFIG ||--o{ BORROWER_PROFILE : "level_limits"
   BORROWER_PROFILE ||--o{ PACT : "creates"
   FUNDER_PROFILE ||--o{ PACT : "funds"
   PACT ||--|| PACT_ESCROW : "custodies"
@@ -52,11 +52,26 @@ erDiagram
     u64 attested_income
     u8 repay_mode "PercentOfIncoming | FixedInstallments"
     u8 close_period "Daily | Weekly"
+    bool kyc_attested
     u8 tier
     u8 level
+    u64 limit
+    u32 on_time_payments
+    u32 late_payments
+    u32 closed_pacts
+    u32 defaults
     bool frozen
+    bool locked
+    u64 reputation_points
+    bytes32 history_hash
     u64 cap_per_pact
     i64 expires_at
+  }
+
+  CONFIG {
+    u64_array level_limits "L1 100 / L2 250 / L3 500 USDC, design values"
+    bool points_enabled
+    pubkey points_mint "Token-2022 NonTransferable"
   }
 
   PACT {
@@ -95,6 +110,15 @@ erDiagram
 Default per kind: Carmen (`Merchant`) = POS history, percent, daily close.
 Yusmary (`Entrepreneur`) = payment-link history, percent, weekly close. Andreína
 (`Individual`) = payroll, fixed installments every 15 days.
+
+**v4.1, levels and audit.** `Score` is folded into `BorrowerProfile`: the
+counters (`on_time_payments`, `late_payments`, `closed_pacts`, `defaults`) and
+the flags (`frozen`, `locked`, `kyc_attested`) live in one PDA, so the level is
+always explainable from on-chain facts. `limit` always equals
+`Config.level_limits[level]`. `evaluate_pact` is the only instruction that
+changes `level` (on time = +1, late = freeze, default = −1 and lock).
+`reputation_points` mirrors a Token-2022 **non-transferable** balance, if points
+are enabled; it carries no money value and is never PII.
 
 Rename map (v3 code → v4): `MerchantProfile` → `BorrowerProfile`,
 `kyb_hash` → `verification_hash`, `attested_gmv` → `attested_income`,

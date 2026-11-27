@@ -22,7 +22,8 @@ describe **any earner with verifiable income** as the borrower:
 | `specs/002-borrower-generalization.md`: state, enums, 13-instruction list, errors, events, SDK/test/app plan | ✅ written |
 | `docs/product-spec.md`, `docs/onboarding-borrower.md` (replaces `onboarding-merchant.md`), `docs/compliance.md` (§4 KYB/KYC, §4b personal-profile risk), `docs/data-model.md` §1b, `docs/architecture.md` §0, `docs/demo-script.md`, `docs/tasks.md` (G1–G6), `docs/judging-checklist.md`, `docs/brand.md`, `README.md`, `AGENTS.md` | ✅ updated |
 | Rust program, SDK, tests, apps, rules service | ⛔ **unchanged on purpose**: still the v3 merchant shape. An implementation pass was in progress on this machine, so v4 was not mixed into it |
-| Level 1 cap | **US$100 for every kind** (design value). Levels 2+ TBD |
+| Level 1 cap | **US$100 for every kind** (design value). Example ladder US$100 / 250 / 500 (v4.1); levels 4+ TBD |
+| v4.1 (16:19): levels earned on chain (`evaluate_pact`), `BorrowerProfile` counters + `kyc_attested`, limit enforced in `create_pact`, optional non-transferable points, 17 events + public audit page | ✅ designed in spec 002 §7, architecture §0, data-model §1b, tasks G7–G10; ⛔ not in code |
 
 Open for Rafael (v4): (1) spec 002 option A (rename now) or B (add fields only);
 (2) show the `Individual` kind live or as a labelled screen; (3) entrepreneur

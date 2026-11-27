@@ -31,16 +31,36 @@ not working software. `docs/STATUS.md` lists the blockers.
 | 1 | `initialize_platform` | `initialize_platform` | nothing; creates `Config` once |
 | 2 | `register_borrower` | `register_merchant` | adds `kind`, `verification` (KYB/KYC), `income_source`, `repay_mode`, `close_period` |
 | 3 | `register_funder` | `register_funder` | nothing |
-| 4 | `create_pact` | `create_pact` | adds `purpose_kind`, `payee` (was `supplier`), `purpose_hash` (was `invoice_hash`), installment fields |
+| 4 | `create_pact` | `create_pact` | adds `purpose_kind`, `payee` (was `supplier`), `purpose_hash` (was `invoice_hash`), installment fields; **enforces `amount <= Config.level_limits[level]`** and `kyc_attested` |
 | 5 | `confirm_terms` | `confirm_terms` | nothing; `Draft -> Listed` signed by the human officer |
 | 6 | `fund_pact` | `fund_pact` | sets the first `next_due_at` for installment Pacts |
 | 7 | `pay_payee` | `pay_supplier` | rename; still only to the Pact's named payee |
-| 8 | `repay_split` | `repay_split` | any incoming payment to the borrower's QR / payment link, not only a counter sale |
+| 8 | `repay_split` | `repay_split` | any incoming payment to the borrower's QR / payment link; updates the Pact balance in the same transaction |
 | 9 | `record_offchain_income` | `record_offchain_sale` | rename; adds `BankTransfer` method |
-| 10 | `income_close` | `daily_close` | daily **or weekly** period |
+| 10 | `income_close` | `daily_close` | daily **or weekly** period; updates the balance and records on-time vs late |
 | 11 | `pay_installment` | — | **new**: fixed installments for borrowers without sales |
-| 12 | `freeze_line` | `freeze_line` | also on a missed installment |
-| 13 | `update_score` | `update_score` | nothing |
+| 12 | `freeze_line` | `freeze_line` | manual officer freeze / release; the automatic freeze happens in `evaluate_pact` |
+| 13 | `evaluate_pact` | `update_score` | **permissionless, deterministic**: on time = level up; late = freeze; default = level down + lock; mints reputation points if enabled |
+| 14 | `init_reputation_mint` | — | **new, optional**: Token-2022 non-transferable points mint, authority = program PDA |
+
+**v4.1: levels are earned on chain, and everything is auditable.**
+
+- `BorrowerProfile` PDA (no PII): `level`, `limit`, `on_time_payments`,
+  `late_payments`, `closed_pacts`, `defaults`, `frozen`, `locked`,
+  `kyc_attested` flag, `reputation_points`. `Score` is folded into it.
+- `Config.level_limits` (example design values): level 1 = US$100, level 2 =
+  US$250, level 3 = US$500; higher TBD. The program, not the UI, rejects an
+  over-limit Pact.
+- USDC escrow: program-derived vault `["pact-vault", pact]`, authority
+  `["pact-authority", pact]`; it only releases to `Pact.payee`.
+- `evaluate_pact` rules: Pact repaid with every close / installment on time →
+  level + 1; anything late → freeze; default → level − 1 and lock. Idempotent and
+  callable by anyone, so any observer can recompute a level from the events.
+- Optional reputation points: Token-2022 **NonTransferable** mint; points per
+  on-time Pact unlock better terms (`Config.points_tiers`, TBD). Not money, not
+  tradable.
+- One Anchor event per state change (17 events, spec 002 §7.5) and a public
+  audit page (`apps/web/app/audit`) that lists them with devnet explorer links.
 
 Repayment by kind: `Merchant` = percent of every sale, daily close.
 `Entrepreneur` = percent of every incoming payment, daily or weekly close.

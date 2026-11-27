@@ -45,6 +45,13 @@ Four pieces, the same for all three:
    atomically inside the payment transaction; Pago Móvil and cash settle at a
    close; salaried people pay fixed installments. Miss it, and the line freezes.
 
+**Everything runs through Solana and is auditable (v4.1):** the level is earned
+by paying, on chain (on time → level up: US$100 → 250 → 500 as example limits;
+late → freeze; default → level down and lock), the program itself rejects a Pact
+above the level's limit, optional non-transferable reputation points reward
+on-time payments, and a public audit page lists every event with a devnet
+explorer link.
+
 The on-chain object is a **Pact** (`Pact` account, `pact_id`, "Pact #123").
 Category (a subtitle, not a licence claim): **purpose-bound credit on-chain for
 people who earn**.
@@ -226,7 +233,7 @@ fiapact/
 │   └── events.rs               # 12 events, one per state change, no PII
 ├── tests/fiapact.ts            # executable lifecycle + negative tests
 ├── apps/
-│   ├── web/                    # funder panel: login, marketplace, pact detail, portfolio
+│   ├── web/                    # funder panel: login, marketplace, pact detail, portfolio, public audit
 │   └── merchant/               # borrower app (v3 name): onboarding, pact status, QR, close
 ├── packages/sdk/               # types, PDAs, builders, account readers, Solana Pay
 ├── services/ai-level/          # rules-first level suggester, LLM optional
