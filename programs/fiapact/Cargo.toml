@@ -20,7 +20,10 @@ cpi = ["no-entrypoint"]
 test-sbf = []
 
 [dependencies]
-anchor-lang = { workspace = true }
+# `init-if-needed` is a Cargo feature, not a new dependency: rail B needs a
+# DailyClose per (pact, business date) that accumulates across sales, so the
+# account must be created on first use and loaded afterwards.
+anchor-lang = { workspace = true, features = ["init-if-needed"] }
 anchor-spl = { workspace = true }
 
 [dev-dependencies]

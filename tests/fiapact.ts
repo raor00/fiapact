@@ -190,10 +190,52 @@ describe("fiapact", () => {
     // the state stays Frozen unless the obligation reaches zero (then Repaid).
   });
 
-  it.skip("daily_close settles the pending Pago Movil and cash total", async () => {
-    // TODO: assert DailyClose.state == Settled, settled_amount == pending_amount,
-    // PactEscrow.outstanding decreases, and that a second close fails with
-    // CloseAlreadySettled.
+  it.skip("record_offchain_sale books the obligation without moving tokens", async () => {
+    // Fixture: a Pact in SupplierPaid, and TODAY = caracasBusinessDate().
+    // TODO: call record_offchain_sale(merchant, nonce = Pact.next_sale_nonce,
+    // amount, closeDate = TODAY, method = "pagoMovil"), then assert:
+    //   - no token balance changed (funder, merchant, fee vault, payer)
+    //   - the DailyClose PDA (pact, TODAY) exists with state Open, sale_count 1,
+    //     pending_amount == amount (gross),
+    //     pending_funder_amount == min(floor(amount * repay_bps / 10_000),
+    //     outstanding - pending_repayment), pending_fee_amount ==
+    //     floor(amount * platform_fee_bps / 10_000)
+    //   - PactEscrow.pending_repayment increased by the funder share and
+    //     PactEscrow.outstanding is UNCHANGED
+    //   - Pact.next_sale_nonce incremented by 1
+    //   - SaleReceipt exists with method == PagoMovil and the same amounts
+    //   - SaleRecorded emitted with the reserved funder share and the fee
+    // Negative cases:
+    //   - method = "solanaPay"                 -> InvalidSaleMethod
+    //   - closeDate = TODAY - 1 or TODAY + 1    -> WrongCloseDate
+    //   - amount == 0                          -> ZeroAmount
+    //   - nonce != next_sale_nonce             -> SaleNonceOutOfOrder
+    //   - a non-merchant signer                -> NotThePactMerchant
+    //   - recording into a Settled close       -> CloseAlreadySettled
+  });
+
+  it.skip("daily_close settles exactly the reserved legs and never the remainder", async () => {
+    // Fixture: a DailyClose in Open with several rail-B sales booked.
+    // TODO: call daily_close(merchant, closeDate), then assert:
+    //   - funder_ata delta == pending_funder_amount
+    //   - fee_vault delta == pending_fee_amount
+    //   - merchant_ata delta == -(pending_funder_amount + pending_fee_amount)
+    //   - no merchant-remainder transfer: the delta equals the two legs only
+    //   - DailyClose.state == Settled, settled_amount == funder + fee,
+    //     settled_at != 0
+    //   - PactEscrow.outstanding and pending_repayment each decreased by
+    //     pending_funder_amount, repaid increased by it
+    //   - Pact.state == Repaying, or Repaid with closed_at when outstanding hits 0
+    //   - DayClosed emitted with gross, funder, fee and total settled amounts
+    // Negative cases:
+    //   - a second close on the same date         -> CloseAlreadySettled
+    //   - closeDate for a date with no sales      -> framework account-not-found
+    //   - a non-merchant signer                   -> NotThePactMerchant
+    //   - merchant_ata/funder_ata/fee_vault owner mismatch -> constraint failure
+    //   - insufficient merchant balance: the transaction fails and the close
+    //     stays Open
+    // Frozen case: a frozen Pact can still close; the state stays Frozen unless
+    // the obligation reaches zero, then Repaid.
   });
 
   it.skip("freeze_line blocks new draws but still accepts an incoming repayment", async () => {

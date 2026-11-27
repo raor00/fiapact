@@ -198,8 +198,10 @@ program holds it".
 | --- | --- | --- |
 | `pact` | `Pubkey` | The Pact. |
 | `close_date` | `u32` | `yyyymmdd` in **America/Caracas** (UTC-4, no DST). |
-| `pending_amount` | `u64` | Sum of rail-B (Pago Móvil + cash) sales pending settlement. |
-| `settled_amount` | `u64` | Amount actually settled. |
+| `pending_amount` | `u64` | **Gross** rail-B (Pago Móvil + cash) sales recorded for this date. |
+| `pending_funder_amount` | `u64` | Funder obligation reserved by those sales; transferred at close. |
+| `pending_fee_amount` | `u64` | Platform fee accrued on those sales; transferred at close. |
+| `settled_amount` | `u64` | USDC actually transferred at close: `pending_funder_amount + pending_fee_amount`. |
 | `state` | `CloseState` | `Open \| Settled \| Overdue`. |
 | `sale_count` | `u32` | Receipts aggregated. |
 | `opened_at`, `settled_at` | `i64` | Timestamps. |
@@ -215,8 +217,8 @@ program holds it".
 | `nonce` | `u64` | Unique per Pact. **If the PDA exists, the nonce is burned.** |
 | `amount` | `u64` | Sale amount. |
 | `method` | `SaleMethod` | `SolanaPay \| PagoMovil \| Cash`. |
-| `repay_amount` | `u64` | Routed to the funder. |
-| `fee_amount` | `u64` | Platform fee. |
+| `repay_amount` | `u64` | Routed to the funder. On rail B this is an **accrued obligation**, not a transfer: it moves at `daily_close`. |
+| `fee_amount` | `u64` | Platform fee. Same accrual rule on rail B. |
 | `recorded_at` | `i64` | Timestamp. |
 | `bump` | `u8` | PDA bump. |
 
@@ -413,22 +415,52 @@ A `Frozen` Pact still accepts a sale, and the repayment does **not** lift the
 freeze: only a full settlement moves the state to `Repaid`, because that fact is
 terminal and true. There is no unfreeze instruction in this MVP.
 
-### 4.9 `daily_close` — rail B
+### 4.9 `record_offchain_sale` — rail B booking
 
 | | |
 | --- | --- |
-| **Signers** | `merchant` |
-| **Accounts** | `config`, `pact` (write), `pact_escrow` (write), `daily_close` (write), `merchant_ata`, `funder`, `funder_ata`, `fee_authority`, `fee_vault`, `token_program` |
-| **Args** | `close_date` (`yyyymmdd`), `settled_amount` |
-| **Checks** | `close_date == today` in America/Caracas; `DailyClose.state == Open`; `settled_amount ≤ merchant_ata.amount`; mint matches |
-| **Writes** | merchant share `merchant_ata → funder_ata` and `→ fee_vault` with the same basis points; `DailyClose.settled_amount`, `state = Settled`; escrow counters; `repay_split`-equivalent event |
-| **Event** | `DayClosed`, plus the split is reflected in `PactEscrow` |
-| **Errors** | `WrongCloseDate`, `CloseAlreadySettled`, `InsufficientEscrow`, `WrongMint` |
+| **Signers** | `merchant` (constraint: signer is `Pact.merchant`) |
+| **Accounts** | `config` (read), `pact` (write), `merchant` (payer), `pact_escrow` (write), `daily_close` (`init_if_needed`, seeds `["daily-close", pact, close_date]`), `sale_receipt` (init, seeds `["sale-receipt", pact, nonce]`), `system_program` |
+| **Args** | `nonce`, `amount`, `close_date`, `method` |
+| **Checks** | `method ∈ {PagoMovil, Cash}`; `amount > 0`; `close_date == today` in America/Caracas (UTC-4, so no backdating and no pre-filling); `Pact.state ∈ {SupplierPaid, Repaying, Frozen}`; `nonce == Pact.next_sale_nonce`; escrow belongs to this Pact and this mint; existing close must still be `Open` |
+| **Split** | same as rail A: `to_funder = min(floor(amount * repay_bps / 10_000), outstanding - pending_repayment)`; `fee = floor(amount * platform_fee_bps / 10_000)` |
+| **Writes** | `DailyClose.pending_amount += amount` (gross), `pending_funder_amount += to_funder`, `pending_fee_amount += fee`, `sale_count += 1`; `PactEscrow.pending_repayment += to_funder`; `Pact.next_sale_nonce += 1`; `SaleReceipt` init (`method` recorded) |
+| **Event** | `SaleRecorded` with `amount`, `method`, `to_funder`, `fee` |
+| **Errors** | `InvalidSaleMethod`, `ZeroAmount`, `WrongCloseDate`, `InvalidPactState`, `SaleNonceOutOfOrder`, `CloseAlreadySettled`, `WrongMint`, `MathOverflow`, `NotThePactMerchant` |
 
-If the deadline passes without settlement, `DailyClose.state = Overdue` and an
-officer may call `freeze_line`.
+**This instruction moves no tokens.** The cash already reached the merchant off
+chain, so what happens here is obligation booking: the funder share is reserved
+in `pending_repayment` and `outstanding` is **not** reduced until the money
+actually moves at close. That reservation is what stops rail A and rail B from
+promising the same obligation twice.
 
-### 4.10 `freeze_line`
+### 4.10 `daily_close` — rail B settlement
+
+| | |
+| --- | --- |
+| **Signers** | `merchant` (constraint: signer is `Pact.merchant`) |
+| **Accounts** | `config` (read), `pact` (write), `merchant`, `pact_escrow` (write), `daily_close` (write, seeds `["daily-close", pact, close_date]`), `merchant_ata` (owner pinned to the merchant), `funder` (pinned to `Pact.funder`), `funder_ata` (owner pinned to the funder), `fee_authority` (pinned to `Config.authority`), `fee_vault` (owner pinned to that authority), `usdc_mint` (pinned to `Config.usdc_mint`), `token_program` |
+| **Args** | `close_date` (`yyyymmdd`) — **no settlement amount** |
+| **Checks** | `DailyClose.close_date == close_date` and belongs to this Pact; `state == Open`; `Pact.state ∈ {SupplierPaid, Repaying, Frozen}`; escrow matches the Pact and mint |
+| **Writes** | exactly `pending_funder_amount` from `merchant_ata → funder_ata` and `pending_fee_amount` from `merchant_ata → fee_vault`; `PactEscrow.repaid += paid`, `outstanding -= paid`, `pending_repayment -= paid`; `DailyClose.settled_amount = pending_funder_amount + pending_fee_amount`, `state = Settled`, `settled_at`; `Pact.state = Repaying \| Repaid` (plus `closed_at`) |
+| **Event** | `DayClosed` with gross, funder, fee and total settled amounts |
+| **Errors** | `WrongCloseDate`, `CloseAlreadySettled`, `InvalidPactState`, `WrongMint`, `MathOverflow`, `NotThePactMerchant` |
+
+There is **no settlement-amount argument** on purpose: the instruction transfers
+exactly what the recorded sales reserved, so the caller cannot underpay, overpay
+or pick a number. The merchant remainder is **not** transferred, because the
+merchant already holds that cash. If the balance is insufficient the transfer
+fails and the close stays `Open` — nothing is lost and nothing is faked.
+
+A `Frozen` Pact still accepts sales and closes, and a settlement never silently
+unfreezes it: only a fully settled obligation becomes `Repaid`, because that fact
+is terminal and true.
+
+Overdue marking is **out of MVP scope**: Solana has no cron, so `Overdue` is left
+for an officer workflow and a missed close is handled by `freeze_line`, not by a
+magic timer.
+
+### 4.11 `freeze_line`
 
 | | |
 | --- | --- |
@@ -442,7 +474,7 @@ officer may call `freeze_line`.
 
 Never moves tokens. Never callable by the AI agent — the agent has no signer.
 
-### 4.11 `update_score`
+### 4.12 `update_score`
 
 | | |
 | --- | --- |
@@ -467,7 +499,8 @@ Frozen from 6000 upward; never renumber after a released build.
 | 6020–6029 | Pact lifecycle | `InvalidPactState`, `AlreadyFunded`, `NotFunded`, `NotThePactFunder`, `WrongSupplier`, `TermsNotConfirmed`, `ZeroAmount`, `MathOverflow`, `PactClosed` |
 | 6030–6035 | Settlement | `DuplicateSaleNonce`, `SaleNonceOutOfOrder`, `InvalidRepayTerms`, `CloseAlreadySettled`, `WrongCloseDate`, `InsufficientEscrow` |
 | 6036–6041 | Bootstrap / attestations | `InvalidFeeBps`, `InvalidPubkey`, `InvalidTier`, `InvalidLevel`, `InvalidExpiry`, `InvalidCap` |
-| 6042–6049 | Pact terms / funding | `InvalidDiscountBps`, `InvalidTerm`, `InvalidFundingAmount` |
+| 6042–6044 | Pact terms / funding | `InvalidDiscountBps`, `InvalidTerm`, `InvalidFundingAmount` |
+| 6045–6049 | Rail B | `InvalidSaleMethod` |
 | 6099 | Skeleton | `NotImplemented` |
 
 ---
@@ -475,8 +508,8 @@ Frozen from 6000 upward; never renumber after a released build.
 ## 6. Events
 
 `ConfigInitialized`, `AttestationIssued`, `PactCreated`, `TermsConfirmed`,
-`PactFunded`, `SupplierPaid`, `SaleSplit`, `DayClosed`, `LineFrozen`,
-`LevelUpdated`, `ScreeningRecorded`.
+`PactFunded`, `SupplierPaid`, `SaleSplit`, `SaleRecorded`, `DayClosed`,
+`LineFrozen`, `LevelUpdated`, `ScreeningRecorded`.
 
 No PII in any event: hashes, amounts, states, roles, timestamps. The funder panel
 and an audit page rebuild history from signatures alone, so no indexer is
@@ -489,6 +522,11 @@ Event shapes that carry role-specific fields:
 - `SaleSplit` records the three actual legs (`to_funder`, `fee`, `to_merchant`)
   and `outstanding_after`, so the split can be audited without recomputing basis
   points that may have floored to zero.
+- `SaleRecorded` records the reserved obligation (`to_funder`) and the accrued
+  `fee` without claiming a transfer, so an auditor never confuses booking with
+  settlement.
+- `DayClosed` records gross (`pending_amount`), the funder and fee legs that were
+  actually transferred, and their sum in `settled_amount`.
 - `ConfigInitialized` records `global_pact_cap` and `platform_fee_bps`, so the
   deployed parameters are auditable from the signature alone.
 - `AttestationIssued.role` is `ROLE_MERCHANT = 0` or `ROLE_FUNDER = 1`

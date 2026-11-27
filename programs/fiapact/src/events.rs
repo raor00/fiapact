@@ -102,12 +102,34 @@ pub struct SaleSplit {
     pub at: i64,
 }
 
+/// One rail-B sale was recorded. No tokens moved: the cash already reached the
+/// merchant off chain, the obligation is only reserved until the daily close.
+#[event]
+pub struct SaleRecorded {
+    pub pact: Pubkey,
+    pub nonce: u64,
+    /// Caracas business date (`yyyymmdd`) the sale belongs to.
+    pub close_date: u32,
+    pub amount: u64,
+    pub method: u8,
+    /// Funder obligation reserved by this sale.
+    pub to_funder: u64,
+    pub fee: u64,
+    pub at: i64,
+}
+
 /// One business day closed for one Pact.
 #[event]
 pub struct DayClosed {
     pub pact: Pubkey,
     pub close_date: u32,
+    /// Gross rail-B sales recorded for this date.
     pub pending_amount: u64,
+    /// USDC actually transferred to the funder at close.
+    pub pending_funder_amount: u64,
+    /// USDC actually transferred to the platform fee vault at close.
+    pub pending_fee_amount: u64,
+    /// `pending_funder_amount + pending_fee_amount`.
     pub settled_amount: u64,
     pub state: u8,
     pub at: i64,

@@ -91,6 +91,10 @@ pub enum FiapactError {
     #[msg("Funding amount must equal the full Pact amount")]
     InvalidFundingAmount = 6044,
 
+    // --- rail B (off-chain sales) ------------------------------------------
+    #[msg("Off-chain sales accept only Pago Movil or cash")]
+    InvalidSaleMethod = 6045,
+
     // --- tests / placeholders ---------------------------------------------
     #[msg("Not implemented yet (pre-hackathon skeleton)")]
     NotImplemented = 6099,

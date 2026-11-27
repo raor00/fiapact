@@ -146,10 +146,11 @@ program, and the one that declared a mint instead was the exception.
 | Solana Attestation Service, Token-2022 receipt, supplier-less lines, public infrastructure API | — | — | ● | ⛔ out of scope |
 
 `●` = the claim applies · `—` = not claimed. **Every row above is still
-skeleton-only.** Only eight instructions are implemented so far
+skeleton-only.** Ten instructions are implemented so far
 (`initialize_platform`, `register_merchant`, `register_funder`, `create_pact`,
-`confirm_terms`, `fund_pact`, `pay_supplier`, `repay_split`); no row may be
-advertised as working before it is.
+`confirm_terms`, `fund_pact`, `pay_supplier`, `repay_split`,
+`record_offchain_sale`, `daily_close`); freeze and score update are not, and no
+row may be advertised as working before it is.
 
 ---
 

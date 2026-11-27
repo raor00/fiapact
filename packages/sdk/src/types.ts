@@ -130,7 +130,13 @@ export interface DailyCloseAccount {
   pact: PubkeyString;
   /** yyyymmdd in America/Caracas. */
   closeDate: number;
+  /** Gross rail-B sales recorded for this date. */
   pendingAmount: bigint;
+  /** Funder obligation reserved by those sales; transferred at close. */
+  pendingFunderAmount: bigint;
+  /** Platform fee accrued on those sales; transferred at close. */
+  pendingFeeAmount: bigint;
+  /** USDC actually transferred at close: funder + fee legs. */
   settledAmount: bigint;
   state: CloseState;
   saleCount: number;
@@ -163,6 +169,16 @@ export interface CreatePactArgs {
   level: number;
   grade: Grade;
   termsAttestor: PubkeyString;
+}
+
+/** Args for record_offchain_sale. Mirrors instruction RecordOffchainSaleArgs. */
+export interface RecordOffchainSaleArgs {
+  nonce: bigint;
+  amount: bigint;
+  /** yyyymmdd in America/Caracas. Must be today. */
+  closeDate: number;
+  /** PagoMovil or cash only; Solana Pay belongs to repay_split. */
+  method: Exclude<SaleMethod, "solanaPay">;
 }
 
 /** Args for repay_split. Mirrors instruction RepaySplitArgs. */

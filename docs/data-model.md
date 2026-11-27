@@ -118,6 +118,8 @@ erDiagram
   DAILY_CLOSE {
     u32 close_date
     u64 pending_amount
+    u64 pending_funder_amount
+    u64 pending_fee_amount
     u64 settled_amount
     u8 state
     u32 sale_count
@@ -181,7 +183,20 @@ any struct: the disbursement goes there, not to the merchant.
 - `DailyClose.close_date` is `yyyymmdd` computed in **America/Caracas**
   (UTC-4, no DST). Encoding the *business date* rather than a timestamp removes
   an entire class of "which day is this sale in" bugs. `caracasBusinessDate()` in
-  `packages/sdk/src/pdas.ts` is the single implementation.
+  `packages/sdk/src/pdas.ts` is the single implementation on the client, and
+  `caracas_business_date()` in the program mirrors it.
+- A rail-B sale may only be recorded into the **current** Caracas business date. A
+  past close may still be settled late; a sale cannot be backdated and a future
+  date cannot be pre-filled.
+
+### Rail B: gross, reserved and settled are three different numbers
+
+- `DailyClose.pending_amount` is **gross** cash received off chain.
+- `pending_funder_amount` and `pending_fee_amount` are the parts of that gross
+  that the merchant still owes at close; they are accrued, not transferred.
+- `settled_amount` is what actually moved on chain at close:
+  `pending_funder_amount + pending_fee_amount`. The merchant remainder never moves
+  on chain, because the merchant already holds it.
 
 ### Nonces
 

@@ -227,9 +227,15 @@ pub struct DailyClose {
     pub pact: Pubkey,
     /// Caracas business date encoded as yyyymmdd (UTC-4 fixed offset).
     pub close_date: u32,
-    /// Sum of rail-B (Pago Movil + cash) sales pending settlement.
+    /// Gross rail-B (Pago Movil + cash) sales recorded for this date.
     pub pending_amount: u64,
-    /// Amount actually settled at close.
+    /// Funder obligation reserved by those sales. Transferred at close.
+    pub pending_funder_amount: u64,
+    /// Platform fee accrued on those sales. Transferred at close.
+    pub pending_fee_amount: u64,
+    /// USDC actually transferred at close: `pending_funder_amount +
+    /// pending_fee_amount`. The merchant keeps the gross remainder, because the
+    /// cash already reached it off chain.
     pub settled_amount: u64,
     pub state: CloseState,
     /// Number of rail-B receipts aggregated into this close.

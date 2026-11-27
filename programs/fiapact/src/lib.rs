@@ -9,11 +9,12 @@
 //!   3. every sale splits atomically, in the same transaction, or not at all;
 //!   4. a missed daily close freezes the merchant line.
 //!
-//! STATUS: bootstrap, Pact creation, funding, disbursement and the Solana Pay
-//! rail are implemented; the off-chain rail, freeze and score update are stubbed.
+//! STATUS: both settlement rails are implemented; freeze and score update are
+//! stubbed.
 //!   - Implemented: `initialize_platform`, `register_merchant`, `register_funder`,
-//!     `create_pact`, `confirm_terms`, `fund_pact`, `pay_supplier`, `repay_split`.
-//!   - Stubbed: `daily_close`, `freeze_line`, `update_score` return `Ok(())` with a
+//!     `create_pact`, `confirm_terms`, `fund_pact`, `pay_supplier`, `repay_split`,
+//!     `record_offchain_sale`, `daily_close`.
+//!   - Stubbed: `freeze_line` and `update_score` return `Ok(())` with a
 //!     `TODO(impl)` block describing the checks to enforce.
 //! Reference: docs/architecture.md, specs/001-core-implementation.md.
 
@@ -31,6 +32,30 @@ use state::*;
 // PLACEHOLDER. Replace with the real devnet program ID after an authorized
 // `anchor deploy` (needs Rafael's GO), and keep Anchor.toml in sync.
 declare_id!("Fiapact111111111111111111111111111111111111");
+
+/// Business date (`yyyymmdd`) in **America/Caracas**, which is UTC-4 with no DST,
+/// so a fixed offset is correct and no timezone library is needed.
+///
+/// Same rule as `caracasBusinessDate()` in `packages/sdk/src/pdas.ts`. A rail-B
+/// sale may only be recorded into the current Caracas business date.
+fn caracas_business_date(unix_timestamp: i64) -> u32 {
+    let seconds = unix_timestamp.saturating_sub(4 * 60 * 60);
+    let days = seconds.div_euclid(86_400);
+
+    // Howard Hinnant's civil_from_days: pure integer calendar math.
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if month <= 2 { year + 1 } else { year };
+
+    (year as u32) * 10_000 + (month as u32) * 100 + day as u32
+}
 
 #[program]
 pub mod fiapact {
@@ -650,26 +675,288 @@ pub mod fiapact {
         Ok(())
     }
 
-    /// Close one business day (America/Caracas): settle the pending total from
-    /// Pago Movil + cash sales, applying the same split as `repay_split`.
+    /// Record one Pago Movil or cash sale into its business date.
     ///
-    /// Signers: `merchant`.
-    /// If the close is not settled by the deadline, an officer calls
-    /// `freeze_line`. A close that arrives late can still be settled; an
-    /// incoming repayment is never blocked by a freeze.
-    pub fn daily_close(ctx: Context<DailyCloseCtx>, close_date: u32, settled_amount: u64) -> Result<()> {
-        let _ = &ctx;
-        // TODO(impl) checks:
-        //   - close_date == today in America/Caracas (UTC-4) -> WrongCloseDate
-        //   - DailyClose.state == Open                       -> CloseAlreadySettled
-        //   - settled_amount <= merchant_ata.amount          -> InsufficientEscrow
-        // TODO(impl) writes:
-        //   - spl_token::transfer_checked(merchant_ata -> funder_ata, funder share)
-        //   - spl_token::transfer_checked(merchant_ata -> fee_vault, fee)
-        //   - DailyClose.settled_amount, state = Settled, settled_at
-        //   - PactEscrow.repaid / outstanding updated
-        //   - emit DayClosed
-        let _ = (close_date, settled_amount);
+    /// Signers: `merchant`. Rail B does **not** move tokens: the cash already
+    /// reached the merchant off chain. What happens here is obligation booking —
+    /// the funder share is reserved in `PactEscrow.pending_repayment` and settled
+    /// later by `daily_close`, so the same obligation can never be promised twice.
+    ///
+    /// Sales may only be recorded into the **current** Caracas business date
+    /// (UTC-4). A past close may still be settled late, but a sale cannot be
+    /// backdated and a future date cannot be pre-filled.
+    pub fn record_offchain_sale(
+        ctx: Context<RecordOffchainSale>,
+        args: RecordOffchainSaleArgs,
+    ) -> Result<()> {
+        let config = &ctx.accounts.config;
+        let pact = &ctx.accounts.pact;
+        let escrow = &ctx.accounts.pact_escrow;
+        let now = Clock::get()?.unix_timestamp;
+
+        // Rail B is cash in hand: no card, no on-chain payment.
+        require!(
+            matches!(args.method, SaleMethod::PagoMovil | SaleMethod::Cash),
+            FiapactError::InvalidSaleMethod
+        );
+        require!(args.amount > 0, FiapactError::ZeroAmount);
+        require!(
+            args.close_date == caracas_business_date(now),
+            FiapactError::WrongCloseDate
+        );
+        require!(
+            matches!(
+                pact.state,
+                PactState::SupplierPaid | PactState::Repaying | PactState::Frozen
+            ),
+            FiapactError::InvalidPactState
+        );
+        require!(
+            args.nonce == pact.next_sale_nonce,
+            FiapactError::SaleNonceOutOfOrder
+        );
+        require!(escrow.pact == pact.key(), FiapactError::InvalidPactState);
+        require!(escrow.mint == config.usdc_mint, FiapactError::WrongMint);
+
+        // Same split as rail A: floored basis points, funder share capped by the
+        // obligation that no other sale has reserved yet.
+        let requested = u64::try_from(
+            (args.amount as u128)
+                .checked_mul(pact.repay_bps as u128)
+                .ok_or(FiapactError::MathOverflow)?
+                / 10_000,
+        )
+        .map_err(|_| FiapactError::MathOverflow)?;
+        let available = escrow
+            .outstanding
+            .checked_sub(escrow.pending_repayment)
+            .ok_or(FiapactError::MathOverflow)?;
+        let to_funder = core::cmp::min(requested, available);
+
+        let fee = u64::try_from(
+            (args.amount as u128)
+                .checked_mul(config.platform_fee_bps as u128)
+                .ok_or(FiapactError::MathOverflow)?
+                / 10_000,
+        )
+        .map_err(|_| FiapactError::MathOverflow)?;
+
+        // The merchant remainder stays with the merchant: nothing is transferred
+        // here, but the accrual must still add up exactly.
+        let _merchant_remainder = args
+            .amount
+            .checked_sub(to_funder)
+            .and_then(|rest| rest.checked_sub(fee))
+            .ok_or(FiapactError::MathOverflow)?;
+
+        let pact_key = pact.key();
+        let nonce = args.nonce;
+        let close_date = args.close_date;
+
+        let close = &mut ctx.accounts.daily_close;
+        if close.pact == Pubkey::default() {
+            // First rail-B sale of this business date: the account was just
+            // created by `init_if_needed` and its data is still zeroed.
+            close.pact = pact_key;
+            close.close_date = close_date;
+            close.pending_amount = 0;
+            close.pending_funder_amount = 0;
+            close.pending_fee_amount = 0;
+            close.settled_amount = 0;
+            close.state = CloseState::Open;
+            close.sale_count = 0;
+            close.opened_at = now;
+            close.settled_at = 0;
+            close.bump = ctx.bumps.daily_close;
+        } else {
+            require!(
+                close.state == CloseState::Open,
+                FiapactError::CloseAlreadySettled
+            );
+        }
+
+        close.pending_amount = close
+            .pending_amount
+            .checked_add(args.amount)
+            .ok_or(FiapactError::MathOverflow)?;
+        close.pending_funder_amount = close
+            .pending_funder_amount
+            .checked_add(to_funder)
+            .ok_or(FiapactError::MathOverflow)?;
+        close.pending_fee_amount = close
+            .pending_fee_amount
+            .checked_add(fee)
+            .ok_or(FiapactError::MathOverflow)?;
+        close.sale_count = close
+            .sale_count
+            .checked_add(1)
+            .ok_or(FiapactError::MathOverflow)?;
+
+        let contract = &mut ctx.accounts.pact;
+        contract.next_sale_nonce = contract
+            .next_sale_nonce
+            .checked_add(1)
+            .ok_or(FiapactError::MathOverflow)?;
+
+        let escrow = &mut ctx.accounts.pact_escrow;
+        escrow.pending_repayment = escrow
+            .pending_repayment
+            .checked_add(to_funder)
+            .ok_or(FiapactError::MathOverflow)?;
+
+        let receipt = &mut ctx.accounts.sale_receipt;
+        receipt.pact = pact_key;
+        receipt.nonce = nonce;
+        receipt.amount = args.amount;
+        receipt.method = args.method;
+        receipt.repay_amount = to_funder;
+        receipt.fee_amount = fee;
+        receipt.recorded_at = now;
+        receipt.bump = ctx.bumps.sale_receipt;
+
+        emit!(SaleRecorded {
+            pact: pact_key,
+            nonce,
+            close_date,
+            amount: args.amount,
+            method: args.method as u8,
+            to_funder,
+            fee,
+            at: now,
+        });
+
+        Ok(())
+    }
+
+    /// Close one business day (America/Caracas): settle what rail B reserved.
+    ///
+    /// Signers: `merchant`. There is **no settlement-amount argument** on
+    /// purpose: the instruction transfers exactly what the recorded sales
+    /// reserved, so the caller cannot underpay, overpay or choose a number. The
+    /// merchant remainder is not transferred — that cash already reached the
+    /// merchant off chain.
+    ///
+    /// If the transfer fails (insufficient balance) the whole transaction
+    /// reverts and the close stays `Open`: Solana has no cron, so an overdue
+    /// close is a human process, not a magic timer.
+    pub fn daily_close(ctx: Context<DailyCloseCtx>, close_date: u32) -> Result<()> {
+        let config = &ctx.accounts.config;
+        let now = Clock::get()?.unix_timestamp;
+
+        let pact = &ctx.accounts.pact;
+        require!(
+            matches!(
+                pact.state,
+                PactState::SupplierPaid | PactState::Repaying | PactState::Frozen
+            ),
+            FiapactError::InvalidPactState
+        );
+
+        let close = &ctx.accounts.daily_close;
+        require!(
+            close.close_date == close_date && close.pact == pact.key(),
+            FiapactError::WrongCloseDate
+        );
+        require!(
+            close.state == CloseState::Open,
+            FiapactError::CloseAlreadySettled
+        );
+
+        let escrow = &ctx.accounts.pact_escrow;
+        require!(escrow.pact == pact.key(), FiapactError::InvalidPactState);
+        require!(escrow.mint == config.usdc_mint, FiapactError::WrongMint);
+
+        let gross = close.pending_amount;
+        let to_funder = close.pending_funder_amount;
+        let fee = close.pending_fee_amount;
+        let settled_amount = to_funder
+            .checked_add(fee)
+            .ok_or(FiapactError::MathOverflow)?;
+
+        let decimals = ctx.accounts.usdc_mint.decimals;
+        let token_program = ctx.accounts.token_program.to_account_info();
+
+        // Exactly the reserved amounts, from the merchant's own token account.
+        if to_funder > 0 {
+            token::transfer_checked(
+                CpiContext::new(
+                    token_program.clone(),
+                    TransferChecked {
+                        from: ctx.accounts.merchant_ata.to_account_info(),
+                        mint: ctx.accounts.usdc_mint.to_account_info(),
+                        to: ctx.accounts.funder_ata.to_account_info(),
+                        authority: ctx.accounts.merchant.to_account_info(),
+                    },
+                ),
+                to_funder,
+                decimals,
+            )?;
+        }
+
+        if fee > 0 {
+            token::transfer_checked(
+                CpiContext::new(
+                    token_program,
+                    TransferChecked {
+                        from: ctx.accounts.merchant_ata.to_account_info(),
+                        mint: ctx.accounts.usdc_mint.to_account_info(),
+                        to: ctx.accounts.fee_vault.to_account_info(),
+                        authority: ctx.accounts.merchant.to_account_info(),
+                    },
+                ),
+                fee,
+                decimals,
+            )?;
+        }
+
+        let pact_key = pact.key();
+        let outstanding_after = escrow
+            .outstanding
+            .checked_sub(to_funder)
+            .ok_or(FiapactError::MathOverflow)?;
+        let pending_after = escrow
+            .pending_repayment
+            .checked_sub(to_funder)
+            .ok_or(FiapactError::MathOverflow)?;
+
+        let contract = &mut ctx.accounts.pact;
+        // A frozen line is never unfrozen by a settlement; only a fully settled
+        // obligation becomes `Repaid`, because that fact is terminal and true.
+        contract.state = if outstanding_after == 0 {
+            PactState::Repaid
+        } else if contract.state == PactState::Frozen {
+            PactState::Frozen
+        } else {
+            PactState::Repaying
+        };
+        if outstanding_after == 0 {
+            contract.closed_at = now;
+        }
+
+        let escrow = &mut ctx.accounts.pact_escrow;
+        escrow.repaid = escrow
+            .repaid
+            .checked_add(to_funder)
+            .ok_or(FiapactError::MathOverflow)?;
+        escrow.outstanding = outstanding_after;
+        escrow.pending_repayment = pending_after;
+
+        let close = &mut ctx.accounts.daily_close;
+        close.settled_amount = settled_amount;
+        close.state = CloseState::Settled;
+        close.settled_at = now;
+
+        emit!(DayClosed {
+            pact: pact_key,
+            close_date,
+            pending_amount: gross,
+            pending_funder_amount: to_funder,
+            pending_fee_amount: fee,
+            settled_amount,
+            state: CloseState::Settled as u8,
+            at: now,
+        });
+
         Ok(())
     }
 
@@ -772,6 +1059,18 @@ pub struct CreatePactArgs {
     pub grade: Grade,
     /// Attestor signature over the proposed terms.
     pub terms_attestor: Pubkey,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
+pub struct RecordOffchainSaleArgs {
+    /// Unique per Pact, equal to `Pact.next_sale_nonce`.
+    pub nonce: u64,
+    /// Sale amount in USDC base units, cash received off chain.
+    pub amount: u64,
+    /// Caracas business date (`yyyymmdd`) the sale belongs to. Must be today.
+    pub close_date: u32,
+    /// `PagoMovil` or `Cash`. `SolanaPay` belongs to rail A.
+    pub method: SaleMethod,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
@@ -1107,14 +1406,18 @@ pub struct RepaySplit<'info> {
 #[derive(Accounts)]
 #[instruction(close_date: u32)]
 pub struct DailyCloseCtx<'info> {
-    #[account(mut)]
-    pub merchant: Signer<'info>,
-
     #[account(seeds = [b"config"], bump = config.bump)]
     pub config: Account<'info, Config>,
 
     #[account(mut)]
     pub pact: Account<'info, Pact>,
+
+    /// Only the Pact merchant may close its business day.
+    #[account(
+        mut,
+        constraint = merchant.key() == pact.merchant @ FiapactError::NotThePactMerchant,
+    )]
+    pub merchant: Signer<'info>,
 
     #[account(
         mut,
@@ -1130,24 +1433,82 @@ pub struct DailyCloseCtx<'info> {
     )]
     pub daily_close: Account<'info, DailyClose>,
 
-    #[account(mut, token::mint = config.usdc_mint)]
+    #[account(mut, token::mint = usdc_mint, token::authority = merchant)]
     pub merchant_ata: Account<'info, TokenAccount>,
 
-    /// CHECK: the Pact funder wallet, checked against `Pact.funder`.
-    #[account(mut, address = pact.funder)]
+    /// CHECK: the Pact funder wallet. Enforced by `address`.
+    #[account(address = pact.funder)]
     pub funder: UncheckedAccount<'info>,
 
-    #[account(mut, token::mint = config.usdc_mint)]
+    #[account(mut, token::mint = usdc_mint, token::authority = funder)]
     pub funder_ata: Account<'info, TokenAccount>,
 
-    /// CHECK: platform fee vault owner, checked against `Config.authority`.
+    /// CHECK: platform fee vault owner. Enforced by `address`.
     #[account(address = config.authority)]
     pub fee_authority: UncheckedAccount<'info>,
 
-    #[account(mut, token::mint = config.usdc_mint)]
+    #[account(mut, token::mint = usdc_mint, token::authority = fee_authority)]
     pub fee_vault: Account<'info, TokenAccount>,
 
+    /// Devnet USDC mint. Pinned to `Config.usdc_mint`.
+    #[account(address = config.usdc_mint)]
+    pub usdc_mint: Account<'info, Mint>,
+
     pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+#[instruction(args: RecordOffchainSaleArgs)]
+pub struct RecordOffchainSale<'info> {
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    #[account(mut)]
+    pub pact: Account<'info, Pact>,
+
+    /// Only the Pact merchant may record a sale.
+    #[account(
+        mut,
+        constraint = merchant.key() == pact.merchant @ FiapactError::NotThePactMerchant,
+    )]
+    pub merchant: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [b"pact-escrow", pact.key().as_ref()],
+        bump = pact_escrow.bump,
+    )]
+    pub pact_escrow: Account<'info, PactEscrow>,
+
+    /// One close per (pact, business date). Created on the first sale of the day
+    /// and reused by every later sale of that day.
+    #[account(
+        init_if_needed,
+        payer = merchant,
+        space = 8 + DailyClose::INIT_SPACE,
+        seeds = [
+            b"daily-close",
+            pact.key().as_ref(),
+            &args.close_date.to_le_bytes(),
+        ],
+        bump,
+    )]
+    pub daily_close: Account<'info, DailyClose>,
+
+    #[account(
+        init,
+        payer = merchant,
+        space = 8 + SaleReceipt::INIT_SPACE,
+        seeds = [
+            b"sale-receipt",
+            pact.key().as_ref(),
+            &args.nonce.to_le_bytes(),
+        ],
+        bump,
+    )]
+    pub sale_receipt: Account<'info, SaleReceipt>,
+
+    pub system_program: Program<'info, System>,
 }
 
 #[derive(Accounts)]
