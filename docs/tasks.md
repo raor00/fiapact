@@ -123,8 +123,31 @@ Each one that lands without the core being green is a net loss for the pitch.
 | D3 | Video master ≤ 3:00 (+ 2:00 Pollar cut if that track is claimed) | `@pitch` | 3h | S12 | Both cuts exist; the devnet indicator is legible; every on-chain claim shows a signature |
 | D4 | Compliance copy pass: no "bank", no "yield", no "compliant" | `@pitch` | 1h | D2 | `docs/compliance.md` §10 list greps clean |
 | D5 | Track selection: only the tracks that actually run | `@pitch` | 30m | D3 | Each claimed track has a working screen and, where required, a ≤ 2:00 video |
-| D6 | Submission package: repo, live link, program address, video | `@pitch` | 1h | D2–D5, **GO** | Submitted with margin; closing time unpublished, so do not wait for it |
+| D6 | Submission package: repo, live link, program address, video | `@pitch` | 1h | D2–D5, **GO** | Submitted before the internal readiness deadline (02:00 Caracas, see Kickoff facts); the dashboard time is still unconfirmed |
 | D7 | Final secret audit | `@program` | 30m | all | `git grep` for key material, `.env`, keypair JSON returns nothing |
+
+---
+
+## Kickoff facts (27 Nov 2026) — dashboard confirmation pending
+
+Source: the Dev3Pack kickoff session Rafael attended —
+<https://www.youtube.com/watch?v=yqjWEMdvfgg>. These are the slide and Rafael's
+notes as reported. **The submission dashboard has not been checked yet**, so no time
+below is authoritative.
+
+| Fact | What the kickoff said | What we do with it |
+| --- | --- | --- |
+| Submissions close | **Sunday 29 November, 07:00 UTC** per the slide. No extension and no second deadline was announced. | Target the earliest plausible instant, not the latest. |
+| Deadline discrepancy | Rafael's notes say "7AM Paris / 2AM Caracas". 07:00 in Paris (CET, UTC+1 in November) is 06:00 UTC = **03:00 Caracas**, so the notes disagree with the slide **and** with themselves (7AM Paris is not 2AM Caracas). | **Do not claim any single timezone as confirmed.** Internal readiness deadline: **02:00 Caracas**, the earliest of the candidate times, until the dashboard settles it. |
+| Winners announced | Sunday 14:00 Paris / 09:00 Caracas, per notes. | Not a dependency; nothing is scheduled after submission. |
+| Judging split | **60 % AI code and product review, 40 % local judges.** | The repository is read by a model: README, code and docs must stand alone without a narrator. |
+| Public repo | An **open-source public GitHub repo is mandatory**; a missing or private repo is a common failure mode. | Publishing still needs Rafael's GO (Rule 3). It is the highest-risk gate on this list. |
+| Team size | 1–4 people. | — |
+| Language | Submissions may be written in Spanish. | Team docs stay English; the pitch may be Spanish. |
+| Prior projects | Allowed only if they are built on Solana and new features are added. | Fiapact is new; do not resubmit an old project. |
+| Tracks | Multiple tracks are allowed, but focus is better. | Claim the smallest honest set (see `docs/judging-checklist.md` §3). |
+| Devnet wallet | A separate devnet wallet with faucet tokens is recommended. | Never the personal main wallet; faucet limits are real, so do not burn them on experiments. |
+| Office hours | Saturday, **time not announced**. | Unknown; check the dashboard/Discord before planning around it. |
 
 ---
 

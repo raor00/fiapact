@@ -25,6 +25,15 @@ enviar al hackathon · cualquier publicación que nombre a Fiapact.
 
 ## Línea de tiempo (hora de Caracas)
 
+> **Plazo real de envío (kickoff 27 Nov).** La slide de Dev3Pack dice **domingo 29 a
+> las 07:00 UTC**, sin prórroga. Las notas de Rafael dicen 7AM París / 2AM Caracas, y
+> eso no coincide ni con la slide ni consigo mismo (7AM París = 03:00 Caracas), y el
+> dashboard todavía no está confirmado. Por eso este plan apunta al instante más
+> temprano posible: **listo a las 02:00 Caracas del domingo**. Todo lo de abajo sigue
+> sirviendo como margen, no como fecha límite. Fuente y lista completa de datos del
+> kickoff: `docs/tasks.md` § Kickoff facts ([video](https://www.youtube.com/watch?v=yqjWEMdvfgg)).
+
+
 | Bloque | Cuándo | Fase | Resultado |
 | --- | --- | --- | --- |
 | A | Vie 4:30 PM – 6:00 PM | **0. Setup** | Toolchain verificado, wallet de devnet aparte, USDC de prueba |

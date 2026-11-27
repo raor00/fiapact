@@ -19,6 +19,14 @@
 > Built for the **Dev3Pack Global Hackathon (Solana)**, 27–29 November 2026,
 > Caracas (UCV station) and remote.
 
+> **Submission window.** The 27 November kickoff slide states submissions close
+> **Sunday 29 at 07:00 UTC**, with no extension. Rafael's notes say 7AM Paris / 2AM
+> Caracas, which does not agree with the slide or with itself, and the dashboard has
+> not been checked yet — so this repository plans to the earliest plausible instant
+> (**02:00 Caracas**) instead of claiming a confirmed time. Sources and the full list
+> of kickoff facts: `docs/tasks.md` § Kickoff facts
+> ([video](https://www.youtube.com/watch?v=yqjWEMdvfgg)).
+
 ---
 
 ## 1. What it is

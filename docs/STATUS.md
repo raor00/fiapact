@@ -79,7 +79,7 @@ covers all three profiles.
 | `solana-keygen new`, `solana airdrop` | Rule 6; creates key material | `scripts/setup-devnet.sh` (prints only) |
 | `npm install` / pin dependency versions | Rule 6; network-heavy | every `package.json` says `TODO_PIN_BEFORE_INSTALL` |
 | GitHub remote, public repo, push | Rule 3 | `README.md` §4, `docs/judging-checklist.md` S5 |
-| Hackathon submission | Rule 3 | `docs/tasks.md` D6 |
+| Hackathon submission | Rule 3. Time per the 27 Nov kickoff: Sunday 29, 07:00 UTC on the slide; internal readiness deadline 02:00 Caracas until the dashboard confirms | `docs/tasks.md` D6 and § Kickoff facts |
 | Record the video | Needs a deployed program and fixtures | `docs/demo-script.md` |
 | Logo pick (5 proposals) | Rafael decides | `docs/brand.md` §2 |
 | Name lock: Fiapact vs **Cornerpact** | Instagram handle unverified | `docs/brand.md` §1 |

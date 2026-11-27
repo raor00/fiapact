@@ -61,6 +61,30 @@ rule.
 
 ---
 
+## 2b. Kickoff facts (27 Nov 2026, dashboard unconfirmed)
+
+From the Dev3Pack kickoff session (<https://www.youtube.com/watch?v=yqjWEMdvfgg>),
+as reported by Rafael. Nothing here is confirmed against the submission dashboard
+yet, and the deadline below is deliberately not pinned to a timezone.
+
+- **Judging split: 60 % AI code and product review, 40 % local judges.** The
+  majority of the score is decided by a model reading this repository: README, code,
+  tests and docs have to stand on their own, with no narrator and no demo to lean on.
+- **A public open-source GitHub repo is mandatory**, and "the repo was missing or
+  private" is called out as a common failure mode. This is the gate that can cost
+  everything, and it is also the one that still needs Rafael's GO (Rule 3).
+- **Submissions are due Sunday 29 November.** The slide says **07:00 UTC**; the notes
+  say 7AM Paris / 2AM Caracas, and those three do not agree with each other (07:00
+  Paris is 03:00 Caracas). Treat none of them as confirmed; the internal readiness
+  deadline is **02:00 Caracas** until the dashboard says otherwise.
+- Teams of **1–4**; the submission **may be in Spanish**; **prior projects are
+  allowed only if built on Solana with new features added** (not our case: Fiapact is
+  new); **multiple tracks are allowed but focus is better**; a **separate devnet
+  wallet with faucet tokens is recommended**; office hours are Saturday with **no
+  announced time**.
+
+---
+
 ## 3. Tracks — only claim what actually runs
 
 The FAQ asks teams to opt in only to tracks they genuinely integrate, because
