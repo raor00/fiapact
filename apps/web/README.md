@@ -41,7 +41,7 @@ built or served from here, and it is not part of the workspace install.
 | Actions (fund, ship, confirm, close, freeze…) | **Simulated.** Every action returns `status: "simulated"` and lists the instructions the live adapter *would* send. Nothing is written anywhere. |
 | KYC/KYB and sanctions | **Simulated**, and the UI says so on `/login`, `/officer` and `/borrower`. |
 | Andreína (`Individual`) | **Screen only.** Disabled CTAs, `hoja de ruta`, zero writes, no restock tab. |
-| Reputation points | **Absent.** No field, no mint, no copy. |
+| Points of any kind | **Absent.** No field, no mint, no copy, no ranking. |
 | Money | **Dólares digitales de prueba.** Nothing is real money. |
 | Personas | Carmen, Yusmary (optional fixture), Andreína, Luis, Distribuidora Aurora, Instituto Cardón: all fictional pilot data. |
 
