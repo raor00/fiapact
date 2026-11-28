@@ -16,6 +16,7 @@ export * from "./account-codec";
 export * from "./solana-pay";
 export * from "./errors";
 export * from "./events";
+export * from "./history";
 
 // v4/v5 surface (spec 002 §4, spec 003 §5-§7). PROVISIONAL until the core lane
 // lands the handlers and structs in `programs/fiapact/src`; nothing above moves.

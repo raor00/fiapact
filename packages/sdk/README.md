@@ -32,6 +32,7 @@ Three consumers read the same chain state and must never disagree:
 | `src/market-instructions.ts` | **PROVISIONAL** v4/v5 builders, `PENDING_INSTRUCTION_NAMES` |
 | `src/errors.ts` | Canonical program error codes, frozen, with reverse lookup |
 | `src/events.ts` | Typed decoding of every committed Anchor event from log lines |
+| `src/history.ts` | Audit history: signatures → transactions → decoded events, no indexer |
 | `src/solana-pay.ts` | `solana:` URI builder and the transaction-request stubs |
 
 ## Two surfaces: grounded and provisional
@@ -72,6 +73,38 @@ honest:
 
 Before anyone signs a provisional builder against a deployed program, re-read its
 account list next to the matching `#[derive(Accounts)]` struct.
+
+## Audit history
+
+`history.ts` is what the `/audit` page and the demo scripts call: signatures for an
+account, their transactions, and the events those transactions emitted with
+provenance attached.
+
+```ts
+const { events, transactions, issues } = await fetchFiapactHistory(connection, [pactKey], {
+  limitPerAccount: 25,
+});
+// events[0] -> { name: "PactCreated", signature, slot, blockTime, accounts, data }
+```
+
+Design boundaries, because an audit trail is only worth what its edges are worth:
+
+- **Structural connection.** `HistoryConnection` declares the two RPC methods used.
+  A `Connection` satisfies it; a test passes a fake and opens no socket.
+- **No hardcoded cluster.** There is no default RPC URL and no default cluster:
+  `ClusterEndpoint` is `{ cluster, rpcUrl }` supplied by the caller, and
+  `assertFiapactEndpoint` **throws** on a mainnet URL rather than warning, because a
+  warning in a script is a log line nobody reads. `devnet`, `localnet` and `custom`
+  are the only cluster values that exist in the type.
+- **Facts, not noise.** A transaction whose instruction failed reverted its events, so
+  it is excluded and reported as `failed-transaction` (`includeFailed: true` opts in,
+  flagged). A missing meta block, an unavailable transaction, an RPC error isolated to
+  one account, and every malformed log are reported as typed `issues` and never abort
+  the batch. A signature that touched two requested accounts is fetched once, with
+  both accounts listed in `accounts`.
+- **No indexer.** Everything comes from `getSignaturesForAddress` plus
+  `getTransaction`; `explorerTxUrl` builds the matching explorer link, including
+  `cluster=custom&customUrl=…` for a local validator.
 
 ## The order money path
 
@@ -127,6 +160,7 @@ the package's own `typescript` devDependency to load the `.ts` sources in memory
 | --- | --- |
 | `npm run typecheck` | The whole public surface compiles under `strict` |
 | `npm run check:discriminators` | Grounded names equal `lib.rs`, pending names are pending, all digests hash snake_case |
+| `npm run check:history` | History retrieval against a fake connection: provenance, dedupe, reverted transactions, hostile logs, endpoint guards, zero network |
 | `npm run check:fixtures` | Account codecs match the generated IDL field by field, consume the whole account, and stay append-only on enums; the grounded builders match their `#[derive(Accounts)]` struct in account and signer count; the error table equals `errors.rs` name by name and number by number; every event decoder matches `events.rs` and its discriminator matches the IDL; provisional codecs match spec 003 §5 |
 
 ### The checks read the committed program, not the working tree
