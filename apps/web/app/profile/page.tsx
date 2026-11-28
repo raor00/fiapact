@@ -17,6 +17,7 @@ import { ProfileAnalysis } from "../../components/profile/profile-analysis";
 import { getChainAdapter } from "../../lib/chain/adapter";
 import { getConfig } from "../../lib/chain/cluster";
 import { explorerAddressUrl, explorerTxUrl, clusterLabel } from "../../lib/chain/explorer";
+import { PILOT_MODE } from "../../lib/honesty-labels";
 import { formatUsdc, truncateRef } from "../../lib/chain/format";
 import { deriveConfigAddress } from "../../lib/profile-level/pda";
 import type {
@@ -29,8 +30,7 @@ import type {
 
 export const metadata = {
   title: "Análisis de perfil y nivel — Fiapact",
-  description:
-    "Cada entrada que decide el nivel del comercio, con su comprobante en la cadena. Datos de prueba.",
+  description: `Cada entrada que decide el nivel del comercio, con su comprobante en la cadena. ${PILOT_MODE}.`,
 };
 
 type VerifierSeeds = {
@@ -188,7 +188,7 @@ function buildFactors(input: {
       label: "Atestación KYB / KYC",
       value: `${counters.kycAttested ? "Vigente" : "Pendiente"} · ${counters.verification.toUpperCase()} · nivel ${counters.tier}`,
       effect:
-        "Habilita operar; vence en hora America/Caracas. Screening simulado · piloto, sin datos personales en cadena.",
+        "Habilita operar; vence en hora America/Caracas. Screening · piloto, sin datos personales en cadena.",
       ...proof(latest, ["AttestationIssued"], cluster, "Sin atestación en la ventana leída"),
       proofNote: `referencia salteada: ${truncateRef(counters.verificationHashHex, 10, 6)}`,
       tone: counters.kycAttested ? "ok" : "warn",
@@ -293,7 +293,7 @@ export default async function ProfilePage() {
           profileHref: accountHref,
           ownerRef: profile.ownerRef ?? profile.accountRef ?? null,
           screeningLabel:
-            "Screening simulado · piloto (sin datos personales en cadena). Cada fila muestra el campo de la cuenta, el efecto que aplica el programa y el comprobante público.",
+            `Screening · piloto (sin datos personales en cadena). Cada fila muestra el campo de la cuenta, el efecto que aplica el programa y el comprobante público.`,
         } satisfies ProfileAnalysisView;
       })()
     : null;

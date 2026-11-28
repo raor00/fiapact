@@ -22,9 +22,9 @@ export function LoginForm() {
         }}
         aria-labelledby="acceso"
       >
-        <h2 id="acceso">Acceso demo (simulado)</h2>
+        <h2 id="acceso">Acceso demo (piloto)</h2>
         <p className="tiny muted">
-          En el piloto este paso es simulado: no se envía ningún correo y no se guarda la dirección.
+          En el piloto este paso no envía ningún correo y no guarda la dirección.
         </p>
         <div className="field">
           <label className="label" htmlFor="email">

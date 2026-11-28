@@ -4,6 +4,7 @@
  */
 
 import type { OrderState, PactState } from "../lib/chain/types";
+import { PILOT_LC, PILOT_MODE } from "../lib/honesty-labels";
 
 const PACT_LABELS: Record<PactState, { text: string; tone: string }> = {
   Draft: { text: "En revisión", tone: "pill" },
@@ -39,13 +40,13 @@ export function OrderStatePill({ state }: { state: OrderState }) {
 export function VerifiedPill({ verified, label }: { verified: boolean; label: string }) {
   return (
     <span className={verified ? "pill pill-ok" : "pill pill-warn"}>
-      {verified ? "Verificado · simulado" : `${label} · pendiente`}
+      {verified ? `Verificado · ${PILOT_LC}` : `${label} · pendiente`}
     </span>
   );
 }
 
 export function FixturePill() {
-  return <span className="pill">Dato de prueba</span>;
+  return <span className="pill">{PILOT_MODE}</span>;
 }
 
 export function AgentPill() {

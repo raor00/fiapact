@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { OpsShell } from "../../components/site-shell";
 import { getChainAdapter } from "../../lib/chain/adapter";
+import { PILOT, PILOT_LC } from "../../lib/honesty-labels";
 import { LoginForm } from "./login-form";
 
 export const metadata = {
@@ -26,7 +27,7 @@ export default async function LoginPage() {
             pantalla de «conectar».
           </p>
         </div>
-        <span className="pill pill-ok">Screening simulado · fail-closed</span>
+        <span className="pill pill-ok">Screening {PILOT_LC} · fail-closed</span>
       </div>
 
       <div className="grid grid-2">
@@ -35,7 +36,7 @@ export default async function LoginPage() {
         <section className="card" aria-labelledby="kyc">
           <div className="card-head">
             <h2 id="kyc">Tu verificación</h2>
-            <span className="pill">simulado</span>
+            <span className="pill">{PILOT}</span>
           </div>
           <dl className="kv">
             <dt>Fondeador</dt>
@@ -45,7 +46,7 @@ export default async function LoginPage() {
             </dd>
             <dt>Identidad (KYC)</dt>
             <dd>
-              <span className="pill pill-ok">Verificado · simulado</span>
+              <span className="pill pill-ok">Verificado · {PILOT_LC}</span>
             </dd>
             <dt>Sanciones y PEP</dt>
             <dd>{funder.screeningNote}</dd>
@@ -53,8 +54,9 @@ export default async function LoginPage() {
             <dd>Un Pact por comercio; nunca una bolsa común</dd>
           </dl>
           <p className="tiny muted">
-            El resultado real de KYC/AML y sanciones es un servicio simulado en este piloto. No se
-            publica ningún dato personal: solo indicadores y referencias salteadas.
+            KYC/AML y sanciones no consultan a un proveedor real en este piloto: el resultado se
+            marca «Piloto». No se publica ningún dato personal: solo indicadores y referencias
+            salteadas.
           </p>
           <p className="tiny muted" style={{ margin: 0 }}>
             <Link href="/funder">Continuar a los Pacts disponibles</Link>

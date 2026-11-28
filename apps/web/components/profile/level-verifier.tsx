@@ -13,8 +13,8 @@
  *  1. mainnet is refused before any byte leaves the browser;
  *  2. an unreachable endpoint, an empty account or a missing profile prints an
  *     honest "No se pudo verificar: …" — never a green pill;
- *  3. the fixture snapshot is always stamped `SIMULADO · DATOS DE PRUEBA`, and a
- *     local rule projection is always stamped `SIMULADO · SOLO EN TU NAVEGADOR`.
+ *  3. the fixture snapshot is always stamped `PILOTO · LECTURA DEL FIXTURE`, and a
+ *     local rule projection is always stamped `PILOTO · SOLO EN TU NAVEGADOR`.
  */
 
 import { useMemo, useState } from "react";
@@ -33,6 +33,7 @@ import {
   type LevelVerification,
 } from "../../lib/profile-level/verify-level";
 import { formatUsdc } from "../../lib/chain/format";
+import { PILOT, PILOT_LC, PILOT_UPPER } from "../../lib/honesty-labels";
 import p from "./profile.module.css";
 
 type Props = {
@@ -58,7 +59,7 @@ function chipTone(ok: boolean | null, simulated: boolean): "ok" | "alert" | "war
 
 function chipLabel(proof: LevelVerification["proofs"][number], simulated: boolean): string {
   if (proof.ok === null) return "SIN VEREDICTO";
-  if (simulated) return proof.ok ? "SIMULADO · COINCIDE" : "SIMULADO · NO COINCIDE";
+  if (simulated) return proof.ok ? `${PILOT_UPPER} · COINCIDE` : `${PILOT_UPPER} · NO COINCIDE`;
   if (proof.id === "level-replay") {
     return proof.ok ? "COINCIDE · NIVEL VERIFICADO" : "NO COINCIDE · NIVEL NO COINCIDE";
   }
@@ -143,7 +144,7 @@ export function LevelVerifier({
     if (verdict === "coincide") {
       return {
         tone: simulated ? ("warn" as const) : ("ok" as const),
-        label: simulated ? "SIMULADO · COINCIDE" : "COINCIDE · NIVEL VERIFICADO",
+        label: simulated ? `${PILOT_UPPER} · COINCIDE` : "COINCIDE · NIVEL VERIFICADO",
         detail: simulated
           ? "Los datos del fixture cuadran consigo mismos. Esto no es una lectura del clúster."
           : "Las pruebas pasaron sobre bytes leídos del clúster en este navegador.",
@@ -225,7 +226,7 @@ export function LevelVerifier({
           {phase === "running" ? "Consultando…" : `Verificar nivel directo en ${clusterLabel}`}
         </button>
         <button type="button" className="ghost" onClick={runFixture} disabled={phase === "running"}>
-          Probar con datos del fixture (Simulado)
+          Probar con datos del fixture ({PILOT})
         </button>
       </div>
 
@@ -237,7 +238,7 @@ export function LevelVerifier({
               data-tone={simulated ? "sim" : result.error ? "alert" : "live"}
             >
               {simulated
-                ? "SIMULADO · DATOS DE PRUEBA"
+                ? `${PILOT_UPPER} · LECTURA DEL FIXTURE`
                 : result.error
                   ? "LECTURA FALLIDA · SIN VEREDICTO"
                   : `${CLUSTER_UPPER[result.cluster]} EN VIVO · DIRECTO DESDE TU NAVEGADOR`}
@@ -310,9 +311,9 @@ export function LevelVerifier({
       {/* ---------------------------------------------------- simulator --- */}
       <div className={p.simulator}>
         <div className={p.simulatorHead}>
-          <h3 className={p.simulatorTitle}>Simulador de reglas</h3>
+          <h3 className={p.simulatorTitle}>Reglas en tu navegador</h3>
           <span className={p.badge} data-tone="sim">
-            SIMULADO · SOLO EN TU NAVEGADOR · NO MODIFICA LA CADENA
+            {PILOT_UPPER} · SOLO EN TU NAVEGADOR · NO MODIFICA LA CADENA
           </span>
         </div>
         <p className={p.sectionLede}>
@@ -325,7 +326,7 @@ export function LevelVerifier({
             type="button"
             onClick={() => simulate("on-time-payment")}
             disabled={!profile}
-            aria-describedby={!profile ? "simulador-sin-lectura" : undefined}
+            aria-describedby={!profile ? "probador-sin-lectura" : undefined}
           >
             Simular pago a tiempo
           </button>
@@ -333,7 +334,7 @@ export function LevelVerifier({
             type="button"
             onClick={() => simulate("late-close")}
             disabled={!profile}
-            aria-describedby={!profile ? "simulador-sin-lectura" : undefined}
+            aria-describedby={!profile ? "probador-sin-lectura" : undefined}
           >
             Simular cierre atrasado
           </button>
@@ -341,7 +342,7 @@ export function LevelVerifier({
             type="button"
             onClick={() => simulate("default")}
             disabled={!profile}
-            aria-describedby={!profile ? "simulador-sin-lectura" : undefined}
+            aria-describedby={!profile ? "probador-sin-lectura" : undefined}
           >
             Simular incumplimiento
           </button>
@@ -351,9 +352,9 @@ export function LevelVerifier({
         </div>
 
         {!profile ? (
-          <p className={p.sectionLede} id="simulador-sin-lectura" style={{ margin: 0 }}>
+          <p className={p.sectionLede} id="probador-sin-lectura" style={{ margin: 0 }}>
             Primero lee el nivel: la proyección se compara contra la cuenta que acabas de leer. Un
-            veredicto simulado del fixture también sirve, y la comparación se marca como tal.
+            veredicto de {PILOT_LC} del fixture también sirve, y la comparación se marca como tal.
           </p>
         ) : null}
 

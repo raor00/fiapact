@@ -18,6 +18,7 @@ import {
   PILOT_REPEATED_CAP_BASE_UNITS,
 } from "../../lib/profile-level/rules";
 import { formatUsdc } from "../../lib/chain/format";
+import { PILOT_LC } from "../../lib/honesty-labels";
 import type { ClusterInfo, ProfileAnalysisView } from "../../lib/chain/types";
 import p from "./profile.module.css";
 
@@ -37,7 +38,7 @@ const LINE_LABEL: Record<ProfileAnalysisView["lineState"], string> = {
 const TRANSPARENCY_NOTES = [
   "Cierre atrasado: el evento DayClosed sí publica on_time, así que un cierre tardío también se ve en los eventos; el contador se lee además directo de la cuenta MerchantProfile, como segunda fuente independiente.",
   "Evaluación: el evento PactEvaluated no publica eligible, así que la elegibilidad se reconstruye desde la liberación por confirmación, el cierre a tiempo y las disputas perdidas. No se copia de un campo que no existe.",
-  "Atestación: la verificación de identidad y sanciones es simulada y está rotulada; lo que se guarda es una referencia salteada, nunca el documento.",
+  "Atestación: la verificación de identidad y sanciones la resuelve el piloto y está rotulada; lo que se guarda es una referencia salteada, nunca el documento.",
 ];
 
 function CapRow({
@@ -136,7 +137,7 @@ export function ProfileAnalysis({
               aplica y el comprobante que cualquiera puede abrir.
             </p>
           </div>
-          <span className="pill pill-accent">Screening simulado · piloto</span>
+          <span className="pill pill-accent">Screening · {PILOT_LC}</span>
         </div>
 
         <div className="table-wrap">

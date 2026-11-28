@@ -32,12 +32,14 @@ const BORROWER_SIMULATED =
 const BORROWER_UNSIGNED =
   "Tu pedido quedó preparado, pero falta tu confirmación y el piloto todavía no la habilita. No se movió dinero.";
 
+import { PILOT } from "../lib/honesty-labels";
+
 /**
  * Badge per status. Never collapse `rejected`/`unsigned` into "Enviado": that is
  * exactly the lie this component exists to prevent (spec 006 C1).
  */
 const STATUS_BADGE: Record<string, string> = {
-  simulated: "Simulado",
+  simulated: PILOT,
   unsigned: "Preparado, sin firma",
   submitted: "Enviado",
   rejected: "Rechazado",
