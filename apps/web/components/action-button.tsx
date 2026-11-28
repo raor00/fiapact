@@ -12,6 +12,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { getChainAdapter } from "../lib/chain/adapter";
+import { emitSimulatedResult } from "../lib/dynamic/action-feedback";
 import type { ActionResult, ChainAction } from "../lib/chain/types";
 
 type Props = {
@@ -72,6 +73,10 @@ export function ActionButton({
       const next = await adapter.submit(action);
       setResult(next);
       onResult?.(next);
+      // Spec 009 D1: in fixture mode the bus has no chain to listen to, so the
+      // adapter answer is the only honest source. Only `simulated` travels;
+      // `unsigned` and `rejected` change no state and must not move the UI.
+      emitSimulatedResult(next);
     } catch (cause) {
       setError(
         audience === "borrower"
