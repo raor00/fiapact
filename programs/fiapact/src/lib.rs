@@ -171,6 +171,14 @@ pub mod fiapact {
         market.max_order_lines = max_order_lines;
         market.bump = ctx.bumps.market_config;
 
+        emit!(MarketInitialized {
+            ship_window_secs,
+            confirm_window_secs,
+            dispute_window_secs,
+            max_order_lines,
+            at: Clock::get()?.unix_timestamp,
+        });
+
         Ok(())
     }
 

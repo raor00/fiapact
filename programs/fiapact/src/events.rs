@@ -248,3 +248,104 @@ pub struct LineLocked {
     pub merchant: Pubkey,
     pub at: i64,
 }
+
+/// v5 (spec 003 §12, event 21): the market config was created.
+#[event]
+pub struct MarketInitialized {
+    pub ship_window_secs: i64,
+    pub confirm_window_secs: i64,
+    pub dispute_window_secs: i64,
+    pub max_order_lines: u8,
+    pub at: i64,
+}
+
+/// v5: a borrower opened a single-line purchase order and reserved listing qty.
+#[event]
+pub struct OrderPlaced {
+    pub order: Pubkey,
+    pub merchant: Pubkey,
+    pub supplier: Pubkey,
+    pub pact: Option<Pubkey>,
+    pub listing: Pubkey,
+    pub listing_version: u32,
+    pub qty: u32,
+    pub unit_price: u64,
+    pub total: u64,
+    pub lines_hash: [u8; 32],
+    /// 0 borrower, 1 restock agent.
+    pub origin: u8,
+    pub at: i64,
+}
+
+/// v5: the funded Pact escrow moved into the order vault.
+#[event]
+pub struct OrderEscrowed {
+    pub order: Pubkey,
+    pub pact: Option<Pubkey>,
+    pub amount: u64,
+    pub ship_by: i64,
+    pub at: i64,
+}
+
+/// v5: the supplier shipped, with a hash as its only evidence.
+#[event]
+pub struct OrderShipped {
+    pub order: Pubkey,
+    pub supplier: Pubkey,
+    pub shipment_hash: [u8; 32],
+    pub confirm_by: i64,
+    pub at: i64,
+}
+
+/// v5: the borrower confirmed delivery.
+#[event]
+pub struct DeliveryConfirmed {
+    pub order: Pubkey,
+    pub merchant: Pubkey,
+    pub evidence_hash: [u8; 32],
+    pub at: i64,
+}
+
+/// v5: order money left the order vault for the supplier settlement account.
+#[event]
+pub struct EscrowReleased {
+    pub order: Pubkey,
+    pub pact: Option<Pubkey>,
+    pub supplier: Pubkey,
+    pub amount: u64,
+    /// True only when the borrower itself confirmed delivery (spec review §3.5).
+    pub by_confirmation: bool,
+    pub at: i64,
+}
+
+/// v5: order money went back to the funder through the Pact vault.
+#[event]
+pub struct OrderRefunded {
+    pub order: Pubkey,
+    pub pact: Option<Pubkey>,
+    pub funder: Pubkey,
+    pub amount: u64,
+    pub at: i64,
+}
+
+/// v5: the borrower opened a dispute on a shipped order.
+#[event]
+pub struct DisputeOpened {
+    pub order: Pubkey,
+    pub merchant: Pubkey,
+    pub reason: u8,
+    pub evidence_hash: [u8; 32],
+    pub at: i64,
+}
+
+/// v5: an officer resolved a dispute all-or-nothing.
+#[event]
+pub struct DisputeResolved {
+    pub order: Pubkey,
+    pub merchant: Pubkey,
+    /// `0` refunded the funder, `10000` released to the supplier.
+    pub supplier_bps: u16,
+    pub resolution_hash: [u8; 32],
+    pub by: Pubkey,
+    pub at: i64,
+}

@@ -443,6 +443,48 @@ pub enum RestockFunding {
     PactLine,
 }
 
+/// How a dispute ended (spec 003 §5.4, spec review §3.5). Appended type.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum DisputeResolution {
+    /// No decision yet.
+    None,
+    /// The borrower won: every unit of the order went back to the funder.
+    Refunded,
+    /// The supplier won: every unit of the order was released.
+    Released,
+}
+
+/// One dispute over one purchase order (spec 003 §5.4). No PII: hashes only.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub struct DisputeRecord {
+    /// 0 none, 1 borrower. Supplier-opened disputes are cut (spec review §3.5).
+    pub opened_by: u8,
+    pub reason: DisputeReason,
+    pub evidence_hash: [u8; 32],
+    pub opened_at: i64,
+    pub resolution: DisputeResolution,
+    /// `0` refunded the funder, `10000` released to the supplier, and nothing in
+    /// between is accepted (spec review §3.5).
+    pub supplier_bps: u16,
+    /// Officer that resolved it; all zeros while the dispute is open.
+    pub resolver: Pubkey,
+    pub resolution_hash: [u8; 32],
+}
+
+impl DisputeRecord {
+    /// The empty record: no dispute was ever opened on this order.
+    pub const UNSET: DisputeRecord = DisputeRecord {
+        opened_by: 0,
+        reason: DisputeReason::Other,
+        evidence_hash: [0u8; 32],
+        opened_at: 0,
+        resolution: DisputeResolution::None,
+        supplier_bps: 0,
+        resolver: Pubkey::new_from_array([0u8; 32]),
+        resolution_hash: [0u8; 32],
+    };
+}
+
 /// Market-wide configuration, separate from the v3 `Config` on purpose
 /// (spec 003 §5.1: adding fields to the deployed `Config` would be a layout break).
 ///
@@ -459,13 +501,15 @@ pub struct MarketConfig {
     pub dispute_window_secs: i64,
     /// Global kill switch for every restock agent.
     pub agents_paused: bool,
-    /// Maximum lines per purchase order; 4 in the MVP.
+    /// Maximum lines per purchase order. The MVP catalog is single-line
+    /// (spec review §3.5); `create_order` enforces exactly this value.
     pub max_order_lines: u8,
     pub bump: u8,
 }
 
-/// Maximum order lines the MVP accepts (spec 003 §5.1).
-pub const MAX_ORDER_LINES: u8 = 4;
+/// Maximum order lines the MVP accepts: one (spec review §3.5). Multi-line
+/// orders are roadmap, so the program rejects any other configured value.
+pub const MAX_ORDER_LINES: u8 = 1;
 
 /// What an officer does to a line (spec review §3.3).
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
@@ -533,6 +577,120 @@ pub struct SupplierProfile {
     pub bump: u8,
 }
 
+/// One purchase order for one listing (spec 003 §5.4, single-line verdict of
+/// spec review §3.5). The single line is inlined: `listing`, `listing_version`,
+/// `qty` and `unit_price`. There is no lines array and no `remaining_accounts`.
+///
+/// Seeds: `["po", merchant_owner, po_index.to_le_bytes()]`
+#[account]
+#[derive(InitSpace)]
+pub struct PurchaseOrder {
+    /// Borrower that owns the order and is the only account allowed to confirm,
+    /// dispute or (through the crank) receive the goods.
+    pub merchant: Pubkey,
+    /// Supplier wallet that signs `mark_shipped`. Copied from the profile.
+    pub supplier: Pubkey,
+    /// Copied from `SupplierProfile.settlement` at creation: the only release
+    /// destination this order will ever accept.
+    pub supplier_settlement: Pubkey,
+    /// The catalog Pact this order was opened for. `None` is reserved for the
+    /// restock agent path (WU-3).
+    pub pact: Option<Pubkey>,
+    pub origin: OrderOrigin,
+    /// Where a refund returns the money. For a catalog order this is the Pact
+    /// vault, and the Pact vault hands it to the funder in the same instruction.
+    pub source_vault: Pubkey,
+    // ---- the single line (spec review §3.5) ----
+    pub listing: Pubkey,
+    /// Listing version this order was priced at. A later price change never
+    /// rewrites an open order.
+    pub listing_version: u32,
+    pub qty: u32,
+    /// Copied price per unit, stablecoin base units.
+    pub unit_price: u64,
+    /// `sha256(listing || listing_version || qty || unit_price)`, 48-byte
+    /// preimage. It must equal `Pact.invoice_hash` for a catalog order.
+    pub lines_hash: [u8; 32],
+    /// `qty * unit_price`, checked math.
+    pub total: u64,
+    pub state: OrderState,
+    pub created_at: i64,
+    pub escrowed_at: i64,
+    pub shipped_at: i64,
+    pub closed_at: i64,
+    /// Ship deadline: escrow time plus `min(lead_time_hours, ship window)`.
+    pub ship_by: i64,
+    /// Confirm-or-dispute deadline, set by `mark_shipped`; 0 before shipping.
+    pub confirm_by: i64,
+    /// Supplier's shipment proof hash; all zeros means none supplied.
+    pub shipment_hash: [u8; 32],
+    /// Borrower's delivery proof hash; all zeros means none supplied.
+    pub evidence_hash: [u8; 32],
+    /// Units actually released to the supplier.
+    pub released_amount: u64,
+    /// Units actually refunded to the funder.
+    pub refunded_amount: u64,
+    /// True only when the borrower itself confirmed delivery. A release through
+    /// the confirm-window timeout or a dispute never sets it (spec review §3.5),
+    /// and `evaluate_pact` only levels up on this flag.
+    pub released_by_confirmation: bool,
+    /// Per-borrower index used as the PDA seed, copied from `po_count`.
+    pub po_index: u32,
+    pub dispute: DisputeRecord,
+    pub bump: u8,
+    pub vault_bump: u8,
+}
+
+/// Units a borrower holds, per listing (spec 003 §5.5). Created by the first
+/// confirmed delivery and consumed by the restock agent in WU-3.
+///
+/// Seeds: `["inventory", merchant_owner, listing]`
+#[account]
+#[derive(InitSpace)]
+pub struct InventoryPosition {
+    pub borrower: Pubkey,
+    pub listing: Pubkey,
+    /// Units delivered and not yet sold.
+    pub on_hand: u32,
+    /// Units sold since the last restock order.
+    pub sold_since_restock: u32,
+    /// Same counter, verified-sales only, so a policy with
+    /// `require_verified_sales` can cap a reorder honestly (spec review §3.6).
+    pub sold_verified_since_restock: u32,
+    /// Lifetime units sold through rail A (QR / Solana Pay receipt).
+    pub sold_verified: u64,
+    /// Lifetime units declared through rail B (Pago Movil / cash).
+    pub sold_declared: u64,
+    /// Lifetime units confirmed as delivered.
+    pub delivered_total: u64,
+    /// Sales recorded beyond what was delivered, a red flag on the audit page.
+    pub oversold: u32,
+    /// Units in orders that are escrowed or shipped, so a reorder cannot double
+    /// count them.
+    pub open_order_qty: u32,
+    pub bump: u8,
+}
+
+/// Canonical single-line order hash (spec review §3.5):
+/// `sha256(listing || listing_version_le || qty_le || unit_price_le)`.
+///
+/// 48-byte preimage, identical on chain and in the SDK/audit reader, so a
+/// catalog Pact proves from the hash alone which line it funds.
+pub fn order_lines_hash(
+    listing: Pubkey,
+    listing_version: u32,
+    qty: u32,
+    unit_price: u64,
+) -> [u8; 32] {
+    solana_sha256_hasher::hashv(&[
+        listing.as_ref(),
+        &listing_version.to_le_bytes(),
+        &qty.to_le_bytes(),
+        &unit_price.to_le_bytes(),
+    ])
+    .to_bytes()
+}
+
 #[cfg(test)]
 mod enum_index_tests {
     //! Enum indexes are append-only (spec 003 §5). These assertions are the guard:
@@ -566,5 +724,40 @@ mod enum_index_tests {
         assert_eq!(CloseState::Open as u8, 0);
         assert_eq!(CloseState::Settled as u8, 1);
         assert_eq!(CloseState::Overdue as u8, 2);
+    }
+
+    #[test]
+    fn market_enums_are_stable() {
+        assert_eq!(OrderState::Draft as u8, 0);
+        assert_eq!(OrderState::Escrowed as u8, 1);
+        assert_eq!(OrderState::Shipped as u8, 2);
+        assert_eq!(OrderState::Released as u8, 3);
+        assert_eq!(OrderState::Disputed as u8, 4);
+        assert_eq!(OrderState::Refunded as u8, 5);
+        assert_eq!(OrderState::Split as u8, 6);
+        assert_eq!(OrderState::Cancelled as u8, 7);
+        assert_eq!(OrderOrigin::Borrower as u8, 0);
+        assert_eq!(OrderOrigin::RestockAgent as u8, 1);
+        assert_eq!(DisputeResolution::None as u8, 0);
+        assert_eq!(DisputeResolution::Refunded as u8, 1);
+        assert_eq!(DisputeResolution::Released as u8, 2);
+        assert_eq!(MAX_ORDER_LINES, 1);
+    }
+
+    #[test]
+    fn order_lines_hash_is_the_canonical_48_byte_preimage() {
+        // Fixed vector: the SDK and the audit page must produce the same digest.
+        let listing = Pubkey::new_from_array([7u8; 32]);
+        let preimage: [u8; 48] = {
+            let mut data = [0u8; 48];
+            data[0..32].copy_from_slice(listing.as_ref());
+            data[32..36].copy_from_slice(&3u32.to_le_bytes());
+            data[36..40].copy_from_slice(&40u32.to_le_bytes());
+            data[40..48].copy_from_slice(&2_500_000u64.to_le_bytes());
+            data
+        };
+
+        let expected = solana_sha256_hasher::hash(&preimage).to_bytes();
+        assert_eq!(order_lines_hash(listing, 3, 40, 2_500_000), expected);
     }
 }

@@ -27,6 +27,10 @@ idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 # account must be created on first use and loaded afterwards.
 anchor-lang = { workspace = true, features = ["init-if-needed"] }
 anchor-spl = { workspace = true }
+# sha256 of the canonical order-line preimage. Anchor 1.2.2's `solana_program`
+# facade no longer re-exports `hash`, and this is the same hasher the runtime
+# syscall uses on chain, so the digest is identical on chain and off chain.
+solana-sha256-hasher = "3"
 
 [dev-dependencies]
 # TODO: solana-program-test / litesvm harness goes here after GO.
