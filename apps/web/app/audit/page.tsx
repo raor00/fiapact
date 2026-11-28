@@ -10,6 +10,7 @@
 
 import { MoneyTrailDock } from "../../components/dynamic/money-trail-dock";
 import { OpsShell } from "../../components/site-shell";
+import Link from "next/link";
 import { TelemetryStrip } from "../../components/audit/telemetry-strip";
 import { getChainAdapter } from "../../lib/chain/adapter";
 import { getConfig } from "../../lib/chain/cluster";
@@ -243,6 +244,14 @@ export default async function AuditPage() {
               {payload.disclosure}
             </p>
             {caveat ? <p className="notice notice-warn tiny">{caveat}</p> : null}
+            <div className="row" style={{ marginTop: "var(--space-4)" }}>
+              <Link className="button accent" href="/profile#verificar-nivel">
+                Verificar nivel directo en {cluster.cluster}
+              </Link>
+              <Link className="button ghost" href="/profile">
+                Análisis de perfil y nivel
+              </Link>
+            </div>
           </div>
         </section>
 

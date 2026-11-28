@@ -45,6 +45,7 @@ export function OpsDemoBar({
 
 const OPS_LINKS: { href: string; label: string }[] = [
   { href: "/audit", label: "Auditoría" },
+  { href: "/profile", label: "Perfil y nivel" },
   { href: "/funder", label: "Fondeador" },
   { href: "/supplier", label: "Proveedor" },
   { href: "/officer", label: "Oficial" },

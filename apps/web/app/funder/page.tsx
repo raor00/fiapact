@@ -106,6 +106,9 @@ export default async function FunderPage() {
           <span className="pill pill-ok">{borrower.label} · verificado · screening simulado</span>
           <span className="pill">{CATALOG_SUBTITLE}</span>
           <span className="pill">Dólares digitales de prueba</span>
+          <Link className="arrow-link" href="/profile">
+            Ver análisis de perfil y nivel
+          </Link>
         </div>
       </div>
 
