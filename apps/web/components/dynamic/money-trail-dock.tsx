@@ -48,6 +48,10 @@ type Props = {
   simulated: boolean;
   /** Opens itself once, on the first of these events of the session. */
   openOn?: "OrderEscrowed" | "PactFunded";
+  /** Pop-out route for the recording (spec 009 §6.3); omitted when unavailable. */
+  popOutHref?: string;
+  /** The pop-out route renders the card directly, without the pill. */
+  startExpanded?: boolean;
 };
 
 function readFlag(key: string): string | null {
@@ -84,9 +88,11 @@ export function MoneyTrailDock({
   borrowerStops = [],
   simulated,
   openOn = "OrderEscrowed",
+  popOutHref,
+  startExpanded = false,
 }: Props) {
   const reduced = useReducedMotion();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(startExpanded);
   const [corner, setCorner] = useState<Corner>("top-right");
   const [canDrag, setCanDrag] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -95,13 +101,14 @@ export function MoneyTrailDock({
 
   // Restore what the presenter left behind, after hydration.
   useEffect(() => {
+    if (startExpanded) return;
     setExpanded(readFlag(EXPANDED_KEY) === "open");
     const saved = readFlag(CORNER_KEY);
     if (saved === "top-right" || saved === "top-left" || saved === "bottom-right" || saved === "bottom-left") {
       setCorner(saved);
     }
     setCanDrag(!isPhone() && !reduced);
-  }, [reduced]);
+  }, [reduced, startExpanded]);
 
   const open = useCallback(() => {
     setExpanded(true);
@@ -224,6 +231,21 @@ export function MoneyTrailDock({
           <p className={styles.dockStage} style={{ margin: "var(--space-3) 0 0" }}>
             {simulated ? "Simulado · datos de prueba" : "Leído del programa en el clúster configurado"}
           </p>
+
+          {popOutHref ? (
+            <p style={{ margin: "var(--space-2) 0 0" }}>
+              <button
+                type="button"
+                className={styles.toastProof}
+                style={{ background: "none", border: 0, padding: 0, cursor: "pointer", font: "inherit" }}
+                onClick={() => {
+                  window.open(popOutHref, "fiapact-trail", "popup,width=420,height=680");
+                }}
+              >
+                Abrir en ventana aparte
+              </button>
+            </p>
+          ) : null}
         </div>
       ) : (
         <button

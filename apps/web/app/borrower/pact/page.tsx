@@ -3,6 +3,7 @@
  */
 
 import Link from "next/link";
+import { LevelUpDialog } from "../../../components/dynamic/level-up-dialog";
 import { MoneyTrailDock } from "../../../components/dynamic/money-trail-dock";
 import { getChainAdapter } from "../../../lib/chain/adapter";
 import { PactPanel } from "./pact-panel";
@@ -84,6 +85,8 @@ export default async function BorrowerPactPage() {
         }
         levelUp={profile.levelUp}
       />
+
+      <LevelUpDialog levelUp={profile.levelUp} />
 
       <MoneyTrailDock
         variant="borrower"

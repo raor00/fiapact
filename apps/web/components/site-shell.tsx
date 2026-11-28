@@ -8,6 +8,7 @@
 
 import Link from "next/link";
 import { NavLinks } from "./nav-links";
+import { RoleHopper } from "./dynamic/role-hopper";
 import { ProvenanceBar } from "./provenance-bar";
 import { getConfig } from "../lib/chain/cluster";
 import type { ClusterName } from "../lib/chain/types";
@@ -115,6 +116,9 @@ export function OpsShell({
         {children}
       </main>
       <SiteFooter mode={config.mode} />
+      {/* Presenter aid only: renders nothing unless `?director=1` is set. Never
+          mounted in the borrower layout, which stays isolated and jargon-free. */}
+      <RoleHopper />
     </>
   );
 }

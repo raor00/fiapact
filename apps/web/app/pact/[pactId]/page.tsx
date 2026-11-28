@@ -632,6 +632,7 @@ export default async function PactDetailPage({ params }: Props) {
         outstandingBaseUnits={detail.outstandingBaseUnits}
         stops={dockStops}
         simulated={config.mode === "fixture"}
+        popOutHref={`/pact/${detail.summary.pactRef}/trail`}
       />
 
       <div className="disclosure">
