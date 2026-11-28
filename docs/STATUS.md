@@ -37,6 +37,87 @@ Commands, order and evidence: `specs/010-devnet-release-runbook.md` (§1–§8).
 
 ---
 
+## Devnet demo seed (2026-11-28, **pilot**) — partial trail, one step blocked
+
+Seeded with `scripts/seed-catalog.ts --send` and driven with
+`scripts/demo-catalog.ts --send` (§8 of the runbook). Everything below is test data
+on devnet: Carmen, Luis and Aurora are fictional personas, and the token is a
+**test USDC mint (devnet, Fiapact-controlled, no value)** — never Circle USDC.
+
+| Item | Value |
+| --- | --- |
+| Test USDC mint | `69yTtRFPzaYSKza53J65FP4nwUy9x6nrj1NM5tWFhvdH` (6 decimals, mint authority = `F93B9DZ…`) — created with signature `58Gu9tHaAUAqXAK5Lx5avF3aaDUqRMPTLoR7LseZBaoieqfMSubqedzxnuNm7ZTtziAGZiXBoR52mk66yw8RMhke` |
+| Officer / platform authority | `F93B9DZgiWS6mYr5mcjCncMuVqMpAUaHBL6oduRZsSjg` (CLI wallet) |
+| Test tokens minted | US$1,500.00 to Luis (`2vAhN1hwVeRDQQMRkpAp7BkwHkVQkeWaCMJiAWKecVrD2zNz2LjtWh3j1Jj75xDSdkJ8FccWwXnF6LSTM6vDHQF8`) and to Carmen (`47ZeVADuSKnMBUhui2TRfJqY9qr3LKgYfhM2anDTviANoYhjgsdAjhtgjq3oNNgKexUFT5E5BQ4bPG9AsLcwykAw`) |
+
+Demo actors — **public keys only**; the key files live in `~/.config/solana/`, mode
+`600`, and never enter the repository:
+
+| Actor | Public key | Funded | Funding signature |
+| --- | --- | --- | --- |
+| Aurora (fictional supplier) | `B8v37d6hX57RPUyx57YZaG6JSrcn81iu2EhCtCzbGBTj` | 0.3 SOL | `51VUKCKeQkanri4xbvWwCovmVCoCucLdife5c8JPc46wA5fV2UJ4hL2TjQV7iAnHtQpGTb8DSd3uMvwoHTocgoPK` |
+| Carmen (fictional borrower) | `3rYP86ysEeGVzu9HjobgyZYGRbNvb36GGKu6fTxM3XSw` | 0.3 SOL | `cRV8hxpf1bMbJ1vGGULVmaDRtP6RRWS1F62n6nFdkLMmSZ2GnxCQDxuSYy9kuep8xFne7hHiSDSMMQ2X1yAjsbo` |
+| Luis (fictional funder) | `DKD2gLJLAt8aAmKZJcDEGY59CFtCycjjoBvQhGeTENSR` | 0.3 SOL | `4h5mcEnRzqLCRqiUue9Me5wMJPhRdQHgEtmYDW6NNRabYNy5JXbgxDGkTx37KqgpoafT9ovXVtMQoNm4o6irUkkM` |
+
+Accounts created by the seed (PDA / ATA → transaction signature):
+
+| Account | Address | Signature |
+| --- | --- | --- |
+| `Config` | `7xHhAvWRqjSohChNkfWkb6ELTqbiuKJZ4gNFx9mjCCYS` | `4cySjoV3xgzxqPvmgN31Lace9BaS4pAaXuwFXAghiuAVfdvV39vQgcw93PvXTgcj2Pmb2ET6Bqu93WTAQRUe9vjd` |
+| `MarketConfig` | `9KFcrVqT3XxY9ugVq3XRHbDJLiB2tFuwJFfMiS7gisQk` | `5ybZXSZK2fUfd6gyomMz786prUJuC4sR8qfJcHstenndcYv6ExAEsGQPRoZyb1F5YKiLZLZijFT1Z9gtENtp53Re` |
+| `SupplierProfile` (Aurora) | `AG7AmHT6oZWzpx2YWmkdHU9MoQDT9wEimSVCwz4d2TUU` | `987MS5mf1sGkeae4N8rzhdMKdWt2Z3tyWQw2V9ZZb9VnLryAvzzdhAvdVdtf8DTWtDkwEzKUnoY8kEbiZKLRZgA` |
+| `Listing` FRS-IP13-SIL (index 0, 40 × US$2.00) | `HopHmf5L46ks2FK6qh2GVH4X7HqPxMp5qH6VnX5Nw1bV` | `3mDRojazU5gTgmKiuuo9XGCREpyh4w1gV44oXqjWsFdVbeFdQUpEb115ff6qqxpWwbHG3FghGbTUDA5GxW3cL6hc` |
+| `MerchantProfile` (Carmen, level 1, cap US$100.00) | `KdcLgNXNfaBZuAq3yHV3Z8jA2Jim1U3KX6hfhovC1ho` | `4ZvdKJN79B2DgqNgLX9obWxusn64PViAMxTSaJAA8xJjMYrNxYNdKzBr1ieinwrUSUDrrcr5U3V9TPuGPnyQedGP` |
+| `FunderProfile` (Luis, US$500.00) | `4k58z4VfQiu24LYupJkE97Ey4SKD7gDrvKAFcH2EvQM5` | `5qQXuwfCTWYZy3gNv9igVi9GuR3hHDEZWBxjfgSJp4rne5p4arrRSJAYBtLyNa4MsCka4CgzHWPA47HAGFBE6aM6` |
+| Aurora settlement ATA | `FxD8yHuJwsFSAFzgSJh4faca9ZUipZZQz8MoEg9tEThU` | created by `--create-atas` (officer paid the rent) |
+| Carmen ATA | `7FnPBkveEkAdvfYHmtawSMaY8QL8trKgjCCaZF4Y57h2` | idem |
+| Luis ATA | `2o5FTqvUVs5JGB6ZBvjz8LW6p2g5b9LR9EJZCJYdW74P` | idem |
+| Fee vault (officer ATA) | `Ak9Qjo3fNh14ABCNR8QMdUewddZyW3vod9URMzH3Zdcd` | idem |
+
+Pilot Pact #1 (`scripts/demo-catalog.ts`, 40 × US$2.00 = US$80.00, `repayBps` 800):
+
+| Step | Result / account | Signature |
+| --- | --- | --- |
+| 1 `create_pact` | `Pact` `3GxNT1DHvCE8Am2kt5kY9z12isnZpSMqXTqLuwt5AQud` | `fxxieWMTeVY3WF4kSGo4JWmygMFytey2XtbFoXyrjBZaXCJ7qtq6dAAgyGAdjVK8Edy1BMZdMvvCYv7xhb2HyJ2` |
+| 2 `create_order` | `PurchaseOrder` `DB3ygG713vnCBqEagL5n27u7QTatiMvvpYWmRELpBMfK` | `3xfvPF9KxMNHyZs5MvgYmKDFCmJujxYu6XGH1kdfYq7Qt5PKhTdDPt2NWjo4sabyTM5fVSjzpYVE87kAGiSwXGVj` |
+| 3 `confirm_terms` | Draft → Listed | `4utobBbqM6XaTSbKshdsotSqSQhxh5BJppj9WGNjLvdMLhgsnxyWme3id6ruxgx5huVMSj68urzGCtUovEXmwX5z` |
+| 4 `fund_pact` | Luis deposits US$80.00 | `5hwbwKdZosRj2tgS8TqqTohLq3YMLdYfWYXamP8nDpcUNb9PkJpU9ZDUMvFruPgSoKmg3xJTfwSb78swpdfRvCGE` |
+| 5 `escrow_order` | Pact vault → order vault, `ship_by` set | `4kdYbuQYYQGsUDLT4ohsf8xWuSVhBLc9o48eMwHZeT9assC6UKq69J9E993CLNUZxywZhWa26AwfcLdvZw3KDQPD` |
+| 6 `mark_shipped` | Aurora, inside the window | `2Z3WmXfnZsUNjtJwmC8HFUkAGVkgpRRgqfGSd5umTWCDoe4bwoQJHo7G8U2PCzrZrAGArwgUMWMVMLtyumm2kfLW` |
+| 7 `confirm_delivery` | escrow released, US$80.00 to Aurora | `FUydZEXcoH862JJDG14VXoNqm91uoxa3jomxSELScGBdtQ57JxEL7mXMTA81hfvUfjVjDQxDJN8fFtFaV7gBXaM` |
+| 8 `record_offchain_sale` (rail B, business date 20261128, US$20.00) | booked | `4fkVyKx9ktTJJ87Qz5QuaZZk5ETdBykgE5yhMRwiMR4Z9FGaYD166UHgLxib6uKVzs5rp8yvfM57TL18JQR3Veci` |
+| 8 `daily_close` | settled US$1.60, `on_time true` | `4BdQk8jZFgkRiLRo2RG8fU4NNLZdu4Pdnmg4Gsex4ijb7Up4KQYR2Eps2G35Sd2SfnTiFwna8dcr3mYbwBa6HWqY` |
+| — `repay_split` (rail A) | **not executed** — see the blocker below | — |
+| — `evaluate_pact` | **not executed** (the driver stops at the failed rail-A step) | — |
+
+State read back from devnet after step 8: Aurora settlement **80.00**, Luis
+**1,421.60**, Carmen **1,498.40**, fee vault **0.00** test USDC (fee is 0 bps, TBD);
+officer wallet **11.945373353 devnet SOL**. The escrow really moved: 80.00 out of the
+Pact vault into Aurora's settlement account.
+
+**Blocker, reported and not worked around.** Rail A needs a payer that is not the
+borrower. Run with the labelled fixture `--simulate-buyer-as-borrower` (Carmen pays
+her own sale), the program rejected `repay_split` with
+`ConstraintDuplicateMutableAccount` (Anchor error 2040, `0x7f8`) because
+`payer_ata` and `merchant_ata` are both mutable accounts of the same token account.
+So a **distinct buyer wallet** is required, and the authorised actor list for this
+seed was exactly `aurora`, `carmen`, `luis`. Consequence today, stated plainly: **no
+`SaleSplit` event, no `PactEvaluated`/`LevelChanged`, and the Pact stays `Repaying`
+with US$78.40 outstanding** — which is what the driver printed. Nothing was faked to
+hide it.
+
+Design values used by the seed (all script defaults, all documented as placeholders,
+none invented here): level ladder US$0/100/250/500/500/500, global Pact cap US$500,
+platform fee 0 bps, windows 120 s / 600 s / 600 s, `max_order_lines` 1.
+
+Presenter environment values (public only, for `.env.local`, which is git-ignored):
+`NEXT_PUBLIC_FIAPACT_MODE`, `NEXT_PUBLIC_FIAPACT_PROGRAM_ID=2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`,
+`NEXT_PUBLIC_SOLANA_CLUSTER=devnet`, `NEXT_PUBLIC_SOLANA_RPC_URL=https://api.devnet.solana.com`,
+`NEXT_PUBLIC_USDC_MINT=69yTtRFPzaYSKza53J65FP4nwUy9x6nrj1NM5tWFhvdH`, plus
+`NEXT_PUBLIC_COCO_RAIL_MODE` and `NEXT_PUBLIC_FIAPACT_DYNAMIC`.
+
+---
+
 ## v4 — borrower generalization (2026-11-27, docs only)
 
 Rafael: *"no es solo bodega, puede ser un emprendedor o personal"*. The docs now
