@@ -10,6 +10,7 @@ import {
   assertNoDuplicateIntent,
   buildIdempotencyKey,
   canTransition,
+  confirmReconciledSettlement,
   createPaymentIntent,
   DUPLICATE_BLOCKING_STATES,
   findDuplicateIntent,
@@ -18,7 +19,9 @@ import {
   guardSupplierPayoutReleased,
   IllegalIntentTransitionError,
   INTENT_TRANSITIONS,
+  interpretLivePayoutOutcome,
   isBlindRetryForbidden,
+  isFinalizedSettlement,
   isTerminalState,
   makeOpaqueReference,
   refreshQuote,
@@ -189,6 +192,66 @@ test("illegal edges throw instead of silently doing nothing", () => {
   assert.throws(
     () => applyTransition(toSubmittedToCoco(), "settled", NOW),
     /illegal PaymentIntent transition: submitted_to_coco -> settled/,
+  );
+});
+
+test("a settled state is a reconciled state and nothing else", () => {
+  // Mapping a live answer never claims a settlement, not even for "confirmed".
+  for (const raw of ["processing", "pending", "in_progress", "confirmed", "success", "completed"]) {
+    const reading = interpretLivePayoutOutcome(raw);
+    assert.equal(reading.final, false, `"${raw}" must not read as final`);
+    assert.equal(reading.reconciliationRequired, true, `"${raw}" still needs a check`);
+    assert.notEqual(reading.state, "settled", `"${raw}" must not propose a settlement`);
+  }
+
+  assert.equal(interpretLivePayoutOutcome("processing").reading, "still_processing");
+  assert.equal(interpretLivePayoutOutcome("processing").state, "submitted_to_coco");
+  assert.equal(interpretLivePayoutOutcome("confirmed").reading, "accepted_not_confirmed");
+  assert.equal(interpretLivePayoutOutcome("refunded").reading, "no_money_moved");
+  assert.equal(interpretLivePayoutOutcome("refunded").state, "coco_escrow_refunded");
+  assert.equal(interpretLivePayoutOutcome("wat").reading, "unrecognized");
+  assert.equal(interpretLivePayoutOutcome("wat").state, "reconciliation_mismatch");
+});
+
+test("only a reconciled reference finalizes a settlement", () => {
+  const escrowed = applyTransition(toSubmittedToCoco(), "coco_escrowed", NOW + 40);
+  assert.equal(isFinalizedSettlement(escrowed), false);
+  assert.equal(isFinalizedSettlement({ state: "simulated_settled" }), false);
+
+  const settled = confirmReconciledSettlement(
+    escrowed,
+    { railReference: "coco-payout-9f2c11", verifiedAtUnix: NOW + 41 },
+    NOW + 42,
+  );
+  assert.equal(settled.state, "settled");
+  assert.equal(settled.cocoPayoutRef, "coco-payout-9f2c11");
+  assert.equal(isFinalizedSettlement(settled), true);
+
+  // Reconciliation is also a legal starting point after a mismatch.
+  const parked = applyNetworkUncertain(escrowed, NOW + 50);
+  assert.equal(
+    confirmReconciledSettlement(parked, { railReference: "coco-payout-9f2c11", verifiedAtUnix: NOW + 51 }, NOW + 52).state,
+    "settled",
+  );
+
+  // A status string, an empty reference or a future timestamp is not evidence.
+  for (const bad of [
+    { railReference: "", verifiedAtUnix: NOW },
+    { railReference: "confirmed", verifiedAtUnix: NOW },
+    { railReference: "0412-123-4567", verifiedAtUnix: NOW },
+    { railReference: "coco-payout-9f2c11", verifiedAtUnix: NOW + 999 },
+  ]) {
+    assert.throws(
+      () => confirmReconciledSettlement(escrowed, bad, NOW + 43),
+      /rail reference|unix second|in the future|raw Pago Movil identifier/,
+      `${JSON.stringify(bad)} must not settle anything`,
+    );
+  }
+
+  // Only the two parked states can settle at all.
+  assert.throws(
+    () => confirmReconciledSettlement(toQuoted(), { railReference: "coco-payout-1", verifiedAtUnix: NOW }, NOW + 44),
+    IllegalIntentTransitionError,
   );
 });
 

@@ -117,8 +117,7 @@ export class SimulatedCocoRailAdapter implements CocoRailAdapter {
   }
 
   /** Primary rail: a customer pays this sale, here, inside Fiapact. */
-  createCustomerCheckout(
-    request: CustomerCheckoutRequest,
+  createCustomerCheckout(    request: CustomerCheckoutRequest,
     existing: readonly PaymentIntent[] = [],
   ): CocoRailResult<PaymentIntent> {
     if (this.mode === "off") {
@@ -238,6 +237,10 @@ export class SimulatedCocoRailAdapter implements CocoRailAdapter {
     return railOk({
       intent: settled,
       simulated: true,
+      // A simulation moves nothing, so it is not a settled payment and there is
+      // nothing to reconcile. Both flags are what a receipt needs to stay honest.
+      finalized: false,
+      reconciliationRequired: false,
       receiptBadge: SIMULATED_RECEIPT_BADGE,
       activityNote: this.noteFor(settled) ?? CHECKOUT_ACTIVITY_NOTE,
     });

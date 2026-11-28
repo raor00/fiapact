@@ -111,6 +111,18 @@ test("the blocked payout path has its own honest sentence", () => {
   assert.equal(copy.CUSTOMER_CHECKOUT_NOTE.includes("simulado"), true);
 });
 
+test("an in-flight payment is never described as done", () => {
+  // The live rail answers "processing" before anything is settled, so the copy has
+  // to be able to say that without implying success or asking for a retry.
+  assert.equal(copy.PROCESSING_NOTE.includes("todavía está en proceso"), true);
+  assert.equal(copy.PROCESSING_NOTE.includes("ni por cobrado"), true);
+  assert.equal(copy.RECONCILIATION_PENDING_NOTE.includes("No se repite el envío"), true);
+
+  for (const text of [copy.PROCESSING_NOTE, copy.RECONCILIATION_PENDING_NOTE]) {
+    assert.equal(/\blisto\b|\bcompletad[oa]\b|\bexitos[oa]\b/i.test(text), false, `must not read as done: ${text}`);
+  }
+});
+
 test("activity notes carry a reference and nothing personal", () => {
   assert.equal(copy.supplierActivityNote("FP-PO1042-1"), "Fiapact · Liquidación pedido FP-PO1042-1");
   assert.equal(copy.borrowerCloseActivityNote("20261128"), "Fiapact · Cierre del día 20261128");

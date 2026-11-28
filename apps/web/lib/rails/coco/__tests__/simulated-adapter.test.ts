@@ -95,6 +95,9 @@ test("a customer checkout settles in a plain browser, with no transport at all",
 
   assert.equal(result.value.intent.state, "simulated_settled");
   assert.equal(result.value.simulated, true);
+  // Nothing moved, so nothing is a settled payment and nothing needs reconciling.
+  assert.equal(result.value.finalized, false);
+  assert.equal(result.value.reconciliationRequired, false);
   assert.equal(result.value.receiptBadge, SIMULATED_RECEIPT_BADGE);
   assert.match(result.value.intent.cocoPayoutRef ?? "", /^sim-coco-[0-9a-f]{12}$/);
   assert.equal(result.value.intent.cocoAnnotationRef, "FP-PO-1042-1");
@@ -235,6 +238,7 @@ test("a malformed checkout is refused without echoing it", () => {
     { ...CHECKOUT, saleRef: "" },
     { ...CHECKOUT, caracasDate: "28/11/2026" },
     { ...CHECKOUT, caracasDate: "" },
+    { ...CHECKOUT, caracasDate: "20261340" },
   ]) {
     const result = rail.createCustomerCheckout(bad);
     assert.equal(result.ok, false, `${JSON.stringify(bad.amountUsdBaseUnits)} must be refused`);

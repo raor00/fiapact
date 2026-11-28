@@ -21,6 +21,7 @@
  */
 
 import type { OrderState } from "../../chain/types";
+import { assertNoRawBeneficiaryPii } from "./beneficiary";
 import { sha256Hex } from "./hash";
 import {
   CocoRailError,
@@ -34,7 +35,13 @@ import {
 /** u64 ceiling: an amount above it can never reach the program. */
 const U64_MAX = 18_446_744_073_709_551_615n;
 
-/** Every edge the diagram in spec 008 §7.3 allows, and nothing else. */
+/** Every edge the diagram in spec 008 §7.3 allows, and nothing else.
+ *
+ * One rule is stronger than the diagram: `settled` is only reached through
+ * `confirmReconciledSettlement`, because a live rail that answers "processing"
+ * has not settled anything yet. The raw edge exists so the sanctioned helper has
+ * an edge to take, not so a caller can take it by hand.
+ */
 export const INTENT_TRANSITIONS: Readonly<Record<PaymentIntentState, readonly PaymentIntentState[]>> = {
   draft: ["quoted", "no_bridge_blocked"],
   quoted: ["quote_expired", "simulated_settled", "awaiting_bridge_approval"],
@@ -253,10 +260,13 @@ export type CreateIntentInput = {
   simulated: boolean;
 };
 
+/** `yyyymmdd` in America/Caracas, with a plausible month and day. */
+const CARACAS_DATE_PATTERN = /^\d{4}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/;
+
 /** A new intent always starts in `draft`, with a deterministic identity. */
 export function createPaymentIntent(input: CreateIntentInput): PaymentIntent {
   const amountUsdBaseUnits = assertBaseUnits(input.amountUsdBaseUnits, "amountUsdBaseUnits");
-  if (!/^\d{8}$/.test(input.caracasDate)) {
+  if (!CARACAS_DATE_PATTERN.test(input.caracasDate)) {
     throw new RangeError(`caracasDate must be yyyymmdd: ${JSON.stringify(input.caracasDate)}`);
   }
   if (!Number.isFinite(input.nowUnix) || input.nowUnix < 0) {
@@ -324,6 +334,154 @@ export function assertNoDuplicateIntent(
  */
 export function applyNetworkUncertain(intent: PaymentIntent, nowUnix: number): PaymentIntent {
   return applyTransition(intent, "reconciliation_mismatch", nowUnix, "NETWORK_UNCERTAIN");
+}
+
+// ---------------------------------------------------------------------------
+// Live outcome honesty
+// ---------------------------------------------------------------------------
+
+/**
+ * What a real rail can answer today. The public documentation describes a payout
+ * that is accepted and then **processed** — not one that is settled on the spot.
+ */
+export const LIVE_PAYOUT_OUTCOMES = [
+  "processing",
+  "confirmed",
+  "rejected",
+  "refunded",
+  "unknown",
+] as const;
+
+export type LivePayoutOutcome = (typeof LIVE_PAYOUT_OUTCOMES)[number];
+
+export type LiveOutcomeReading = {
+  /** The state this answer supports — never `settled`. */
+  state: PaymentIntentState;
+  /** True only when no further verification is needed. Always false here. */
+  final: boolean;
+  /** True when a human or a status query must reconcile before anything closes. */
+  reconciliationRequired: boolean;
+  /** How the raw answer was understood, for a developer footnote. */
+  reading: "still_processing" | "accepted_not_confirmed" | "no_money_moved" | "unrecognized";
+};
+
+/**
+ * Maps a live status string onto a state without ever claiming a settlement.
+ *
+ * A rail that answers "processing" has taken the request and nothing more, so
+ * the reading parks it for reconciliation. Even a "confirmed" string is not
+ * authority: only a reconciled reference, recorded by
+ * `confirmReconciledSettlement`, may finalize an intent.
+ */
+export function interpretLivePayoutOutcome(raw: string): LiveOutcomeReading {
+  const value = (raw ?? "").trim().toLowerCase();
+
+  if (value === "processing" || value === "pending" || value === "in_progress") {
+    return {
+      state: "submitted_to_coco",
+      final: false,
+      reconciliationRequired: true,
+      reading: "still_processing",
+    };
+  }
+
+  if (value === "confirmed" || value === "success" || value === "completed") {
+    return {
+      state: "coco_escrowed",
+      final: false,
+      reconciliationRequired: true,
+      reading: "accepted_not_confirmed",
+    };
+  }
+
+  if (value === "rejected" || value === "failed" || value === "refunded") {
+    return {
+      state: "coco_escrow_refunded",
+      final: false,
+      reconciliationRequired: true,
+      reading: "no_money_moved",
+    };
+  }
+
+  return {
+    state: "reconciliation_mismatch",
+    final: false,
+    reconciliationRequired: true,
+    reading: "unrecognized",
+  };
+}
+
+/** Opaque rail reference: no spaces, no phone patterns, no document patterns. */
+const RAIL_REFERENCE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{5,63}$/;
+
+/**
+ * Words a rail uses to describe a state. They are not references, and accepting
+ * one would let a status string masquerade as proof of a payout.
+ */
+const STATUS_WORDS = new Set([
+  "processing",
+  "pending",
+  "in_progress",
+  "confirmed",
+  "success",
+  "completed",
+  "rejected",
+  "failed",
+  "refunded",
+  "unknown",
+  "ok",
+  "true",
+]);
+
+export type SettlementEvidence = {
+  /** Reference the rail itself returned for this payout. Never PII. */
+  railReference: string;
+  /** When the reconciliation read the status that proved the payout. */
+  verifiedAtUnix: number;
+};
+
+/**
+ * The only way an intent becomes `settled`.
+ *
+ * It demands two things a client status string cannot supply: an opaque rail
+ * reference and the instant that reference was verified. A `processing` answer
+ * therefore never settles, and neither does a bare "confirmed".
+ */
+export function confirmReconciledSettlement(
+  intent: PaymentIntent,
+  evidence: SettlementEvidence,
+  nowUnix: number,
+): PaymentIntent {
+  const reference = (evidence?.railReference ?? "").trim();
+  const isStatusWord = STATUS_WORDS.has(reference.toLowerCase());
+  if (!RAIL_REFERENCE_PATTERN.test(reference) || isStatusWord) {
+    throw new CocoRailError(
+      "NETWORK_UNCERTAIN",
+      "a settlement needs an opaque rail reference; a status string is not evidence",
+    );
+  }
+  assertNoRawBeneficiaryPii(reference, "settlement evidence");
+
+  if (!Number.isFinite(evidence.verifiedAtUnix) || evidence.verifiedAtUnix < 0) {
+    throw new RangeError(`verifiedAtUnix must be a unix second: ${evidence.verifiedAtUnix}`);
+  }
+  if (evidence.verifiedAtUnix > nowUnix) {
+    throw new RangeError("verifiedAtUnix cannot be in the future relative to the confirmation");
+  }
+
+  return {
+    ...applyTransition(intent, "settled", nowUnix),
+    cocoPayoutRef: reference,
+  };
+}
+
+/**
+ * True only for a reconciled settlement. `simulated_settled` is deliberately
+ * false: a demo that moved nothing is not a settled payment, and a screen that
+ * renders it as one is lying to the person reading it.
+ */
+export function isFinalizedSettlement(intent: Pick<PaymentIntent, "state">): boolean {
+  return intent.state === "settled";
 }
 
 export function isBlindRetryForbidden(intent: Pick<PaymentIntent, "state">): boolean {

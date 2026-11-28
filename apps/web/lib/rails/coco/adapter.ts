@@ -103,6 +103,19 @@ export type CocoSettlement = {
   intent: PaymentIntent;
   /** True whenever no value moved. Always true in the pilot. */
   simulated: boolean;
+  /**
+   * True only when the money movement itself is conclusively verified. A rail
+   * that answered `processing` has accepted a request, not completed a payment,
+   * so this is false in the pilot and stays false until a reconciled reference
+   * exists (spec 008 §7.3).
+   */
+  finalized: boolean;
+  /**
+   * True when somebody or something must reconcile before anything closes. A
+   * simulation moves nothing, so it has nothing to reconcile; an accepted live
+   * payout does.
+   */
+  reconciliationRequired: boolean;
   /** Badge the receipt must render verbatim. */
   receiptBadge: string;
   /** Non-PII activity note; a preview in the pilot, a real annotation post-GO. */
@@ -126,7 +139,8 @@ export interface CocoRailAdapter {
   /**
    * Blocked path. Answers `SOLANA_NOT_RELEASED` when the order is not released,
    * and `RAIL_CAPABILITY_UNVERIFIED` when it is: the pilot has no proven way to
-   * pay a business, so it never pretends to.
+   * pay a business, so it never pretends to. `existing` is accepted for contract
+   * symmetry and is unused, because no intent is created and nothing can collide.
    */
   createSupplierPayout(
     request: SupplierPayoutRequest,

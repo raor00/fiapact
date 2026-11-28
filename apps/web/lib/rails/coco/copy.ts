@@ -68,6 +68,18 @@ export const QUOTE_DISCLAIMER = "Monto referencial en bolívares (solo demostrac
 /** Receipt badge for the simulated payout. Never "Enviado" or "Pagado" alone. */
 export const SIMULATED_RECEIPT_BADGE = "Simulado en piloto · No se movieron bolívares reales";
 
+/**
+ * A live rail that answered "processing" has accepted the request and nothing
+ * more. This is what a screen says in that window, and it never says the payment
+ * is done.
+ */
+export const PROCESSING_NOTE =
+  "El pago todavía está en proceso. No lo damos por confirmado ni por cobrado hasta que lo verifiquemos.";
+
+/** What a screen says while a mismatch is being reconciled. */
+export const RECONCILIATION_PENDING_NOTE =
+  "El estado de este pago está en revisión. No se repite el envío automáticamente; primero verificamos qué pasó.";
+
 /** Borrower daily-close button. */
 export const DAILY_CLOSE_CTA = "Cerrar el día desde Coco (simulado)";
 
