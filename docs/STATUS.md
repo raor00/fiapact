@@ -1,8 +1,39 @@
 # Status — pre-hackathon pack
 
-Snapshot of what this pack delivered and what is still open. **The bootstrap
-instructions are implemented; the Pact lifecycle is still stubbed.** Solana
-devnet only, test data only, no real money.
+Snapshot of what this pack delivered and what is still open. **The program is
+built, the suite is green (31 passing / 0 failing) and the 23-instruction build is
+upgraded on devnet (2026-11-28).** Nothing is seeded on devnet yet, and nothing has
+been submitted. Solana devnet only, **pilot scope**, test data only, no real money.
+
+---
+
+## Devnet upgrade (2026-11-28, 17:29 Caracas) — current
+
+| Item | Value |
+| --- | --- |
+| Program id | `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` (unchanged) |
+| Upgrade signature | `5kjVmPTtFrfXDk7RmFxGeutHLpc6nRCe9xi1hbXUUYBMipXeVARzGGxZfmQ6AJ41ef1cm5C3qq6r7BgujXMmzSJ6` |
+| Slot / time | `527362731` · 2026-11-28T21:29:32Z = **17:29:32 Caracas** |
+| Data length | 749,864 bytes (was 436,912) |
+| Binary | built from commit `efa19b4`; `md5 fb93c8a2404108504b2c270f312e4f49`; `solana program dump` + `cmp -n 749864` against `target/deploy/fiapact.so`: identical |
+| Instructions / events | **23** / 29 (`target/idl/fiapact.json`) |
+| Upgrade authority | `F93B9DZgiWS6mYr5mcjCncMuVqMpAUaHBL6oduRZsSjg` (unchanged) |
+| Buffer accounts | none left; the temporary buffer was closed and its ~3.81 SOL rent refunded |
+| Wallet after the upgrade | 12.859626473 devnet SOL |
+| Test suite | **31 passing / 0 failing** on a fresh `solana-test-validator --reset` |
+| Gates | `check:discriminators`, `@fiapact/sdk typecheck`, `check:fixtures`, `check:history`, `scripts` `tsc --noEmit` — all exit 0 |
+
+How it was carried out, so nobody repeats the failure:
+
+- Attempt 1, `solana program deploy target/deploy/fiapact.so --program-id 2mNnRw… --use-rpc --max-sign-attempts 10 -u devnet`, died after 10 minutes with `Error: Data writes to account failed: Custom error: Max retries exceeded`; the public RPC had accepted roughly 5 % of the 733 chunks in 40 minutes. The auto-extend transaction still landed, so ProgramData grew to 749,864 bytes while its content stayed the old 436,912-byte v3 ELF followed by ~313 KB of zeros: `Data Length` and `Last Deployed In Slot` then looked like a successful upgrade that had not happened. **Only `solana program dump` + `cmp` shows the truth.**
+- `solana program write-buffer` resumes by *length*: against an already fully-allocated buffer it exits 0 in seconds and writes nothing, so holes are never filled. Never run `solana program deploy --buffer` from a buffer whose bytes were not compared against the `.so`.
+- `--use-tpu-client` wrote the remaining chunks in about a minute; the buffer then matched the `.so` byte for byte, and `solana program deploy --buffer target/deploy/fiapact-upgrade-buffer.json --program-id 2mNnRw… --use-tpu-client --max-sign-attempts 50 --with-compute-unit-price 20000 -u devnet` completed the upgrade in 4 seconds.
+- The program keypair backup at `~/.config/solana/fiapact-program-2mNnRw.json` was not needed and was not touched: an upgrade never regenerates it.
+
+Not done in this upgrade, on purpose: no program instruction was sent to devnet, no
+account was seeded, no demo actor keypair was created. Seeding is a separate GO.
+
+Commands, order and evidence: `specs/010-devnet-release-runbook.md` (§1–§8).
 
 ---
 
@@ -32,7 +63,12 @@ covers all three profiles.
 
 ---
 
-## Done in this pack
+## Done in this pack (**historical list**, 2026-11-27)
+
+The notes that say "never executed" or "no build or test run yet" below record the
+state on 2026-11-27. On 2026-11-28 everything in the program column was built and
+tested (31 passing / 0 failing) and the 23-instruction build was upgraded on devnet;
+see the section at the top of this file.
 
 | Deliverable | State |
 | --- | --- |
@@ -129,7 +165,12 @@ covers all three profiles.
 
 ---
 
-## Verification status — written, never built
+## Verification status — written, never built (**historical**: 2026-11-27, superseded)
+
+> Superseded by **Devnet upgrade (2026-11-28)** at the top of this file. What follows
+> is the record of 2026-11-27, when nothing in this repository had been compiled on
+> this machine. `anchor build`, the 31-test suite and the devnet upgrade have since
+> run, so read this section as history, not as current status.
 
 Every instruction, the SDK and the test suite exist as reviewed source. **Nothing
 was compiled, executed against a cluster, or observed green in this repository.**
@@ -211,7 +252,10 @@ This section exists so nobody mistakes "the code is there" for "the code works".
 
 ---
 
-## Toolchain verification run (2026-11-27, local only)
+## Toolchain verification run (2026-11-27, local only) — **historical**
+
+> Dated record. The "12 instructions / 8 accounts / 12 events" figures below are the
+> v3 build of 2026-11-27; the current build is 23 instructions and 29 events.
 
 Rafael authorized installing the toolchain and dependencies needed to compile and
 test locally. Nothing was deployed to devnet, pushed, or submitted; the only
@@ -270,7 +314,7 @@ deployment was to a throwaway local validator started for the test run.
 
 ---
 
-## Devnet deployment (2026-11-27)
+## Devnet deployment (2026-11-27) — **historical**, superseded by the 2026-11-28 upgrade
 
 Rafael authorized, for this unit only: obtaining devnet SOL, deploying the program
 to devnet, creating a public GitHub repo and pushing `main`. **Hackathon submission

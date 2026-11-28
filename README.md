@@ -2,19 +2,23 @@
 
 **The tab that pays itself back.** · *El fiado que se paga solo.*
 
-> ### `Program deployed on devnet — no live app, no video, not submitted`
+> ### `Program upgraded on devnet 2026-11-28 — no live app link, no video, not submitted`
 >
-> All twelve Anchor instructions are implemented, the TypeScript SDK builds real
-> instructions and reads accounts, and `tests/fiapact.ts` runs 18 integration tests
-> green against a local validator. The program is deployed on **devnet** at
-> `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`. The panels, the Solana Pay
-> endpoint and the video are still stubs, and **nothing has been submitted**.
-> `docs/STATUS.md` records what was verified, with signatures.
+> The program carries **23 Anchor instructions and 29 events**, and `tests/fiapact.ts`
+> (**3,129 lines**) runs **31 passing / 0 failing** on a fresh local validator. It is
+> deployed on **devnet** at `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` and was
+> **upgraded in place** on 2026-11-28 17:29 Caracas — slot `527362731`, signature
+> [`5kjVmPTt…MzSJ6`](https://explorer.solana.com/tx/5kjVmPTtFrfXDk7RmFxGeutHLpc6nRCe9xi1hbXUUYBMipXeVARzGGxZfmQ6AJ41ef1cm5C3qq6r7BgujXMmzSJ6?cluster=devnet),
+> 749,864 bytes, identical to the build at commit `efa19b4` (`md5 fb93c8a2…`).
 >
-> The panels, the level service and the Solana Pay endpoint are still stubs.
+> What is **not** there: a public demo URL, a recorded video, the Solana Pay
+> transaction-request endpoint, Pollar / Firecrawl / ElevenLabs, and any on-chain
+> restock instruction. The panels in `apps/web` run on fixtures by default; their
+> live mode is **read-only + unsigned instruction preparation** — it never signs or
+> sends. **Nothing has been submitted.** `docs/STATUS.md` holds every signature.
 >
-> **Solana devnet only. Test data only. No real money.** No mainnet RPC and no
-> mainnet mint may ever appear in this repository.
+> **Solana devnet only, pilot scope, test data only, no real money.** No mainnet RPC
+> and no mainnet mint may ever appear in this repository.
 >
 > Built for the **Dev3Pack Global Hackathon (Solana)**, 27–29 November 2026,
 > Caracas (UCV station) and remote.
@@ -64,10 +68,14 @@ The on-chain object is a **Pact** (`Pact` account, `pact_id`, "Pact #123").
 Category (a subtitle, not a licence claim): **purpose-bound credit on-chain for
 people who earn**.
 
-> **Code status vs v4.** The program implements the v3 shape (merchant, supplier,
-> daily close). The generalization to the three kinds is specified in
-> [`specs/002-borrower-generalization.md`](specs/002-borrower-generalization.md)
-> and not applied to the code yet.
+> **Code status vs v4/v5.** The program now carries the catalog and delivery-escrow
+> spine as well as the v3 shape: `create_order`, `escrow_order`, `mark_shipped`,
+> `confirm_delivery`, `expire_order`, `open_dispute`, `resolve_dispute`,
+> `evaluate_pact` (levels earned on chain) and `freeze_line`, 23 instructions in all
+> (`target/idl/fiapact.json`). Still **not on chain**: `FixedInstallments` (the
+> program rejects it), a weekly close (rail B is daily-only), and the individual
+> flow — Andreína is a labelled screen. The three-kind model remains the design
+> target in [`specs/002-borrower-generalization.md`](specs/002-borrower-generalization.md).
 
 ---
 
@@ -118,22 +126,24 @@ repository.
 
 ```mermaid
 flowchart TD
-  A["Borrower uploads a purpose<br/>(order / invoice / quote) + payee + income proof"] --> B["Rules (and optionally an agent)<br/>propose level, amount, grade, term"]
+  A["Borrower uploads a purpose<br/>(order / invoice / quote) + payee + income proof"] --> B["Rules (and optionally an agent)<br/>propose level, amount, term"]
   B --> C{"A HUMAN confirms<br/>the terms"}
-  C -->|yes| D["create_pact<br/>Pact #123 on Solana devnet<br/>invoice hash, no PII"]
+  C -->|yes| D["create_pact + confirm_terms<br/>Pact #123 on Solana devnet<br/>hashes only, no PII"]
   C -->|no| A
-  D --> E["Verified funder funds this<br/>one named Pact (devnet USDC)"]
-  E --> F["Escrow custodied by the program"]
-  F --> G["pay_supplier (v4 pay_payee)<br/>USDC to the PAYEE wallet<br/>never to the borrower"]
-  G --> H{"Money comes in"}
-  H -->|"QR / payment link (rail A)"| I["repay_split<br/>atomic: funder + fee + score<br/>in the same transaction"]
-  H -->|"Pago Movil / cash (rail B)"| J["Recorded<br/>pending_settlement"]
-  H -->|"salary (installments)"| P["pay_installment (v4)<br/>fixed amount on payday"]
-  P --> L
-  J --> K["close (America/Caracas)<br/>daily, or weekly for entrepreneurs"]
+  D --> E["Verified funder funds this<br/>one named Pact (devnet test USDC)"]
+  E --> F["fund_pact<br/>escrow custodied by the program"]
+  F --> G{"Catalog order?"}
+  G -->|yes| G1["create_order → escrow_order<br/>Pact vault → order vault"]
+  G1 --> G2["mark_shipped → confirm_delivery<br/>released to the payee on delivery"]
+  G2 --> L
+  G -->|no| G3["pay_supplier<br/>test USDC to the PAYEE wallet<br/>never to the borrower"]
+  G3 --> H{"Money comes in"}
+  H -->|"QR / payment link (rail A)"| I["repay_split<br/>atomic: funder + fee<br/>in the same transaction"]
+  H -->|"Pago Móvil / cash (rail B)"| J["record_offchain_sale<br/>books the sale into today"]
+  J --> K["daily_close (America/Caracas)<br/>one close per business date"]
   I --> L{"Repaid in full?"}
   K --> L
-  L -->|yes| M["update_score<br/>level up, portable score"]
+  L -->|yes| M["evaluate_pact<br/>level up, on chain"]
   L -->|"no close, no payment"| N["freeze_line<br/>no new Pacts, no level up<br/>incoming repayment still lands"]
   M --> O["Funder sees each repayment<br/>Borrower sees a level, not a wallet"]
   N --> O
@@ -153,41 +163,50 @@ Full detail: [`docs/architecture.md`](docs/architecture.md) ·
 | Item | Value |
 | --- | --- |
 | Program ID (devnet) | [`2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`](https://explorer.solana.com/address/2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G?cluster=devnet) |
-| Deploy signature | [`45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D`](https://explorer.solana.com/tx/45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D?cluster=devnet) |
+| Latest upgrade (2026-11-28 17:29 Caracas) | [`5kjVmPTtFrfXDk7RmFxGeutHLpc6nRCe9xi1hbXUUYBMipXeVARzGGxZfmQ6AJ41ef1cm5C3qq6r7BgujXMmzSJ6`](https://explorer.solana.com/tx/5kjVmPTtFrfXDk7RmFxGeutHLpc6nRCe9xi1hbXUUYBMipXeVARzGGxZfmQ6AJ41ef1cm5C3qq6r7BgujXMmzSJ6?cluster=devnet) · slot `527362731` · 749,864 bytes · 23 instructions |
+| Original deploy (2026-11-27) | [`45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D`](https://explorer.solana.com/tx/45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D?cluster=devnet) — v3 binary, 436,912 bytes, 12 instructions |
 | Upgrade authority | `F93B9DZgiWS6mYr5mcjCncMuVqMpAUaHBL6oduRZsSjg` (devnet-only wallet, key kept outside the repo) |
-| Live demo link | **TBD** — the panels are still stubs |
-| Video | **TBD** — storyboard in [`docs/demo-script.md`](docs/demo-script.md) (2:52 master, 1:58 Pollar cut) |
+| Live demo link | **TBD** — panels exist in `apps/web` (fixture mode default; live mode reads devnet, never signs) |
+| Video | **TBD** — storyboard in [`docs/demo-script.md`](docs/demo-script.md) |
 | Network | Solana **devnet** |
 | Source | https://github.com/raor00/fiapact (public) |
-| Explorer links | Program and deploy signature above; no app to link yet |
+| Explorer links | Program and both signatures above |
 
-The program is deployed and executable on devnet; the product around it is not. The
-address above is a **program** address, not a token mint: 29 of the 30 projects in
-the May 2026 Top 30 had a deployed program, and the one that declared a mint
-instead was the exception.
+The program is deployed, upgraded and executable on devnet, and the deployed bytes
+were compared against the local build (`solana program dump` + `cmp`): identical.
+There is still **no public app URL and no video**. The address above is a
+**program** address, not a token mint: 29 of the 30 projects in the May 2026 Top 30
+had a deployed program, and the one that declared a mint instead was the exception.
 
 ---
 
-## 5. Built vs demo vs roadmap
+## 5. Built vs pilot vs roadmap
 
-| Piece | Built for the hackathon | Demo only | Roadmap | Status today |
+`●` = the claim applies · `—` = not claimed. **Piloto/pilot** means: it works only
+with a human doing the manual part, on devnet, with test data.
+
+| Piece | Built and tested | Piloto / pilot scope | Roadmap | Status today |
 | --- | --- | --- | --- | --- |
-| Anchor program: `Pact`, escrow vault, `pay_supplier`, `repay_split`, `daily_close`, `freeze_line`, `update_score`, events, devnet deploy | ● | — | — | ⛔ skeleton only |
-| Pact upload, level rules, human confirmation, funder panel, QR checkout | ● | — | — | ⛔ skeleton only |
-| Pago Móvil / cash record + daily close (settle or freeze) | ● | — | — | ⛔ skeleton only |
-| Portable on-chain score in both panels (the public API is separate) | ● | — | — | ⛔ skeleton only |
-| Rates (BCV + unofficial parallel, cached) and WhatsApp/ElevenLabs notices | ● only if integrated for real | — | — | ⛔ stubs |
-| AI agent: proposes, waits for a human, explains every movement | ● only if it genuinely runs | — | — | ⛔ stub (`services/ai-level`) |
-| Virtual card module | — | ● simulation only, sandbox | ● real card after company KYB | ⛔ skeleton only |
-| Coco Pago Móvil off-ramp to bolívares | — | ● labelled demo flow (that SDK signs on Polygon/Base, not Solana) | ● real off-ramp with Bs liquidity | ⛔ skeleton only |
+| Anchor program: catalog + delivery escrow (`create_order`, `escrow_order`, `mark_shipped`, `confirm_delivery`, `expire_order`, `open_dispute`, `resolve_dispute`), `pay_supplier`, `repay_split`, `record_offchain_sale`, `daily_close`, `freeze_line`, `evaluate_pact`, 29 events | ● | — | — | ✅ 23 instructions, 31/0 tests, upgraded on devnet 2026-11-28 |
+| Pact lifecycle: `create_pact`, `confirm_terms`, `fund_pact`, human-confirmed terms | ● | — | — | ✅ built and tested |
+| Panels: funder, borrower, supplier, officer, public audit page (`apps/web`) | ● | ● live mode reads devnet and prepares **unsigned** instructions; it never signs or sends | ● signed transactions from the UI | ✅ built; fixture mode by default, demo URL **TBD** |
+| Pago Móvil / cash record + `daily_close` (settle or freeze) | ● daily only | ● the cash itself is off-chain and declared by the borrower | ● weekly close (the program rejects it) | ✅ on chain, daily-only |
+| Levels earned by paying (`evaluate_pact`, `Config.level_limits`) | ● ladder US$100 / 250 / 500 as example values | ● levels 4-5 repeat level 3 (TBD design values) | ● real caps signed by the funder | ✅ on chain, values TBD |
+| KYC / KYB / screening screens | — | ● pilot-only: a human reviews, the screens are demo fixtures | ● partner or licensed provider integration | 🟡 pilot |
+| Coco rail (Pago Móvil) | — | ● pilot rail embedded inside Fiapact: manual/off-chain reconciliation, no real bolívares moved, no finality claim, supplier bolívar payout blocked and unverified | ● real off-ramp with bolívar liquidity | 🟡 pilot |
+| Restock agent (`services/restock-agent`) | ● off-chain, `--dry-run` only | ● proposes a restock; a human acts | ● the on-chain restock instructions (G20-G23) are **not built** | 🟡 off-chain only |
+| Solana Pay transaction-request endpoint (`packages/sdk/src/solana-pay.ts`) | — | ● the QR checkout is a screen in `apps/web` | ● real payment request + atomic split | ⛔ stub that throws |
+| Individual flow / `FixedInstallments` (Andreína) | — | ● labelled screen only | ● on-chain installments (the program rejects `FixedInstallments` today) | ⛔ screen only |
+| Rates (BCV + unofficial parallel, cached), WhatsApp / ElevenLabs notices | — | — | ● only if integrated for real | ⛔ not integrated |
+| Virtual card module | — | ● pilot simulation, sandbox | ● real card after company KYB | ⛔ skeleton |
 | Second funder on one Pact | — | ● screen only; the program stays 1 funder ↔ 1 Pact | — | ⛔ not started |
-| Many funders per Pact; the platform buys and resells the risk | — | — | ● needs a licensed partner | ⛔ out of scope |
-| Solana Attestation Service, Token-2022 receipt, supplier-less lines, public infrastructure API | — | — | ● | ⛔ out of scope |
+| Pollar, Firecrawl, ElevenLabs | — | — | ● only if integrated for real | ⛔ **not integrated** |
+| `apps/merchant` (v3 borrower skeleton) | — | — | — | ⛔ legacy, unused: the borrower UI lives in `apps/web` |
+| Many funders per Pact; public infrastructure API; Token-2022 receipt; Solana Mobile / Seeker | — | — | ● | ⛔ out of scope |
 
-`●` = the claim applies · `—` = not claimed. **Every row above is still
-skeleton-only.** All twelve program instructions are implemented, but nothing has
-been built, tested or deployed yet, and the panels and services are still stubs:
-no row may be advertised as working before it is.
+Every ✅ row above is checked by something you can run: `target/idl/fiapact.json`
+(23 instructions), `tests/fiapact.ts` (31 passing), the devnet signatures in §4, or
+the code path named in the row. Nothing aspirational is ticked.
 
 ---
 
@@ -195,17 +214,18 @@ no row may be advertised as working before it is.
 
 | Layer | Choice | Note |
 | --- | --- | --- |
-| Program | **Rust + Anchor** (version 1.2.2 per proposal v3 — `TODO(verify)`) | Single program, PDAs, SPL token transfers |
-| Chain | **Solana devnet** | Devnet USDC test tokens (Circle faucet), zero value |
-| Tests | **LiteSVM** via `anchor test` | Executable suite in `tests/fiapact.ts`; never executed here (no toolchain, no install) |
-| Funder panel | **Next.js-style** (`apps/web`) | Email login, no wallet in the UI |
-| Borrower app | Mini app (`apps/merchant`, to become `apps/borrower` in spec 002), copy per kind | Never shows *wallet* or *blockchain* |
-| Payments | **Solana Pay** transaction request | The split lives inside the payment transaction |
-| SDK | `@fiapact/sdk` (`packages/sdk`) | Types, PDAs, split math, 12 instruction builders, account readers, no IDL needed |
-| Level suggestion | `services/ai-level` | Rules first, LLM optional, human confirms |
-| Integrations | Pollar (email login, USDC send), Coco (off-ramp, Polygon/Base SDK), Firecrawl (rates), ElevenLabs + WhatsApp (notices) | Each claimed only if it actually runs |
+| Program | **Rust + Anchor** 1.2.2 (`Anchor.toml`, `Cargo.lock`) | Single program, PDAs, SPL token transfers, 23 instructions, 29 events |
+| Chain | **Solana devnet** | Devnet test tokens only, zero value |
+| Tests | `ts-mocha` against `solana-test-validator --reset` | `tests/fiapact.ts`, 3,129 lines, **31 passing / 0 failing** on 2026-11-28 |
+| Funder / borrower / supplier / officer panels | **Next.js** (`apps/web`) | Fixture mode by default; live mode reads devnet and prepares unsigned instructions |
+| Payments | Invoice/order escrow + `repay_split`; Solana Pay request endpoint | The split lives inside the payment transaction; the Solana Pay request endpoint is still a stub |
+| SDK | `@fiapact/sdk` (`packages/sdk`) | Types, PDAs, split math, 23 instruction builders, account readers, event decoders, no IDL needed |
+| Level suggestion | `services/ai-level` | Placeholder rules stub with outdated caps; the on-chain ladder is `evaluate_pact` |
+| Integrations | None live | Pollar, Firecrawl and ElevenLabs are **not** integrated; Coco is a pilot rail inside Fiapact |
 
-No dependency version was pinned and nothing was installed for this repository, so every dependency still says `TODO_PIN_BEFORE_INSTALL`.
+Dependencies are pinned (`Cargo.lock`, `pnpm-lock.yaml`) and installed on this
+machine; nothing was ever installed in CI. `.env.example` ships with every value
+empty on purpose.
 
 ---
 
@@ -215,17 +235,21 @@ No dependency version was pinned and nothing was installed for this repository, 
 fiapact/
 ├── Anchor.toml                 # cluster = devnet, program id 2mNnRw6u…
 ├── Cargo.toml                  # Rust workspace (programs/fiapact)
-├── package.json                # npm workspaces: apps/*, packages/*, services/*
+├── package.json                # pnpm workspaces: apps/*, packages/*, services/*
 ├── rust-toolchain.toml         # pinned channel, no install performed
 ├── .env.example                # every value empty, on purpose
 ├── .gitignore                  # .env*, *keypair*.json, id.json, target/, node_modules/, .anchor/
 ├── AGENTS.md                   # hard rules for anyone (human or agent) working here
 ├── CHANGELOG.md                # what this pack added
 ├── specs/
-│   └── 002-borrower-generalization.md  # v4: borrower kinds, purpose, payee, installments
+│   ├── 001-core-implementation.md      # the ten work units that built the v3 program
+│   ├── 002-borrower-generalization.md  # v4: borrower kinds, purpose, payee, installments
+│   ├── 003…009                         # catalog escrow, demo experience, Coco rail, dynamic UI
+│   ├── 010-devnet-release-runbook.md   # the 2026-11-28 upgrade, step by step
+│   └── 011…013                         # wow moment, landing showcase, bolívar rail
 ├── docs/
 │   ├── product-spec.md         # personas, user stories, scope, non-goals
-│   ├── architecture.md         # accounts, PDAs, 12 instructions, Solana Pay flow
+│   ├── architecture.md         # accounts, PDAs, instruction set, Solana Pay flow
 │   ├── data-model.md           # on-chain vs off-chain, what is hashed, no PII
 │   ├── onboarding-funder.md    # KYC/AML flow, states, failure paths
 │   ├── onboarding-borrower.md  # shop / entrepreneur / individual: KYB or KYC, income proof, repayment
@@ -239,18 +263,22 @@ fiapact/
 │       ├── fiapact-board-v4.png
 │       └── fiapact-board-v3.png    # discarded, history only
 ├── programs/fiapact/src/
-│   ├── lib.rs                  # 12 instructions, account contexts, Caracas date rule
+│   ├── lib.rs                  # 23 instructions, account contexts, Caracas date rule
 │   ├── state.rs                # Config, Pact, PactEscrow, profiles, DailyClose...
 │   ├── errors.rs               # frozen error codes from 6000
-│   └── events.rs               # 12 events, one per state change, no PII
-├── tests/fiapact.ts            # executable lifecycle + negative tests
+│   └── events.rs               # 29 events, one per state change, no PII
+├── tests/fiapact.ts            # 3,129 lines: lifecycle, catalog escrow, negative tests (31 passing)
 ├── apps/
-│   ├── web/                    # funder panel: login, marketplace, pact detail, portfolio, public audit
-│   └── merchant/               # borrower app (v3 name): onboarding, pact status, QR, close
-├── packages/sdk/               # types, PDAs, builders, account readers, Solana Pay
-├── services/ai-level/          # rules-first level suggester, LLM optional
+│   ├── web/                    # funder, borrower, supplier, officer panels + public audit page
+│   └── merchant/               # legacy v3 borrower skeleton, unused
+├── packages/sdk/               # types, PDAs, 23 builders, account readers, event decoders
+├── services/
+│   ├── ai-level/               # placeholder rules stub, unwired
+│   └── restock-agent/          # off-chain restock agent, --dry-run only
 └── scripts/
     ├── setup-devnet.sh         # PRINTS instructions, runs nothing
+    ├── seed-catalog.ts         # seeds a fresh devnet: platform, market, catalog, actors
+    ├── demo-catalog.ts         # walks one Pilot Pact end to end (dry-run by default)
     └── seed-test-data.ts       # fake fixtures, writes nothing
 ```
 
@@ -258,7 +286,10 @@ fiapact/
 
 ## 8. Local setup (devnet only)
 
-> No command below has been run for this pack. Each one needs Rafael's GO.
+> `anchor build`, the 31-test suite and the devnet upgrade in §4 were executed on
+> this machine on 2026-11-27/28. The commands below are the ones that ran, not a
+> wish list; every one of them needs your own GO before you run it, and every
+> cluster-touching command carries an explicit `-u devnet`.
 > `scripts/setup-devnet.sh` prints the same steps and executes nothing.
 
 ```bash
@@ -278,9 +309,12 @@ solana airdrop 2
 anchor build
 anchor test
 
-# 5. Deploy — needs explicit GO, and the shared build lock must be free
-anchor deploy --provider.cluster devnet
-anchor keys list    # paste the real ID into Anchor.toml AND declare_id! in lib.rs
+# 5. Deploy — needs explicit GO, and the shared build lock must be free.
+#    The upgrade path used on 2026-11-28 was `solana program deploy`, not
+#    `anchor deploy`: the Anchor.toml provider wallet path does not exist locally.
+solana program deploy target/deploy/fiapact.so \
+  --program-id 2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G \
+  --use-tpu-client -u devnet
 
 # 6. Environment (all values empty in the example file)
 cp .env.example .env

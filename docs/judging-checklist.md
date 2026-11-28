@@ -2,7 +2,8 @@
 
 Derived from `hackathon-judging-excerpt.md` (the published Dev3Pack material,
 reviewed 26 Nov 2026). **Only publish claims that are true at submission time.**
-Every box below is unchecked because the skeleton is not implemented.
+Rows are updated to the 2026-11-28 devnet state: the program is built, tested and
+upgraded on devnet, while the app URL, the video and the seeding are still open.
 
 > Rule we hold ourselves to: a checkbox is only ticked when someone can click a
 > link and see the thing. "We plan to" is not a tick.
@@ -20,14 +21,14 @@ libraries and SDKs.
 | # | Requirement | Where it is satisfied | Status |
 | --- | --- | --- | --- |
 | S1 | Project name + short description | `README.md` §1 | ✅ written |
-| S2 | Single Rust program, Anchor | `programs/fiapact/` — 12 instructions, `anchor build` clean | ✅ built |
-| S3 | Deployed at least on devnet | program `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`, deploy sig `45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D`, see `docs/STATUS.md` § Devnet deployment | ✅ deployed 2026-11-27 |
+| S2 | Single Rust program, Anchor | `programs/fiapact/` — **23 instructions**, `anchor build` (anchor-cli 1.2.2) clean, `target/idl/fiapact.json` | ✅ built |
+| S3 | Deployed at least on devnet | program `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`; **upgraded in place 2026-11-28 17:29 Caracas**, slot `527362731`, signature `5kjVmPTtFrfXDk7RmFxGeutHLpc6nRCe9xi1hbXUUYBMipXeVARzGGxZfmQ6AJ41ef1cm5C3qq6r7BgujXMmzSJ6`; original deploy 2026-11-27 `45J8Fjs3…` — see `docs/STATUS.md` § Devnet upgrade | ✅ deployed, bytes verified against the local build (`cmp -n 749864`) |
 | S4 | Program address in the README | `README.md` §4 → `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` (explorer link included) | ✅ done |
 | S5 | Public GitHub repo | https://github.com/raor00/fiapact (public, main pushed 2026-11-27) | ✅ done |
-| S6 | README with install/setup steps | `README.md` §6 + `scripts/setup-devnet.sh` | ✅ written, ⛔ unverified |
-| S7 | Demo video under 3:00 | `docs/demo-script.md` (2:52 master) | ⛔ not recorded |
+| S6 | README with install/setup steps | `README.md` §8 + `scripts/setup-devnet.sh` | ✅ written and executed on this machine 2026-11-27/28 (build, 31-test suite, devnet upgrade) |
+| S7 | Demo video under 3:00 | `docs/demo-script.md` | ⛔ not recorded |
 | S8 | Live demo link | `README.md` §4, `TBD` | ⛔ TBD |
-| S9 | Bonus: considerable Solana SDK use | `Anchor` on chain, `@solana/web3.js`, `@solana/spl-token`, Solana Pay, Pollar `sendPayment` | 🟡 planned, stubs only |
+| S9 | Bonus: considerable Solana SDK use | `Anchor` 1.2.2 on chain; `@solana/web3.js`, `@solana/spl-token`; PDA derivation, SPL transfers, Borsh codecs, discriminator/account/event checks in `packages/sdk` (23 builders, 29 event decoders) | 🟡 real SDK depth; **no** Solana Pay endpoint, **no** Pollar |
 
 **Why S3/S4 matter more than anything else here:** in Dev3Pack May 2026, **29 of
 the 30** projects in the Top 30 had an executable program deployed, versus **42 %**
@@ -51,8 +52,8 @@ criterion is **not published**.
 | Real-world impact | Credit gap for people who earn (shops, entrepreneurs, earners), sourced Findex + ENCOVI numbers, three fictional pilot personas | `docs/product-spec.md` §1 | ✅ written |
 | Demo quality | Shot-by-shot storyboard with an on-chain proof per claim | `docs/demo-script.md` | ⛔ not recorded |
 | Deployment | Devnet deploy + address in README | program `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` | ✅ deployed, app link still missing |
-| Repo quality | Monorepo, no fake code, an executable test suite, rules in `AGENTS.md` | repo root | ✅ written (suite never executed: no toolchain, no install) |
-| Depth in Solana and SDKs | PDA escrow, atomic split, SPL transfer with mint check, Solana Pay transaction request, Pollar | `docs/architecture.md` §4, §7 | ⛔ stubs |
+| Repo quality | Monorepo, no fake code, an executable test suite, rules in `AGENTS.md` | repo root | ✅ suite **executes**: 31 passing / 0 failing (`tests/fiapact.ts`, 3,129 lines) |
+| Depth in Solana and SDKs | PDA escrow, atomic split, SPL transfer with mint check, order escrow with dispute windows, level evaluation | `docs/architecture.md` §4, §7, `packages/sdk` | ✅ on chain; Solana Pay transaction request and Pollar: **not implemented** |
 
 The May 2026 founder said on a podcast that in May an AI judge filtered first and
 humans reviewed after, and that "product matters more than technology". That
@@ -92,14 +93,14 @@ judges check. Rewards are from the dashboard as of 26 Nov 2026.
 
 | Track | Reward | Our fit in the pilot | Claim it? |
 | --- | --- | --- | --- |
-| **Best App Overall** | 2,500 / 1,500 / 1,000 USDC | Program on devnet, Pact with supplier disbursement, collection from sales, clear Venezuelan case | **Yes, if S2–S8 are green** |
-| **Best DeFi App** | 250 USD | Payments and USDC, level-based credit, the Pact as an on-chain object, composition with Pollar / Coco / Solana Pay | **Yes, if the split and escrow are real** |
-| **Best Agentic App** | 250 USD | Only if the agent genuinely proposes, waits for human confirmation and explains each movement | **Conditional — drop it if the agent is a mock** |
+| **Best App Overall** | 2,500 / 1,500 / 1,000 USDC | Program on devnet, Pact with payee disbursement, collection from sales, clear Venezuelan case | **Yes, if S2–S8 are green** (S7/S8 are open) |
+| **Best DeFi App** | 250 USD | Payments and test USDC, level-based credit, the Pact as an on-chain object, order escrow + atomic split | **Yes** — the split and the escrow run on chain |
+| **Best Agentic App** | 250 USD | Only if the agent genuinely proposes, waits for human confirmation and explains each movement | **Conditional** — only if presented as the **off-chain dry-run** restock agent (`services/restock-agent`), honestly labelled; drop it if it would be a mock |
 | **Dev3Pack Venezuela** | 500 USD (1st) | Venezuelan case, UCV station, local Spanish | **Yes** |
-| **Coco Wallet** | 150 / 100 / 50 USD (300 total) | Mini app, identity and Pago Móvil — **only if it qualifies** | **Unknown — ask Friday at UCV** |
-| **Pollar** | 350 / 150 USD | Funder email login + USDC send; **video ≤ 2:00** | **Yes, if the login and send actually work** |
-| **Firecrawl** | 3 months Growth (1,197 USD per member) | BCV official rate + a parallel rate labelled unofficial, cached | **Conditional — only if integrated for real** |
-| **ElevenLabs** | 3 months Scale (897 USD per member) | Voice notices to the borrower | **Conditional — only if the voice note earns its place** |
+| **Coco Wallet** | 150 / 100 / 50 USD (300 total) | Mini app, identity and Pago Móvil — **only if it qualifies** | **Pilot only**: the Pago Móvil rail is embedded inside Fiapact, reconciled manually/off-chain, no real bolívares moved, no finality claim, supplier bolívar payout blocked and unverified. **No** live Coco integration; eligibility still unconfirmed |
+| **Pollar** | 350 / 150 USD | Funder email login + USDC send; **video ≤ 2:00** | **No** — not integrated |
+| **Firecrawl** | 3 months Growth (1,197 USD per member) | BCV official rate + a parallel rate labelled unofficial, cached | **No** — not integrated |
+| **ElevenLabs** | 3 months Scale (897 USD per member) | Voice notices to the borrower | **No** — not integrated |
 
 **Out of scope, do not claim:** Solana Mobile / Seeker (needs native Android) and
 Byte (not a game).
@@ -124,10 +125,13 @@ is used, and use it where it is natural.
 
 ## 5. Submission-day checklist
 
-Everything here needs an explicit GO. None of it happens automatically.
+Two boxes are already true and dated; everything else below needs an explicit GO and
+none of it happens automatically.
 
-- [ ] Program deployed on devnet; address in `README.md` §4 and in `Anchor.toml`.
-- [ ] `git remote add` + public repo **only with GO** (there is no remote today).
+- [x] Program deployed on devnet; address in `README.md` §4 and in `Anchor.toml`.
+      Upgraded in place 2026-11-28 (slot `527362731`), bytes compared against the build.
+- [x] Public repo exists: `origin` = https://github.com/raor00/fiapact, `main` pushed
+      2026-11-27 (the 2026-11-28 upgrade commit still needs its own push GO).
 - [ ] README spells out **built vs demo vs roadmap** and every number's source.
 - [ ] Live demo link reachable from a phone on mobile data (not the venue Wi-Fi).
 - [ ] Video ≤ 3:00 (≤ 2:00 if Pollar is claimed), captions on, devnet visible.

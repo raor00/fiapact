@@ -5,6 +5,52 @@ All notable changes to this repository. Format loosely follows
 
 ---
 
+## [Unreleased] — devnet upgrade to the 23-instruction build (2026-11-28)
+
+In-place upgrade of the existing devnet program. Program id unchanged; no new key
+material was created and no program instruction was sent to devnet.
+
+### Changed
+- Devnet program `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` upgraded from the
+  v3 binary (436,912 bytes, 12 instructions) to the 23-instruction build compiled
+  from commit `efa19b4` (749,864 bytes, 29 events). Upgrade signature
+  `5kjVmPTtFrfXDk7RmFxGeutHLpc6nRCe9xi1hbXUUYBMipXeVARzGGxZfmQ6AJ41ef1cm5C3qq6r7BgujXMmzSJ6`,
+  slot `527362731` (2026-11-28 17:29 Caracas). The deployed bytes were compared with
+  the local build (`solana program dump` + `cmp -n 749864`): identical. Authority
+  unchanged. See `docs/STATUS.md` § Devnet upgrade.
+- `README.md`: banner, §1 code status, §3 flow, §4 demo table, §5 (now **built vs
+  pilot vs roadmap**), §6 stack, §7 layout and §8 setup rewritten to the state that
+  is verifiable today. Removed the false "panels are still stubs", "suite never
+  executed" and "nothing has been built" claims; Pollar, Firecrawl and ElevenLabs are
+  now stated as **not integrated**; live mode in `apps/web` is documented as
+  read-only + unsigned instruction preparation.
+- `docs/STATUS.md`: new dated section for the upgrade (signature, slot, data length,
+  binary hash, authority, suite result) and the transport lesson; the 2026-11-27
+  "written, never built" sections are kept as **historical**.
+- `docs/judging-checklist.md`: S2 → 23 instructions, S3 → upgraded slot/signature,
+  S6 → setup executed, S9 → Pollar removed, Coco track → pilot-only (manual/off-chain
+  reconciliation, no finality claim), Agentic → conditional on the off-chain dry-run
+  agent, Firecrawl/ElevenLabs → not integrated, repo-quality row → 31 passing.
+
+### Fixed
+- `scripts/demo-catalog.ts`: `escrow_order` is permissionless (no `merchant`
+  argument, the merchant is only the fee payer) and rail B books the daily
+  `caracasBusinessDate`, which is the only date the program accepts.
+- `scripts/seed-catalog.ts`: `levelLimits` is a non-decreasing ladder
+  (`0 / 100 / 250 / 500 / 500 / 500`), so `initialize_platform` accepts it; levels 4-5
+  repeat level 3 and stay TBD.
+- `scripts` typecheck (`pnpm exec tsc --noEmit -p scripts/tsconfig.json`) exits 0.
+
+### Added
+- `tests/fiapact.ts`: integration tests for `evaluate_pact` and the seven catalog and
+  delivery-escrow instructions (`create_order`, `escrow_order`, `mark_shipped`,
+  `confirm_delivery`, `expire_order`, `open_dispute`, `resolve_dispute`). Suite is now
+  **31 passing / 0 failing**.
+- `specs/010-devnet-release-runbook.md`: the devnet release runbook, its refutation and
+  the funding/seeding GOs that authorised each step.
+
+---
+
 ## [Unreleased] — v4 borrower generalization, docs only (2026-11-27)
 
 The borrower is any earner with verifiable income: a shop (`Merchant`), an
