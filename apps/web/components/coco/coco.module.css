@@ -159,6 +159,13 @@
   min-width: 0;
 }
 
+/* Flex items default to min-width: auto; a long title or badge may not widen it. */
+.cardHead > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .cardTitle {
   margin: 0;
   font-size: var(--step-0);
@@ -231,8 +238,22 @@
 
 .actions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   margin-top: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.actions > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* A long button label wraps instead of widening the receipt. */
+.actions :global(.button) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .cta {
@@ -284,16 +305,47 @@
   background: color-mix(in srgb, var(--state-ok) 6%, var(--surface));
   padding: var(--space-4);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   animation: settleIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
   min-width: 0;
+  max-width: 100%;
 }
 
-/* The shared .pill is nowrap; this badge is a full sentence, so it wraps. */
+/*
+ * A grid item defaults to `min-width: auto`, so one unbreakable value (an opaque
+ * reference, an escrow id) widens the track past the card and the screen clips
+ * the receipt. Every child may shrink, and long values break instead of pushing.
+ */
+.receipt > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.receiptHead > * {
+  min-width: 0;
+}
+
+/*
+ * The shared .pill sets `white-space: nowrap`, and this badge is a full sentence:
+ * at 390px a nowrap sentence is 517px wide, which both clips its right edge and
+ * pushes the whole receipt (a grid) past the card. Two-class selectors win over
+ * the single-class global rule regardless of stylesheet order, so the sentence
+ * wraps instead of escaping the screen.
+ */
 .simBadge {
   white-space: normal;
   line-height: 1.4;
   text-align: left;
+  max-width: 100%;
+}
+
+.card .simBadge,
+.receipt .simBadge,
+.cardHead .simBadge {
+  white-space: normal;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .receiptHead {
@@ -325,6 +377,7 @@
   border-top: 1px solid var(--line);
   padding-top: var(--space-2);
   min-width: 0;
+  max-width: 100%;
 }
 
 .receiptRow dt {
@@ -338,7 +391,10 @@
   font-size: var(--step--1);
   color: var(--fg);
   word-break: break-word;
+  /* `anywhere` also shrinks the min-content width; `break-word` alone does not. */
+  overflow-wrap: anywhere;
   min-width: 0;
+  max-width: 100%;
 }
 
 @keyframes settleIn {

@@ -16,6 +16,7 @@
 
 import { useRef, useState } from "react";
 import styles from "../../../components/borrower/borrower.module.css";
+import layout from "./checkout.module.css";
 import { CocoCheckoutEmbed } from "../../../components/coco/checkout-embed";
 import { Meter, Panel, QuantityStepper, ValueSwap } from "../../../components/borrower/ui";
 import { ActionButton } from "../../../components/action-button";
@@ -113,7 +114,7 @@ export function CheckoutPanel({
   const cells = qrCells(`${pactRef}-${sku}-${qty}`);
 
   return (
-    <div className="stack" style={{ gap: "var(--space-4)" }}>
+    <div className={layout.deck}>
       <section className={`card ${styles.enter}`} aria-labelledby="cobrar-resumen">
         <div className="card-head">
           <h2 id="cobrar-resumen">Cómo va tu devolución</h2>
@@ -128,7 +129,7 @@ export function CheckoutPanel({
           hint={`Falta ${formatUsdc(outstandingBaseUnits)}`}
         />
 
-        <div className="grid grid-3" style={{ marginTop: "var(--space-4)" }}>
+        <div className={`grid grid-3 ${layout.stats}`} style={{ marginTop: "var(--space-4)" }}>
           <div className="stat">
             <span className="label">Te queda por devolver</span>
             <span className="value">{formatUsdc(outstandingBaseUnits)}</span>
@@ -150,7 +151,11 @@ export function CheckoutPanel({
           <span className="pill">Una parte abona sola tu Pact</span>
         </div>
 
-        <div className="tabs" role="tablist" aria-label="Forma de cobro">
+        <div
+          className={`tabs ${layout.tabsRow}`}
+          role="tablist"
+          aria-label="Forma de cobro"
+        >
           {TABS.map((tab) => (
             <button
               key={tab.mode}

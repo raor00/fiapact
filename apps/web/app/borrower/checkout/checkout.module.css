@@ -1,0 +1,71 @@
+/**
+ * Mobile containment for the borrower checkout screen.
+ *
+ * The page is the first place where a shopkeeper sees a repayment card, three
+ * stat cards and a three-item payment-method row on a 390px phone, so the layout
+ * is pinned here instead of relying on the shared global classes:
+ *
+ *  - `min-width: 0` on every grid/flex child. The default `min-width: auto` lets
+ *    one long amount or heading push a card past the viewport, which shows up as
+ *    a right edge clipped at the screen border.
+ *  - `minmax(min(230px, 100%), 1fr)` for the stats: the grid still collapses to a
+ *    single column, but it never demands 230px from a container that is narrower
+ *    than that (320px phones).
+ *  - The payment-method row wraps by design, and a label wraps instead of
+ *    clipping, so the active method is always readable and reachable.
+ *
+ * Nothing here changes colour, spacing scale or typography: it only stops
+ * content from escaping the viewport horizontally.
+ */
+
+.deck {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Cards and their headings may shrink; one long line never widens the card. */
+.deck :global(.card) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.deck :global(.card-head) {
+  min-width: 0;
+}
+
+.deck :global(.card-head) > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Stats: one column on a phone, and never a 230px minimum it cannot honour. */
+.stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  min-width: 0;
+}
+
+.deck :global(.stat) {
+  min-width: 0;
+}
+
+.deck :global(.stat) :global(.value) {
+  overflow-wrap: anywhere;
+}
+
+/* Payment methods: wrap by design, long labels included. */
+.tabsRow {
+  flex-wrap: wrap;
+  max-width: 100%;
+  row-gap: 2px;
+}
+
+.tabsRow > button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
