@@ -63,6 +63,7 @@ export const KIND_LABEL: Record<CocoPreviewKind, string> = {
   supplier_payout_bs: "Liquidación del proveedor",
   borrower_daily_close: "Cierre del día",
   borrower_qr_sale: "Venta cobrada",
+  customer_checkout: "Cobro al cliente",
   funder_funding_ramp: "Fondeo de un Pact",
 };
 

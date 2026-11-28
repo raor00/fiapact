@@ -26,7 +26,7 @@ export function CocoDisclaimer() {
 /** Badge that must accompany a simulated result (spec 008 §3.1 #4). */
 export function SimulationBadge() {
   return (
-    <span className="pill pill-accent" role="status">
+    <span className={`pill pill-accent ${styles.simBadge}`} role="status">
       {SIMULATED_RECEIPT_BADGE}
     </span>
   );

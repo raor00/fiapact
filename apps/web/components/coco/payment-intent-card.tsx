@@ -18,7 +18,7 @@ export function IntentStatePill({ preview }: { preview: CocoIntentPreview }) {
   const sim = isSimulatedState(preview.state);
   const tone = sim ? "pill pill-ok" : preview.state === "quoted" ? "pill pill-accent" : "pill";
   return (
-    <span className={tone}>
+    <span className={`${tone} ${styles.simBadge}`}>
       {STATE_LABEL[preview.state]}
       {sim ? " · sin dinero real" : ""}
     </span>

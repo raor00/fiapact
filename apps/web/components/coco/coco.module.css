@@ -267,6 +267,13 @@
   min-width: 0;
 }
 
+/* The shared .pill is nowrap; this badge is a full sentence, so it wraps. */
+.simBadge {
+  white-space: normal;
+  line-height: 1.4;
+  text-align: left;
+}
+
 .receiptHead {
   display: flex;
   flex-wrap: wrap;
