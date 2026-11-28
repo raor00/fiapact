@@ -80,6 +80,8 @@ export function LevelVerifier({
   const [copied, setCopied] = useState(false);
 
   const clusterLabel = cluster === "devnet" ? "devnet" : "localnet";
+  /** Ops-surface prose, cluster-aware so nothing claims devnet on a local run. */
+  const clusterPhrase = cluster === "devnet" ? "Solana devnet" : "tu validador local";
 
   /** Client-side guard: a mainnet URL never reaches `fetch`. */
   const refusal = useMemo(() => {
@@ -170,8 +172,8 @@ export function LevelVerifier({
             Verificar nivel directo en {clusterLabel}
           </h2>
           <p className={p.sectionLede}>
-            Tu propio navegador consulta el {clusterLabel} sin pasar por ningún servidor ni
-            indexador, decodifica la cuenta y reconstruye el nivel desde los eventos.
+            Tu propio navegador consulta {clusterPhrase} sin pasar por ningún servidor ni indexador,
+            decodifica la cuenta y reconstruye el nivel desde los eventos.
           </p>
         </div>
         <span className={p.badge} data-tone="sim">
@@ -190,7 +192,7 @@ export function LevelVerifier({
             onChange={(event) => setRpcUrl(event.target.value)}
           />
           <span className={p.controlHint}>
-            {refusal ?? `Se consulta directo desde tu navegador con fetch.`}
+            {refusal ?? "Se consulta directo desde tu navegador con fetch."}
           </span>
         </div>
 
@@ -314,7 +316,7 @@ export function LevelVerifier({
           </span>
         </div>
         <p className={p.sectionLede}>
-          Aplica una de las tres transiciones que el programa decide en `evaluate_pact` y mirá cómo
+          Aplica una de las tres transiciones que el programa decide al evaluar un Pact y mira cómo
           la proyección se separa de la cuenta real. Nada se envía y nada se firma.
         </p>
 

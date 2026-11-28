@@ -26,14 +26,13 @@ import {
   decodeMerchantProfile,
   decodePact,
   decodePurchaseOrder,
-  hexKeyToBase58,
   type ConfigView,
   type DecodedEvent,
   type MerchantProfileViewDecoded,
   type PactView,
   type PurchaseOrderDecoded,
 } from "./browser-decode";
-import { hexToBytes } from "./base58";
+import { base58ToHex, hexToBytes } from "./base58";
 import {
   MAINNET_REFUSAL,
   READ_BUDGET,
@@ -81,15 +80,26 @@ export type LevelVerification = {
   checkedAtUnix: number;
 };
 
-/** Green requires every proof to have actually passed. */
+/**
+ * The proofs the verdict depends on. The catalog-order hash is supplementary: it
+ * proves a Pact's invoice, not the level, so an order that is simply not in the
+ * bounded window must not turn a verified level into "unknown".
+ */
+const MANDATORY_PROOFS: LevelProofId[] = ["level-replay", "level-cap"];
+
+/**
+ * Green requires every mandatory proof to have actually passed. A failed
+ * supplementary proof still fails the whole check: a mismatch is never softened.
+ */
 export function verdictOf(result: LevelVerification): "coincide" | "no-coincide" | "unknown" {
   if (result.error) return "unknown";
   if (result.proofs.length === 0) return "unknown";
-  if (result.proofs.some((proof) => proof.ok === null)) {
-    // An unevaluated proof never upgrades the verdict; a failed one still fails.
-    return result.proofs.some((proof) => proof.ok === false) ? "no-coincide" : "unknown";
-  }
-  return result.proofs.every((proof) => proof.ok === true) ? "coincide" : "no-coincide";
+  if (result.proofs.some((proof) => proof.ok === false)) return "no-coincide";
+
+  const mandatory = result.proofs.filter((proof) => MANDATORY_PROOFS.includes(proof.id));
+  if (mandatory.length !== MANDATORY_PROOFS.length) return "unknown";
+  if (mandatory.some((proof) => proof.ok === null)) return "unknown";
+  return "coincide";
 }
 
 function nowUnix(): number {
@@ -545,7 +555,9 @@ export async function verifyLevel(input: VerifyInput): Promise<LevelVerification
         ).join("");
         const address = discovered[index];
         if (discriminator === pactHex) {
-          pacts.set(hexKeyToBase58(address), await decodePact(bytes));
+          // Keyed by hex: the order's own bytes carry the Pact key as hex, so the
+          // invoice lookup has to speak the same language.
+          pacts.set(base58ToHex(address), await decodePact(bytes));
         } else if (discriminator === orderHex) {
           orders.push({ address, order: await decodePurchaseOrder(bytes) });
         }
@@ -731,18 +743,7 @@ export function verifyLevelFromFixture(input: {
     profile: snapshot,
     config,
     replay,
-    proofs: [
-      levelReplayProof(replay, decodedProfile),
-      capProof(decodedProfile, config, decodedProfile.level),
-      {
-        id: "lines-hash",
-        label: "Huella del pedido de catálogo",
-        ok: null,
-        expected: "sha256(lista || versión || cantidad || precio)",
-        actual: "No aplica: los datos del fixture no son una cuenta",
-        note: "Esta prueba solo tiene sentido sobre bytes reales. Está disponible en /audit.",
-      },
-    ],
+    proofs: [levelReplayProof(replay, decodedProfile), capProof(decodedProfile, config, decodedProfile.level)],
     error: null,
     curlCommand: null,
     checkedAtUnix: nowUnix(),

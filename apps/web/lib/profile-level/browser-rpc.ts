@@ -27,13 +27,14 @@ export class RpcRefusedError extends Error {
 }
 
 export class RpcCallError extends Error {
-  constructor(
-    message: string,
-    readonly method: string,
-    readonly status?: number,
-  ) {
+  readonly method: string;
+  readonly status?: number;
+
+  constructor(message: string, method: string, status?: number) {
     super(message);
     this.name = "RpcCallError";
+    this.method = method;
+    this.status = status;
   }
 }
 

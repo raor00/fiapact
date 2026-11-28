@@ -16,7 +16,7 @@
  * account, which is exactly the failure this page exists to rule out.
  */
 
-import { base58Encode, bytesToHex, hexToBytes } from "./base58";
+import { bytesToHex, hexToBytes } from "./base58";
 import { sha256Hex } from "../chain/verify";
 
 /* ------------------------------------------------------------ primitives --- */
@@ -619,9 +619,4 @@ export async function decodeEventsFromLogs(
   }
 
   return { events, skipped };
-}
-
-/** Hex key -> base58 key text, for a reference the UI needs to show or link. */
-export function hexKeyToBase58(hex: string): string {
-  return base58Encode(hexToBytes(hex));
 }

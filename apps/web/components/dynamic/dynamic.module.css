@@ -666,3 +666,107 @@
   border-color: var(--signal);
   color: var(--signal-strong);
 }
+
+/* ----------------------------------------------------- intro motion (§5) --- */
+
+/*
+ * Spec 011 §5: a flat near-black veil over the already-painted page, one hairline
+ * rail, one brass packet. No gradient, no blur, no shadow. It disappears after
+ * 1,350 ms and never comes back inside the same session.
+ */
+
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.introBody {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: min(360px, calc(100vw - 48px));
+}
+
+.introRail {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.introRailLine {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.introStop {
+  fill: var(--line-strong);
+}
+
+/* Green only because `Pagado` is a state, never as decoration. */
+.introStopPaid {
+  fill: var(--state-ok);
+}
+
+.introPacket {
+  fill: var(--signal);
+}
+
+.introStops {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.introStopLabel,
+.introStopLabelPaid {
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.introStopLabelPaid {
+  color: var(--state-ok);
+}
+
+.introWordmark {
+  margin: var(--space-4) 0 0;
+  font-size: var(--step-2);
+  letter-spacing: 0.01em;
+}
+
+.introTagline {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--step-0);
+}
+
+.introSkip {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--fg-faint);
+  font-size: var(--step--1);
+  cursor: pointer;
+}
+
+.introSkip:hover {
+  color: var(--fg);
+  border-color: var(--line-strong);
+}

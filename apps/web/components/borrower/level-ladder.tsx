@@ -17,6 +17,8 @@
  * live in `lib/borrower-copy.ts`, which the copy gate checks.
  */
 
+import { motion, useReducedMotion } from "motion/react";
+import { useEffect, useState } from "react";
 import {
   LEVEL_BADGE_LOCKED,
   LEVEL_BADGE_PAUSED,
@@ -41,7 +43,15 @@ import {
 } from "../../lib/borrower-copy";
 import { formatUsdc } from "../../lib/chain/format";
 import type { BorrowerProfileView } from "../../lib/chain/types";
+import { DYNAMIC_ENABLED } from "../../lib/dynamic/event-bus";
+import { EASE } from "../../lib/motion/tokens";
+import { AnimatedAmount } from "../dynamic/animated-amount";
 import styles from "./level-ladder.module.css";
+
+const EASE_CURVE: [number, number, number, number] = [EASE[0], EASE[1], EASE[2], EASE[3]];
+
+/** The level-up beat: hairline connector first, then the new cap settles. */
+const LEVEL_UP = { connectorMs: 440, settleMs: 760 } as const;
 
 /** The pilot's design caps for the three named rungs (never a market figure). */
 const DESIGN_CAPS: Record<number, string> = {
@@ -67,6 +77,21 @@ export function LevelLadder({ profile }: { profile: BorrowerProfileView }) {
   const level = Math.max(0, Math.min(5, profile.level));
   const paused = Boolean(counters?.frozen) && !counters?.locked;
   const locked = Boolean(counters?.locked);
+
+  const reduced = useReducedMotion() || !DYNAMIC_ENABLED;
+  const levelUp = profile.levelUp;
+  /** Only a corroborated transition earns the micro-motion (spec 011 §5.3). */
+  const levelUpActive = Boolean(levelUp && levelUp.toLevel > levelUp.fromLevel) && !reduced;
+  const [settled, setSettled] = useState(!levelUpActive);
+
+  useEffect(() => {
+    if (!levelUpActive) {
+      setSettled(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setSettled(true), LEVEL_UP.connectorMs);
+    return () => window.clearTimeout(timer);
+  }, [levelUpActive]);
 
   /** The active rung shows the cap the program actually set; the rest, design values. */
   function capLabel(rungLevel: number): string {
@@ -104,13 +129,48 @@ export function LevelLadder({ profile }: { profile: BorrowerProfileView }) {
       <ul className={styles.rungs}>
         {RUNGS.map((rung) => {
           const tone = rungTone(level, rung.level);
+          const isLevelUpTarget = Boolean(levelUpActive && levelUp && rung.level === levelUp.toLevel);
+          const previousCap =
+            levelUp && DESIGN_CAPS[levelUp.fromLevel]
+              ? DESIGN_CAPS[levelUp.fromLevel]
+              : profile.limitBaseUnits;
           return (
             <li className={styles.rung} data-state={tone} key={rung.level}>
-              <span className={styles.dot} aria-hidden="true" />
+              {isLevelUpTarget && !settled ? (
+                <motion.svg
+                  className={styles.connector}
+                  viewBox="0 0 4 22"
+                  aria-hidden="true"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: LEVEL_UP.connectorMs / 1000, ease: EASE_CURVE }}
+                >
+                  <motion.line
+                    x1="2"
+                    y1="0"
+                    x2="2"
+                    y2="22"
+                    className={styles.connectorLine}
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: LEVEL_UP.connectorMs / 1000, ease: EASE_CURVE }}
+                  />
+                </motion.svg>
+              ) : (
+                <span className={styles.dot} aria-hidden="true" />
+              )}
               <div>
                 <div className={styles.rungName}>
                   <strong>Nivel {rung.level}</strong>
-                  <span className={styles.rungCap}>Tope {capLabel(rung.level)}</span>
+                  <span className={styles.rungCap}>
+                    {isLevelUpTarget ? (
+                      <>
+                        Tope <AnimatedAmount baseUnits={settled ? profile.limitBaseUnits : previousCap} />
+                      </>
+                    ) : (
+                      <>Tope {capLabel(rung.level)}</>
+                    )}
+                  </span>
                   {rung.level !== level ? (
                     <span className={styles.rungTag}>{LEVEL_DESIGN_TAG}</span>
                   ) : null}

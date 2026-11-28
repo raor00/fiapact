@@ -9,6 +9,7 @@
  */
 
 import Link from "next/link";
+import { IntroMotion } from "../components/dynamic/intro-motion";
 import { Reveal, RevealOnScroll, Stagger, StaggerItem } from "../components/motion/entrance";
 import { CapitalRail } from "../components/motion/primitives";
 import { OpsShell } from "../components/site-shell";
@@ -71,6 +72,13 @@ const ROLES = [
     action: "Entrar",
   },
   {
+    href: "/profile",
+    icon: "fingerprint" as const,
+    title: "Perfil y nivel",
+    body: "Cada entrada que decide el nivel, con su comprobante. Y una verificación que corre en tu propio navegador contra el clúster.",
+    action: "Verificar",
+  },
+  {
     href: "/supplier",
     icon: "cube" as const,
     title: "Distribuidora Aurora",
@@ -108,6 +116,8 @@ const NOTES = [
 export default function HomePage() {
   return (
     <OpsShell subtitle="El fiado que se paga solo" showProvenance={false}>
+      {/* Spec 011 §5: mounted on the landing only, never on /borrower/**. */}
+      <IntroMotion />
       <section className="hero" aria-labelledby="hero-title">
         <div className="hero-copy">
           <Eyebrow>Piloto localnet · datos de prueba</Eyebrow>

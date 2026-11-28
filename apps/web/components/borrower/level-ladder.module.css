@@ -225,3 +225,23 @@
     grid-column: 1 / -1;
   }
 }
+
+/* ------------------------------------------------- level-up micro-motion --- */
+
+/*
+ * Spec 011 §5.3: a hairline that draws and then leaves the destination rung's cap
+ * to settle. No bounce, no glow, no confetti. Reduced motion never renders it.
+ */
+
+.connector {
+  width: 4px;
+  height: 22px;
+  margin-top: 1px;
+}
+
+.connectorLine {
+  stroke: var(--state-ok);
+  stroke-width: 1;
+  stroke-linecap: round;
+  fill: none;
+}
