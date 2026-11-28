@@ -26,6 +26,9 @@
 
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+
+import { divergenceNote, readProgramSource } from "./program-source.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -44,6 +47,8 @@ const sdkSrcDir = join(repoRoot, "packages/sdk/src");
  * devDependency and links them with a tiny `require` shim. No build step, no
  * emitted files, no extra dependency.
  */
+const sdkRequire = createRequire(join(sdkSrcDir, "index.ts"));
+
 async function loadSdkModules(entryName) {
   const ts = await import(pathToFileURL(join(here, "..", "node_modules/typescript/lib/typescript.js")).href)
     .then((module) => module.default ?? module)
@@ -69,9 +74,9 @@ async function loadSdkModules(entryName) {
     cache.set(name, module);
     const requireShim = (specifier) => {
       if (!specifier.startsWith("./")) {
-        throw new Error(
-          `${name}.ts imports the external module "${specifier}"; this check only loads relative SDK modules`,
-        );
+        // `@solana/web3.js` and friends resolve from packages/sdk/node_modules, so
+        // the builder guard below can build real TransactionInstructions.
+        return sdkRequire(specifier);
       }
       return load(specifier.replace(/^\.\//, "").replace(/\.ts$/, ""));
     };
@@ -103,6 +108,18 @@ try {
   );
   process.exit(0);
 }
+
+// The IDL is a build artifact (target/ is gitignored), so it can describe structs
+// another lane has not committed yet. Only the accounts that exist in HEAD's
+// `state.rs` are checked as grounded truth; the rest are reported, not verified.
+const state = await readProgramSource(repoRoot, "programs/fiapact/src/state.rs");
+const stateNote = divergenceNote("programs/fiapact/src/state.rs", state);
+if (stateNote) console.log(stateNote);
+const committedStructs = new Set(
+  [...state.committed.matchAll(/pub struct (\w+)\s*(?:<[^>]*>)?\s*\{/g)].map(
+    (match) => match[1],
+  ),
+);
 
 let codec = null;
 let market = null;
@@ -155,6 +172,14 @@ const DECODERS = {
   PactEscrow: codec.decodePactEscrow,
   DailyClose: codec.decodeDailyClose,
   SaleReceipt: codec.decodeSaleReceipt,
+  // v5 decoders are wired in too, so the day the core lane commits `state.rs` these
+  // are verified against the compiler layout instead of only against the spec.
+  MarketConfig: market.decodeMarketConfig,
+  SupplierProfile: market.decodeSupplierProfile,
+  Listing: market.decodeListing,
+  PurchaseOrder: market.decodePurchaseOrder,
+  InventoryPosition: market.decodeInventoryPosition,
+  RestockPolicy: market.decodeRestockPolicy,
 };
 
 // ---------------------------------------------------------------------------
@@ -375,10 +400,16 @@ function mismatch(actual, expected, path = "") {
 // ---------------------------------------------------------------------------
 
 let checked = 0;
+const uncommittedInIdl = [];
 for (const account of idl.accounts) {
   const decoder = DECODERS[account.name];
   if (!decoder) {
     fail("codec covers every account", `${account.name} has no SDK decoder`);
+    continue;
+  }
+  if (!committedStructs.has(account.name)) {
+    // Another lane built the program with a struct HEAD does not have yet.
+    uncommittedInIdl.push(account.name);
     continue;
   }
 
@@ -442,7 +473,12 @@ for (const account of idl.accounts) {
 
   checked += 1;
 }
-if (checked > 0) pass("account codecs match the generated IDL", `${checked} accounts`);
+if (checked > 0) pass("account codecs match the generated IDL", `${checked} committed accounts`);
+if (uncommittedInIdl.length > 0) {
+  console.log(
+    `note IDL accounts not in HEAD's state.rs, not verified yet: ${uncommittedInIdl.join(", ")}`,
+  );
+}
 
 // ---------------------------------------------------------------------------
 // 4: enum tables are an append-only superset of the IDL variants
@@ -822,12 +858,181 @@ if (args) {
     );
   }
 
+  // record_offchain_sale: nonce u64 | amount u64 | close_date u32 | method u8
+  const sale = args.encodeRecordOffchainSaleArgs({
+    nonce: 7n,
+    amount: 25_000_000n,
+    closeDate: 202_611_28,
+    methodIndex: args.SALE_METHOD_INDEX.bankTransfer,
+  });
+  check(
+    "record_offchain_sale length",
+    sale.length === 21,
+    `expected 21 bytes, got ${sale.length}`,
+  );
+  check(
+    "record_offchain_sale method offset",
+    sale.length === 21 && sale[20] === 3,
+    `offset 20: ${sale[20]} !== 3 (bankTransfer must be index 3)`,
+  );
+  check(
+    "sale method table appends bankTransfer",
+    args.SALE_METHOD_INDEX.bankTransfer === 3 &&
+      args.SALE_METHOD_INDEX.solanaPay === 0,
+    "bankTransfer must be appended after cash, never inserted",
+  );
+
   if (payloadFailures.length > 0) {
     for (const failure of payloadFailures) {
       fail("instruction payload layout", failure);
     }
   } else {
-    pass("v4 instruction payloads match lib.rs", "2 payloads, 10 offsets");
+    pass("v4 instruction payloads match lib.rs", "3 payloads, 12 offsets");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 7: grounded builder account lists (HEAD `lib.rs` is ground truth)
+//
+// An account added to a committed `#[derive(Accounts)]` struct is the drift this
+// package has now been bitten by twice: nothing in TypeScript notices, the
+// instruction just fails at runtime. Each grounded builder is called with dummy
+// keys and compared to the struct it targets: same number of accounts, same number
+// of signers. Order still needs a human against the struct, but a missing or extra
+// account cannot ship silently.
+// ---------------------------------------------------------------------------
+
+const lib = await readProgramSource(repoRoot, "programs/fiapact/src/lib.rs");
+const libNote = divergenceNote("programs/fiapact/src/lib.rs", lib);
+if (libNote) console.log(libNote);
+
+/** `#[derive(Accounts)] pub struct X<'info> { ... }` -> field and signer counts. */
+function parseAccountsStructs(source) {
+  const structs = new Map();
+  const marker = "#[derive(Accounts)]";
+  let from = 0;
+  for (;;) {
+    const start = source.indexOf(marker, from);
+    if (start === -1) break;
+    const open = source.indexOf("{", start);
+    if (open === -1) break;
+    const header = source.slice(start, open);
+    const name = header.match(/pub struct (\w+)/);
+    // The body ends at the first line that is exactly the closing brace.
+    const rest = source.slice(open + 1);
+    const endMatch = rest.match(/\n\}/);
+    if (!name || !endMatch) break;
+    const body = rest.slice(0, endMatch.index);
+    structs.set(name[1], {
+      fields: [...body.matchAll(/^\s*pub \w+: /gm)].length,
+      signers: [...body.matchAll(/: Signer<'info>/g)].length,
+    });
+    from = open + 1 + endMatch.index + 2;
+  }
+  return structs;
+}
+
+let instructionsModule = null;
+try {
+  instructionsModule = await loadSdkModules("instructions");
+} catch (error) {
+  console.log(
+    `skip builder account check — cannot load instructions.ts (${error.code ?? error.message})`,
+  );
+}
+
+if (instructionsModule && lib.committed) {
+  const { PublicKey } = sdkRequire("@solana/web3.js");
+  const key = (n) => new PublicKey(new Uint8Array(32).fill(n + 1));
+  const bytes = (n) => new Uint8Array(32).fill(n + 1);
+  const programId = key(200);
+  const ctx = { programId };
+  const structs = parseAccountsStructs(lib.committed);
+
+  const ladders = [0n, 100_000_000n, 250_000_000n, 500_000_000n, 0n, 0n];
+  const cases = [
+    ["InitializePlatform", (m) => m.initializePlatform(ctx, {
+      authority: key(1), complianceAuthority: key(2), usdcMint: key(3),
+      globalPactCap: 500_000_000n, platformFeeBps: 150, levelLimits: ladders,
+    })],
+    ["RegisterMerchant", (m) => m.registerMerchant(ctx, {
+      attestor: key(1), merchantOwner: key(2), kind: "merchant", verification: "kyb",
+      incomeSource: "posHistory", repayMode: "percentOfIncoming", closePeriod: "daily",
+      verificationHash: bytes(3), attestedIncome: 1n, tier: 0, expiresAt: 1n,
+    })],
+    ["RegisterFunder", (m) => m.registerFunder(ctx, {
+      attestor: key(1), funderOwner: key(2), kycHash: bytes(3), screeningHash: bytes(4),
+      tier: 0, sanctioned: false, limitPerPact: 1n, screenedAt: 0n, expiresAt: 1n,
+    })],
+    ["CreatePact", (m) => m.createPact(ctx, {
+      merchant: key(1), pactId: 1n, invoiceHash: bytes(2), supplier: key(3),
+      amount: 1n, termDays: 1, discountBps: 1, repayBps: 1, level: 1, grade: "A",
+      termsAttestor: key(4), usdcMint: key(5),
+    })],
+    ["ConfirmTerms", (m) => m.confirmTerms(ctx, { attestor: key(1), pact: key(2) })],
+    ["FundPact", (m) => m.fundPact(ctx, {
+      funder: key(1), pact: key(2), funderAta: key(3), usdcMint: key(4), amount: 1n,
+    })],
+    ["PaySupplier", (m) => m.paySupplier(ctx, {
+      caller: key(1), pact: key(2), supplier: key(3), supplierAta: key(4), usdcMint: key(5),
+    })],
+    ["RepaySplit", (m) => m.repaySplit(ctx, {
+      payer: key(1), pact: key(2), nonce: 1n, amount: 1n, payerAta: key(3),
+      funder: key(4), funderAta: key(5), merchant: key(6), merchantAta: key(7),
+      feeAuthority: key(8), feeVault: key(9), usdcMint: key(10),
+    })],
+    ["RecordOffchainSale", (m) => m.recordOffchainSale(ctx, {
+      merchant: key(1), pact: key(2), nonce: 1n, amount: 1n,
+      closeDate: 202_611_28, method: "bankTransfer",
+    })],
+    ["DailyCloseCtx", (m) => m.dailyClose(ctx, {
+      merchant: key(1), pact: key(2), closeDate: 202_611_28, merchantAta: key(3),
+      funder: key(4), funderAta: key(5), feeAuthority: key(6), feeVault: key(7),
+      usdcMint: key(8),
+    })],
+    ["FreezeLine", (m) => m.freezeLine(ctx, {
+      authority: key(1), merchant: key(2), reasonCode: 0,
+    })],
+    ["UpdateScore", (m) => m.updateScore(ctx, {
+      attestor: key(1), merchant: key(2), newLevel: 1, onTimePayments: 0,
+      closedPacts: 0, historyHash: bytes(3),
+    })],
+  ];
+
+  let builderChecked = 0;
+  for (const [structName, run] of cases) {
+    const expected = structs.get(structName);
+    if (!expected) {
+      fail("accounts struct present", `${structName} is not in HEAD's lib.rs`);
+      continue;
+    }
+    let instruction;
+    try {
+      instruction = await run(instructionsModule);
+    } catch (error) {
+      fail("builder runs", `${structName}: ${error.message}`);
+      continue;
+    }
+    const accounts = instruction.keys.length;
+    const signers = instruction.keys.filter((entry) => entry.isSigner).length;
+    if (accounts !== expected.fields || signers !== expected.signers) {
+      fail(
+        "builder accounts match the committed struct",
+        `${structName}: builder ${accounts} accounts / ${signers} signers vs lib.rs ${expected.fields} / ${expected.signers}`,
+      );
+      continue;
+    }
+    if (instruction.programId.toBase58() !== programId.toBase58()) {
+      fail("builder program id", `${structName}: instruction targets another program`);
+      continue;
+    }
+    builderChecked += 1;
+  }
+  if (builderChecked > 0) {
+    pass(
+      "grounded builders match HEAD's Accounts structs",
+      `${builderChecked} builders (account and signer counts)`,
+    );
   }
 }
 

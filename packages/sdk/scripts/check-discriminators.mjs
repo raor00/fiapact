@@ -36,6 +36,8 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { divergenceNote, readProgramSource } from "./program-source.mjs";
+
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..", "..");
 const instructionsPath = join(repoRoot, "packages/sdk/src/instructions.ts");
@@ -99,10 +101,18 @@ const EXPECTED_INSTRUCTIONS = [
 ];
 
 const instructionsSource = await readFile(instructionsPath, "utf8");
-const programSource = await readFile(programPath, "utf8");
+// The SDK mirrors what the program *committed*, not what another lane has in its
+// working tree right now; see `program-source.mjs`.
+const program = await readProgramSource(repoRoot, "programs/fiapact/src/lib.rs");
+const programSource = program.committed;
+const programNote = divergenceNote("programs/fiapact/src/lib.rs", program);
+if (programNote) console.log(programNote);
 
 const entries = parseInstructionNames(instructionsSource);
 const handlers = parseProgramHandlers(programSource);
+const workingTreeHandlers = program.diverged
+  ? parseProgramHandlers(program.workingTree)
+  : handlers;
 const preimages = entries.map((entry) => entry.value);
 
 // 1. every preimage is snake_case
@@ -256,6 +266,13 @@ if (pendingEntries.length > 0) {
     fail(
       "pending names are absent from the program",
       `${landed.join(", ")} now exist in lib.rs; move them into INSTRUCTION_NAMES with their real accounts and delete them from PENDING_INSTRUCTION_NAMES`,
+    );
+  }
+
+  const uncommitted = workingTreeHandlers.filter((name) => !handlers.includes(name));
+  if (uncommitted.length > 0) {
+    console.log(
+      `note uncommitted handlers ignored by this check (not in HEAD): ${uncommitted.join(", ")}`,
     );
   }
 
