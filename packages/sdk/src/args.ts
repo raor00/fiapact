@@ -187,14 +187,15 @@ export function encodeRegisterFunderArgs(
 
 /**
  * `register_supplier` arguments, transcribed from the committed
- * `RegisterSupplierArgs` (G12): the supplier owner and the settlement account travel
- * in the arguments, not as account metas.
+ * `RegisterSupplierArgs`.
+ *
+ * The settlement token account is **not** an argument: since the money-path fix
+ * (722ef75, F-04) it is an account the program validates for mint and authority,
+ * instead of a raw pubkey taken on trust.
  */
 export interface RegisterSupplierPayload {
   /** Supplier's signing wallet and profile owner. */
   supplierOwner: Uint8Array;
-  /** Supplier's token account on `Config.usdcMint`: the only release target. */
-  settlement: Uint8Array;
   /** SHA-256 of the KYB file, salted. No PII. */
   verificationHash: Uint8Array;
   /** SHA-256 of the sanctions / PEP / wallet screening record. */
@@ -209,7 +210,6 @@ export function encodeRegisterSupplierArgs(
 ): Uint8Array {
   return concatBytes(
     encodeFixedBytes(args.supplierOwner, 32),
-    encodeFixedBytes(args.settlement, 32),
     encodeFixedBytes(args.verificationHash, 32),
     encodeFixedBytes(args.screeningHash, 32),
     encodeU8(args.categoryIndex),

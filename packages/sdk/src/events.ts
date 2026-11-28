@@ -149,6 +149,11 @@ export interface DayClosedEventData {
   pendingFeeAmount: bigint;
   settledAmount: bigint;
   state: number;
+  /**
+   * Settled inside its own Caracas day, zero grace (722ef75, F-02). A late close is
+   * what sets `Pact.has_late_close` and blocks the level-up in `evaluate_pact`.
+   */
+  onTime: boolean;
   at: number;
 }
 
@@ -497,6 +502,7 @@ const EVENT_DECODERS: {
     pendingFeeAmount: r.u64(),
     settledAmount: r.u64(),
     state: r.u8(),
+    onTime: r.bool(),
     at: numberOf(r.i64()),
   }),
   LineFrozen: (r) => ({

@@ -320,11 +320,12 @@ export interface RegisterSupplierOptions {
 }
 
 /**
- * register_supplier — issues the supplier KYB attestation (G12).
+ * register_supplier — issues the supplier KYB attestation (G12, F-04).
  *
  * Account order from `RegisterSupplier` in `lib.rs`: config, attestor,
- * supplier_profile, system_program. The program sets `status = Active`,
- * `kyb_attested = true` and every counter to zero.
+ * supplier_profile, settlement, token_program, system_program. The program sets
+ * `status = Active`, `kyb_attested = true` and every counter to zero, and stores the
+ * settlement account read from the account, not from the arguments.
  */
 export function registerSupplier(
   ctx: ProgramContext,
@@ -340,7 +341,6 @@ export function registerSupplier(
     INSTRUCTION_NAMES.registerSupplier,
     encodeRegisterSupplierArgs({
       supplierOwner: options.supplierOwner.toBytes(),
-      settlement: options.settlement.toBytes(),
       verificationHash: options.verificationHash,
       screeningHash: options.screeningHash,
       categoryIndex: SUPPLIER_CATEGORY_INDEX[options.category],
@@ -350,6 +350,8 @@ export function registerSupplier(
       meta(config, false, false),
       meta(options.attestor, true, true),
       meta(supplierProfile, false, true),
+      meta(options.settlement, false, false),
+      tokenProgram(),
       systemProgram(),
     ],
   );
@@ -1000,15 +1002,20 @@ export function createOrder(
 }
 
 export interface EscrowOrderOptions {
-  /** The Pact merchant; signs and pays. */
-  merchant: PublicKey;
   pact: PublicKey;
   purchaseOrder: PublicKey;
   listing: PublicKey;
   usdcMint: PublicKey;
 }
 
-/** escrow_order — moves `PurchaseOrder.total` from the Pact vault into the order vault. */
+/**
+ * escrow_order — moves `PurchaseOrder.total` from the Pact vault into the order vault.
+ *
+ * Permissionless since 722ef75 (F-01): there is **no signer**, so a funder can bundle
+ * `fund_pact` and `escrow_order` in one transaction and a silent borrower can never
+ * park funder money in the Pact vault. The vault is moved by its own PDA, which the
+ * program signs for.
+ */
 export function escrowOrder(
   ctx: ProgramContext,
   options: EscrowOrderOptions,
@@ -1027,10 +1034,9 @@ export function escrowOrder(
     INSTRUCTION_NAMES.escrowOrder,
     encodeEscrowOrderArgs(),
     [
-      meta(options.merchant, true, true),
       meta(config, false, false),
       meta(marketConfig, false, false),
-      meta(options.pact, false, true),
+      meta(options.pact, false, false),
       meta(options.purchaseOrder, false, true),
       meta(options.listing, false, false),
       meta(pactVault, false, true),

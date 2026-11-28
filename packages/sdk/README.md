@@ -115,8 +115,9 @@ user money. Their account order and flags come from the IDL, cross-checked with 
 | Builder | Money |
 | --- | --- |
 | `createOrder` | none: reserves listing quantity and opens the order |
-| `escrowOrder` | Pact vault → order vault, `total` |
+| `escrowOrder` | Pact vault → order vault, `total`. **Permissionless**: no signer, so a funder can bundle `fund_pact` + `escrow_order` and no borrower can park funder money in the Pact vault |
 | `markShipped` | none: records the shipment hash and the confirm deadline |
+| `registerSupplier` | none: the settlement token account is now an *account* the program validates for mint and authority, not a raw pubkey in the arguments |
 | `confirmDelivery` | order vault → supplier settlement, all of it |
 | `openDispute` | none: records reason and evidence, stops the clock |
 | `resolveDispute` | all-or-nothing: `10000` releases to the supplier, `0` refunds through the Pact vault to the funder |
@@ -124,6 +125,11 @@ user money. Their account order and flags come from the IDL, cross-checked with 
 
 `resolveDispute` refuses any `supplierBps` other than `0` or `10000` before it builds
 the instruction, because the program rejects everything in between.
+
+Three contracts from the money-path fix (722ef75) are pinned by `check:fixtures` so a
+regression names itself: `register_supplier` sends the settlement account at index 3
+and the token program, `escrow_order` sends eleven accounts and no signer, and
+`DayClosed` decodes its `on_time` flag.
 
 ## Event decoding
 

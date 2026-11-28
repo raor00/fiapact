@@ -1104,13 +1104,13 @@ if (args) {
     });
     check(
       "register_supplier length",
-      supplier.length === 137,
-      `expected 137 bytes, got ${supplier.length}`,
+      supplier.length === 105,
+      `expected 105 bytes, got ${supplier.length}`,
     );
     check(
       "register_supplier category offset",
-      supplier.length === 137 && supplier[128] === 7,
-      `offset 128: ${supplier[128]} !== 7`,
+      supplier.length === 105 && supplier[96] === 7,
+      `offset 96: ${supplier[96]} !== 7`,
     );
 
     const status = args.encodeSetSupplierStatusArgs({
@@ -1267,8 +1267,7 @@ if (instructionsModule && lib.committed) {
       listing: key(4), qty: 40, usdcMint: key(5),
     })],
     ["EscrowOrder", (m) => m.escrowOrder(ctx, {
-      merchant: key(1), pact: key(2), purchaseOrder: key(3), listing: key(4),
-      usdcMint: key(5),
+      pact: key(2), purchaseOrder: key(3), listing: key(4), usdcMint: key(5),
     })],
     ["MarkShipped", (m) => m.markShipped(ctx, {
       supplierOwner: key(1), purchaseOrder: key(2), shipmentHash: bytes(3),
@@ -1340,6 +1339,73 @@ if (instructionsModule && lib.committed) {
       "grounded builders match HEAD's Accounts structs",
       `${builderChecked} builders (account and signer counts)`,
     );
+  }
+
+  const tokenProgramId = sdkRequire("@solana/spl-token").TOKEN_PROGRAM_ID.toBase58();
+  const driftEvents = await loadSdkModules("events");
+
+  // The three contract changes of 722ef75, pinned so a regression names itself:
+  // F-04 settlement became a validated account, F-01 escrow became permissionless,
+  // F-02 DayClosed reports on_time.
+  {
+    const drift = [];
+
+    const supplierIx = await instructionsModule.registerSupplier(ctx, {
+      attestor: key(1), supplierOwner: key(2), settlement: key(9),
+      verificationHash: bytes(4), screeningHash: bytes(5), category: "tools",
+      expiresAt: 1n,
+    });
+    if (supplierIx.keys.length !== 6) {
+      drift.push(`register_supplier sends ${supplierIx.keys.length} accounts, expected 6`);
+    }
+    const settlementKey = supplierIx.keys[3]?.pubkey;
+    if (!settlementKey || settlementKey.toBase58() !== key(9).toBase58()) {
+      drift.push("register_supplier does not pass the settlement account at index 3");
+    }
+    if (supplierIx.keys[3]?.isWritable) {
+      drift.push("register_supplier marks settlement writable; it is read-only");
+    }
+    if (!supplierIx.keys.some((entry) => entry.pubkey.toBase58() === tokenProgramId)) {
+      drift.push("register_supplier does not pass the token program");
+    }
+
+    const escrowIx = await instructionsModule.escrowOrder(ctx, {
+      pact: key(2), purchaseOrder: key(3), listing: key(4), usdcMint: key(5),
+    });
+    if (escrowIx.keys.length !== 11) {
+      drift.push(`escrow_order sends ${escrowIx.keys.length} accounts, expected 11`);
+    }
+    if (escrowIx.keys.some((entry) => entry.isSigner)) {
+      drift.push("escrow_order requires a signer; it is permissionless since F-01");
+    }
+
+    // DayClosed: pact | close_date u32 | 4 * u64 | state u8 | on_time bool | at i64
+    const dayClosedBytes = new Uint8Array(78);
+    dayClosedBytes.fill(5, 0, 32);
+    const dayClosedView = new DataView(dayClosedBytes.buffer);
+    dayClosedView.setUint32(32, 202_611_28, true);
+    dayClosedView.setBigUint64(36, 1n, true);
+    dayClosedView.setBigUint64(44, 2n, true);
+    dayClosedView.setBigUint64(52, 3n, true);
+    dayClosedView.setBigUint64(60, 5n, true);
+    dayClosedBytes[68] = 1;
+    dayClosedBytes[69] = 1; // on_time
+    dayClosedView.setBigInt64(70, 1_700_000_000n, true);
+    const dayClosed = driftEvents.decodeEventData("DayClosed", dayClosedBytes);
+    if (!dayClosed || typeof dayClosed.onTime !== "boolean") {
+      drift.push("DayClosed does not decode an on_time boolean");
+    } else if (dayClosed.onTime !== true) {
+      drift.push(`DayClosed decoded onTime=${dayClosed.onTime}, expected true`);
+    }
+
+    if (drift.length > 0) {
+      for (const entry of drift) fail("722ef75 contract drift", entry);
+    } else {
+      pass(
+        "722ef75 contracts are pinned",
+        "settlement is account #3, escrow_order has no signer, DayClosed has on_time",
+      );
+    }
   }
 
   if (marketInstructionsModule) {
