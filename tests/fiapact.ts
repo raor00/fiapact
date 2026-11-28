@@ -127,7 +127,8 @@ const recordOffchainSaleIx = (args: {
 const SHIP_WINDOW = 120n;
 const CONFIRM_WINDOW = 120n;
 const DISPUTE_WINDOW = 120n;
-const MAX_ORDER_LINES = 4;
+// Single-line MVP (spec review §3.5): the market accepts exactly one line.
+const MAX_ORDER_LINES = 1;
 
 const marketConfigPda = () =>
   PublicKey.findProgramAddressSync([Buffer.from("market-config")], PROGRAM_ID)[0];
@@ -141,7 +142,9 @@ const supplierPda = (owner: PublicKey) =>
 const registerSupplierIx = (args: {
   attestor: PublicKey;
   supplierOwner: PublicKey;
+  /** The supplier's settlement token account; the program validates it. */
   settlement: PublicKey;
+  usdcMint: PublicKey;
   verificationHash: Uint8Array;
   screeningHash: Uint8Array;
   category: number;
@@ -153,12 +156,17 @@ const registerSupplierIx = (args: {
       { pubkey: sdk.configPda(PROGRAM_ID)[0], isSigner: false, isWritable: false },
       { pubkey: args.attestor, isSigner: true, isWritable: true },
       { pubkey: supplierPda(args.supplierOwner), isSigner: false, isWritable: true },
+      { pubkey: args.settlement, isSigner: false, isWritable: false },
+      {
+        pubkey: new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"),
+        isSigner: false,
+        isWritable: false,
+      },
       { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
     ],
     data: Buffer.concat([
       disc("register_supplier"),
       args.supplierOwner.toBuffer(),
-      args.settlement.toBuffer(),
       Buffer.from(args.verificationHash),
       Buffer.from(args.screeningHash),
       Buffer.from([args.category]),
@@ -351,8 +359,8 @@ const LEVEL_LIMITS = [
   BigInt(100 * USDC),
   BigInt(250 * USDC),
   BigInt(500 * USDC),
-  0n,
-  0n,
+  BigInt(500 * USDC),
+  BigInt(500 * USDC),
 ];
 const FUNDER_LIMIT = BigInt(500 * USDC);
 const PLATFORM_FEE_BPS = 500; // 5 %, a test value, not a design fact
@@ -490,14 +498,16 @@ const readProfileRaw = async (owner: PublicKey) => {
     o += 8;
     return v;
   };
+  const u32v = () => {
+    const v = Buffer.from(d.subarray(o, o + 4)).readUInt32LE(0);
+    o += 4;
+    return v;
+  };
   const owner_ = new PublicKey(pkAt()).toBase58();
   const attestor = new PublicKey(pkAt()).toBase58();
-  const kybHash = pkAt();
   const tier = u8();
   const level = u8();
   const frozen = bool();
-  const attestedGmv = u64v();
-  const capPerPact = u64v();
   const expiresAt = i64v();
   const kind = u8();
   const verification = u8();
@@ -508,22 +518,23 @@ const readProfileRaw = async (owner: PublicKey) => {
   const repayMode = u8();
   const closePeriod = u8();
   const limit = u64v();
-  const onTimePayments = Buffer.from(d.subarray(o, o + 4)).readUInt32LE(0);
-  o += 4;
-  const latePayments = Buffer.from(d.subarray(o, o + 4)).readUInt32LE(0);
-  o += 4;
-  const closedPacts = Buffer.from(d.subarray(o, o + 4)).readUInt32LE(0);
-  o += 4;
-  const defaults = Buffer.from(d.subarray(o, o + 4)).readUInt32LE(0);
-  o += 4;
+  const onTimePayments = u32v();
+  const latePayments = u32v();
+  const closedPacts = u32v();
+  const defaults = u32v();
+  const confirmedDeliveries = u32v();
+  const disputesOpened = u32v();
+  const disputesLost = u32v();
+  const poCount = u32v();
   const locked = bool();
   const historyHash = pkAt();
   const bump = d[o];
   return {
-    owner: owner_, attestor, kybHash, tier, level, frozen, attestedGmv, capPerPact,
-    expiresAt, kind, verification, verificationHash, kycAttested, incomeSource,
-    attestedIncome, repayMode, closePeriod, limit, onTimePayments, latePayments,
-    closedPacts, defaults, locked, historyHash, bump,
+    owner: owner_, attestor, tier, level, frozen, expiresAt, kind, verification,
+    verificationHash, kycAttested, incomeSource, attestedIncome, repayMode,
+    closePeriod, limit, onTimePayments, latePayments, closedPacts, defaults,
+    confirmedDeliveries, disputesOpened, disputesLost, poCount, locked,
+    historyHash, bump,
   };
 };
 
@@ -566,6 +577,20 @@ const readProfileRaw = async (owner: PublicKey) => {
       5 * LAMPORTS_PER_SOL,
     );
     await connection.confirmTransaction(signature, "confirmed");
+  };
+
+  /**
+   * Wait until a just-created account is visible to the preflight bank. A young
+   * local validator can confirm an account at `confirmed` while the bank its
+   * preflight uses still starts before it, and then the program sees a
+   * non-existent account. `finalized` is always behind preflight.
+   */
+  const waitForAccount = async (address: PublicKey) => {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (await connection.getAccountInfo(address, "finalized")) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.fail(`account ${address.toBase58()} never became visible`);
   };
 
   /** Assert the transaction fails and the message names the expected error. */
@@ -842,11 +867,13 @@ const readProfileRaw = async (owner: PublicKey) => {
       usdcMint,
       aurora.publicKey,
     );
+    await waitForAccount(auroraSettlement.address);
     await send(
       registerSupplierIx({
         attestor: compliance.publicKey,
         supplierOwner: aurora.publicKey,
         settlement: auroraSettlement.address,
+        usdcMint,
         verificationHash: Buffer.alloc(32, 41),
         screeningHash: Buffer.alloc(32, 42),
         category: 0, // Accessories: Distribuidora Aurora, fictional
@@ -871,6 +898,7 @@ const readProfileRaw = async (owner: PublicKey) => {
           attestor: merchant.publicKey,
           supplierOwner: otra.publicKey,
           settlement: auroraSettlement.address,
+          usdcMint,
           verificationHash: Buffer.alloc(32, 43),
           screeningHash: Buffer.alloc(32, 44),
           category: 2,
@@ -894,11 +922,13 @@ const readProfileRaw = async (owner: PublicKey) => {
     const aurora = Keypair.generate();
     await airdrop(aurora);
     const ata = await getOrCreateAssociatedTokenAccount(connection, governance, usdcMint, aurora.publicKey);
+    await waitForAccount(ata.address);
     await send(
       registerSupplierIx({
         attestor: compliance.publicKey,
         supplierOwner: aurora.publicKey,
         settlement: ata.address,
+        usdcMint,
         verificationHash: Buffer.alloc(32, 51),
         screeningHash: Buffer.alloc(32, 52),
         category: 0,
@@ -1572,7 +1602,7 @@ const readProfileRaw = async (owner: PublicKey) => {
     );
   });
 
-  it("a weekly borrower records into the Monday that opens the week", async () => {
+  it("a weekly borrower still books rail B into today, never into Monday", async () => {
     const semanal = Keypair.generate();
     await airdrop(semanal);
     await send(
@@ -1637,7 +1667,10 @@ const readProfileRaw = async (owner: PublicKey) => {
     );
 
     const monday = weekStart(today());
-    // The current business date is not the period date of a weekly close.
+    // Rail B is daily-only on chain (spec review §3.2, spec 005 F-03): a weekly
+    // close_period is UI copy, so a Monday date that is not today is rejected
+    // instead of being booked under a deadline that already passed.
+    const pastMonday = today() === monday ? monday - 7 : monday;
     await expectFailure(
       send(
         recordOffchainSaleIx({
@@ -1645,7 +1678,7 @@ const readProfileRaw = async (owner: PublicKey) => {
           pact,
           nonce: 1n,
           amount: BigInt(USDC),
-          closeDate: today() === monday ? today() - 7 : today(),
+          closeDate: pastMonday,
           method: "cash",
         }),
         semanal,
@@ -1659,14 +1692,14 @@ const readProfileRaw = async (owner: PublicKey) => {
         pact,
         nonce: 1n,
         amount: BigInt(USDC),
-        closeDate: monday,
+        closeDate: today(),
         method: "bankTransfer",
       }),
       semanal,
     );
-    const close = await sdk.fetchDailyClose(reader, pact, monday);
+    const close = await sdk.fetchDailyClose(reader, pact, today());
     assert.isNotNull(close);
-    assert.equal(close!.closeDate, monday);
+    assert.equal(close!.closeDate, today());
     assert.equal(close!.saleCount, 1);
   });
 
