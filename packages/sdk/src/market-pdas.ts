@@ -32,21 +32,12 @@ export { marketConfigPda } from "./pdas";
 export { supplierProfilePda } from "./pdas";
 
 /**
- * `Listing`, seeds `["listing", supplier, listing_index]` (spec 003 §5.3).
- * PROVISIONAL: `listing_index` is `SupplierProfile.listing_count`, a `u16`.
+ * `Listing`, seeds `["listing", supplier, listing_index]`.
+ *
+ * Grounded and therefore owned by `pdas.ts`; re-exported here so the market surface
+ * stays importable from one module.
  */
-export const listingPda = (
-  programId: PublicKey,
-  supplier: PublicKey,
-  listingIndex: number,
-) => {
-  const indexBuf = Buffer.alloc(2);
-  indexBuf.writeUInt16LE(listingIndex);
-  return PublicKey.findProgramAddressSync(
-    [Buffer.from("listing"), supplier.toBuffer(), indexBuf],
-    programId,
-  );
-};
+export { listingPda } from "./pdas";
 
 /**
  * `PurchaseOrder`, seeds `["po", borrower, po_index]` (spec 003 §5.4).

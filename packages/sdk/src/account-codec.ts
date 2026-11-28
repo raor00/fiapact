@@ -10,7 +10,7 @@
  */
 
 import { BorshReader } from "./borsh";
-import { LEVEL_LIMITS_LENGTH } from "./types";
+import { FREEZE_ACTIONS, LEVEL_LIMITS_LENGTH } from "./types";
 
 export const ACCOUNT_DISCRIMINATOR_LENGTH = 8;
 
@@ -69,6 +69,10 @@ export const PURPOSE_KINDS = [
 /** state::ClosePeriod, by variant index. Append-only. */
 export const CLOSE_PERIODS = ["daily", "weekly"] as const;
 
+// FreezeAction lives in `types.ts` (the leaf module); re-exported for callers that
+// import every enum table from here.
+export { FREEZE_ACTIONS } from "./types";
+
 export type DecodedPactState = (typeof PACT_STATES)[number];
 export type DecodedCloseState = (typeof CLOSE_STATES)[number];
 export type DecodedSaleMethod = (typeof SALE_METHODS)[number];
@@ -95,12 +99,9 @@ export interface RawConfig {
 export interface RawMerchantProfile {
   owner: Uint8Array;
   attestor: Uint8Array;
-  kybHash: Uint8Array;
   tier: number;
   level: number;
   frozen: boolean;
-  attestedGmv: bigint;
-  capPerPact: bigint;
   expiresAt: bigint;
   kind: DecodedBorrowerKind;
   verification: DecodedVerificationKind;
@@ -115,18 +116,14 @@ export interface RawMerchantProfile {
   latePayments: number;
   closedPacts: number;
   defaults: number;
+  /** Lifetimes from the v5 catalog: confirmed deliveries and dispute counters. */
+  confirmedDeliveries: number;
+  disputesOpened: number;
+  disputesLost: number;
+  /** Purchase orders created by this borrower; also the `["po", ...]` seed index. */
+  poCount: number;
   locked: boolean;
   historyHash: Uint8Array;
-  bump: number;
-}
-
-export interface RawScore {
-  merchant: Uint8Array;
-  level: number;
-  onTimePayments: number;
-  closedPacts: number;
-  historyHash: Uint8Array;
-  updatedAt: bigint;
   bump: number;
 }
 
@@ -163,6 +160,12 @@ export interface RawPact {
   installmentAmount: bigint;
   installmentEveryDays: number;
   nextDueAt: bigint;
+  /** `Some` when the Pact is bound to a purchase order (catalog Pact). */
+  order: Uint8Array | null;
+  /** Set by `daily_close` when a close lands after its Caracas day ends. */
+  hasLateClose: boolean;
+  /** Set by `evaluate_pact` once the terminal state has been scored. */
+  evaluated: boolean;
   termsAttestor: Uint8Array;
   nextSaleNonce: bigint;
   bump: number;
@@ -187,6 +190,8 @@ export interface RawDailyClose {
   pendingFeeAmount: bigint;
   settledAmount: bigint;
   state: DecodedCloseState;
+  /** Whether the close settled by the end of its Caracas business day. */
+  onTime: boolean;
   saleCount: number;
   openedAt: bigint;
   settledAt: bigint;
@@ -201,6 +206,8 @@ export interface RawSaleReceipt {
   repayAmount: bigint;
   feeAmount: bigint;
   recordedAt: bigint;
+  /** True when the receipt was assigned to a `record_sku_sale` line. */
+  skuTagged: boolean;
   bump: number;
 }
 
@@ -256,12 +263,9 @@ export function decodeMerchantProfile(data: Uint8Array): RawMerchantProfile {
   return {
     owner: r.fixed(32),
     attestor: r.fixed(32),
-    kybHash: r.fixed(32),
     tier: r.u8(),
     level: r.u8(),
     frozen: r.bool(),
-    attestedGmv: r.u64(),
-    capPerPact: r.u64(),
     expiresAt: r.i64(),
     kind: enumAt(BORROWER_KINDS, r.u8(), "BorrowerKind"),
     verification: enumAt(VERIFICATION_KINDS, r.u8(), "VerificationKind"),
@@ -276,21 +280,12 @@ export function decodeMerchantProfile(data: Uint8Array): RawMerchantProfile {
     latePayments: r.u32(),
     closedPacts: r.u32(),
     defaults: r.u32(),
+    confirmedDeliveries: r.u32(),
+    disputesOpened: r.u32(),
+    disputesLost: r.u32(),
+    poCount: r.u32(),
     locked: r.bool(),
     historyHash: r.fixed(32),
-    bump: r.u8(),
-  };
-}
-
-export function decodeScore(data: Uint8Array): RawScore {
-  const r = reader(data);
-  return {
-    merchant: r.fixed(32),
-    level: r.u8(),
-    onTimePayments: r.u32(),
-    closedPacts: r.u32(),
-    historyHash: r.fixed(32),
-    updatedAt: r.i64(),
     bump: r.u8(),
   };
 }
@@ -333,6 +328,9 @@ export function decodePact(data: Uint8Array): RawPact {
     installmentAmount: r.u64(),
     installmentEveryDays: r.u16(),
     nextDueAt: r.i64(),
+    order: r.option(() => r.fixed(32)),
+    hasLateClose: r.bool(),
+    evaluated: r.bool(),
     termsAttestor: r.fixed(32),
     nextSaleNonce: r.u64(),
     bump: r.u8(),
@@ -363,6 +361,7 @@ export function decodeDailyClose(data: Uint8Array): RawDailyClose {
     pendingFeeAmount: r.u64(),
     settledAmount: r.u64(),
     state: enumAt(CLOSE_STATES, r.u8(), "CloseState"),
+    onTime: r.bool(),
     saleCount: r.u32(),
     openedAt: r.i64(),
     settledAt: r.i64(),
@@ -380,6 +379,7 @@ export function decodeSaleReceipt(data: Uint8Array): RawSaleReceipt {
     repayAmount: r.u64(),
     feeAmount: r.u64(),
     recordedAt: r.i64(),
+    skuTagged: r.bool(),
     bump: r.u8(),
   };
 }

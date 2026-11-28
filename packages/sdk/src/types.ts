@@ -51,6 +51,28 @@ export const SUPPLIER_CATEGORIES = [
 /** state::SupplierStatus, by variant index. Committed by G12. Append-only. */
 export const SUPPLIER_STATUSES = ["active", "frozen", "offboarded"] as const;
 
+/** state::ListingUnit, by variant index. Committed by G13. Append-only. */
+export const LISTING_UNITS = [
+  "unit",
+  "pack",
+  "kg",
+  "box",
+  "seat",
+  "hour",
+] as const;
+
+export type ListingUnit = (typeof LISTING_UNITS)[number];
+
+/**
+ * state::FreezeAction, by variant index. Committed by WU-1a.
+ *
+ * `freeze` stops new draws, `release` clears both `frozen` and `locked` (spec 003
+ * execution review §3.3), and `writeOff` records the loss.
+ */
+export const FREEZE_ACTIONS = ["freeze", "release", "writeOff"] as const;
+
+export type FreezeAction = (typeof FREEZE_ACTIONS)[number];
+
 export type SupplierCategory = (typeof SUPPLIER_CATEGORIES)[number];
 export type SupplierStatus = (typeof SUPPLIER_STATUSES)[number];
 
@@ -118,20 +140,16 @@ export type ClosePeriod = "daily" | "weekly";
 
 /**
  * Mirrors state::MerchantProfile, which under option B (spec 002 §6) keeps the v3
- * name and carries the v4 borrower fields. Read `merchant` as `borrower` and
- * `kybHash` as the KYB/KYC hash.
+ * name and carries the v4 borrower fields. Read `merchant` as `borrower`; the
+ * retired `kyb_hash`, `attested_gmv` and `cap_per_pact` are gone (WU-1a layout
+ * freeze), and the v5 catalog counters are appended here.
  */
 export interface MerchantProfileAccount {
   owner: PubkeyString;
   attestor: PubkeyString;
-  /** SHA-256 of the KYB file. Never the raw RIF. */
-  kybHash: Uint8Array;
   tier: number;
   level: number;
   frozen: boolean;
-  attestedGmv: bigint;
-  /** Per-Pact cap granted by the attestor. Enforced with `min(cap, globalPactCap)`. */
-  capPerPact: bigint;
   expiresAt: number;
   // ---- v4 borrower fields (spec 002 §3 / §7.1) ----
   kind: BorrowerKind;
@@ -152,21 +170,17 @@ export interface MerchantProfileAccount {
   latePayments: number;
   closedPacts: number;
   defaults: number;
+  // ---- v5 counters (spec 003 §5.8, appended by the layout freeze) ----
+  /** Deliveries the borrower confirmed on a catalog Pact. */
+  confirmedDeliveries: number;
+  disputesOpened: number;
+  disputesLost: number;
+  /** Purchase orders created; also the `["po", borrower, index]` seed. */
+  poCount: number;
   /** Set on default; blocks new Pacts until an officer review. */
   locked: boolean;
-  /** SHA-256 of the off-chain history export (moved from the retired `Score`). */
+  /** SHA-256 of the off-chain history export (the retired `Score` account). */
   historyHash: Uint8Array;
-  bump: number;
-}
-
-/** Mirrors state::Score. */
-export interface ScoreAccount {
-  merchant: PubkeyString;
-  level: number;
-  onTimePayments: number;
-  closedPacts: number;
-  historyHash: Uint8Array;
-  updatedAt: number;
   bump: number;
 }
 
@@ -211,6 +225,12 @@ export interface PactAccount {
   installmentEveryDays: number;
   /** Next installment due, unix seconds; 0 unless `fixedInstallments`. */
   nextDueAt: number;
+  /** `Some` when the Pact is bound to a purchase order (catalog Pact). */
+  order: PubkeyString | null;
+  /** Set by `daily_close` when a close lands after its Caracas day ends. */
+  hasLateClose: boolean;
+  /** Set by `evaluate_pact` once the terminal state has been scored. */
+  evaluated: boolean;
   termsAttestor: PubkeyString;
   /** Next sale nonce. Starts at 1 and increments on every recorded sale. */
   nextSaleNonce: bigint;
@@ -251,6 +271,8 @@ export interface DailyCloseAccount {
   /** USDC actually transferred at close: funder + fee legs. */
   settledAmount: bigint;
   state: CloseState;
+  /** Whether the close settled by the end of its Caracas business day. */
+  onTime: boolean;
   saleCount: number;
   openedAt: number;
   settledAt: number;
@@ -266,6 +288,8 @@ export interface SaleReceiptAccount {
   repayAmount: bigint;
   feeAmount: bigint;
   recordedAt: number;
+  /** True when the receipt was assigned to a `record_sku_sale` line. */
+  skuTagged: boolean;
   bump: number;
 }
 
@@ -304,15 +328,4 @@ export interface RepaySplitArgs {
   amount: bigint;
 }
 
-/** Args for freeze_line. The target Pact, when present, is an account, not an arg. */
-export interface FreezeLineArgs {
-  reasonCode: number;
-}
 
-/** Args for update_score. Mirrors instruction UpdateScoreArgs. */
-export interface UpdateScoreArgs {
-  newLevel: number;
-  onTimePayments: number;
-  closedPacts: number;
-  historyHash: Uint8Array;
-}

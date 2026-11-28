@@ -45,16 +45,18 @@ import {
   encodeRegisterSupplierArgs,
   encodeRepaySplitArgs,
   encodeSetSupplierStatusArgs,
-  encodeUpdateScoreArgs,
   BORROWER_KIND_INDEX,
   CLOSE_PERIOD_INDEX,
+  FREEZE_ACTION_INDEX,
   GRADE_INDEX,
   INCOME_SOURCE_INDEX,
+  LISTING_UNIT_INDEX,
   REPAY_MODE_INDEX,
   SALE_METHOD_INDEX,
   SUPPLIER_CATEGORY_INDEX,
   SUPPLIER_STATUS_INDEX,
   VERIFICATION_KIND_INDEX,
+  encodeCreateListingArgs,
 } from "./args";
 import type { RepaySplitPayload } from "./args";
 import {
@@ -66,8 +68,8 @@ import {
   pactEscrowPda,
   pactPda,
   pactVaultPda,
+  listingPda,
   saleReceiptPda,
-  scorePda,
   supplierProfilePda,
   vaultAuthorityPda,
 } from "./pdas";
@@ -76,8 +78,10 @@ import { concatBytes } from "./borsh";
 import type {
   BorrowerKind,
   ClosePeriod,
+  FreezeAction,
   Grade,
   IncomeSource,
+  ListingUnit,
   RepayMode,
   SaleMethod,
   SupplierCategory,
@@ -96,6 +100,7 @@ export const INSTRUCTION_NAMES = {
   initializeMarket: "initialize_market",
   registerSupplier: "register_supplier",
   setSupplierStatus: "set_supplier_status",
+  createListing: "create_listing",
   registerMerchant: "register_merchant",
   registerFunder: "register_funder",
   createPact: "create_pact",
@@ -106,7 +111,6 @@ export const INSTRUCTION_NAMES = {
   recordOffchainSale: "record_offchain_sale",
   dailyClose: "daily_close",
   freezeLine: "freeze_line",
-  updateScore: "update_score",
 } as const;
 
 export interface ProgramContext {
@@ -237,7 +241,12 @@ export interface RegisterMerchantOptions {
   expiresAt: bigint;
 }
 
-/** register_merchant — issues the v4 borrower attestation, profile and score. */
+/**
+ * register_merchant — issues the v4 borrower attestation and profile.
+ *
+ * `Score` is retired (spec 003 execution review §3.1), so the instruction no longer
+ * carries a score account: `MerchantProfile` is the single source of truth.
+ */
 export function registerMerchant(
   ctx: ProgramContext,
   options: RegisterMerchantOptions,
@@ -247,7 +256,6 @@ export function registerMerchant(
     ctx.programId,
     options.merchantOwner,
   );
-  const [score] = scorePda(ctx.programId, options.merchantOwner);
   return build(
     ctx,
     INSTRUCTION_NAMES.registerMerchant,
@@ -267,7 +275,6 @@ export function registerMerchant(
       meta(config, false, false),
       meta(options.attestor, true, true),
       meta(merchantProfile, false, true),
-      meta(score, false, true),
       systemProgram(),
     ],
   );
@@ -358,6 +365,68 @@ export function setSupplierStatus(
       meta(config, false, false),
       meta(options.attestor, true, false),
       meta(supplierProfile, false, true),
+    ],
+  );
+}
+
+export interface CreateListingOptions {
+  /** Must equal `SupplierProfile.owner`; pays for the listing account. */
+  supplierOwner: PublicKey;
+  /**
+   * `SupplierProfile.listingCount` at creation time. The caller reads the profile
+   * (this builder is pure and has no `Connection`) and passes the index, which is
+   * also the listing PDA seed.
+   */
+  listingIndex: number;
+  /** Short public ASCII code, `[u8; 16]`. */
+  skuCode: Uint8Array;
+  titleHash: Uint8Array;
+  unit: ListingUnit;
+  unitPrice: bigint;
+  qtyAvailable: number;
+  minOrderQty: number;
+  leadTimeHours: number;
+}
+
+/**
+ * create_listing — publishes one SKU for a verified supplier (G13).
+ *
+ * Account order from `CreateListing` in `lib.rs`: config, supplier,
+ * supplier_profile, listing, system_program. The program requires an attested,
+ * unexpired and `Active` supplier, and starts the listing `active` at version 0.
+ */
+export function createListing(
+  ctx: ProgramContext,
+  options: CreateListingOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [supplierProfile] = supplierProfilePda(
+    ctx.programId,
+    options.supplierOwner,
+  );
+  const [listing] = listingPda(
+    ctx.programId,
+    options.supplierOwner,
+    options.listingIndex,
+  );
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.createListing,
+    encodeCreateListingArgs({
+      skuCode: options.skuCode,
+      titleHash: options.titleHash,
+      unitIndex: LISTING_UNIT_INDEX[options.unit],
+      unitPrice: options.unitPrice,
+      qtyAvailable: options.qtyAvailable,
+      minOrderQty: options.minOrderQty,
+      leadTimeHours: options.leadTimeHours,
+    }),
+    [
+      meta(config, false, false),
+      meta(options.supplierOwner, true, true),
+      meta(supplierProfile, false, true),
+      meta(listing, false, true),
+      systemProgram(),
     ],
   );
 }
@@ -742,12 +811,17 @@ export interface FreezeLineOptions {
   /** Must equal `Config.compliance_authority`. */
   authority: PublicKey;
   merchant: PublicKey;
+  /** `freeze`, `release` or `writeOff` (spec 003 execution review §3.3). */
+  action: FreezeAction;
   reasonCode: number;
   /** Optional active Pact. When absent the line is frozen on its own. */
   pact?: PublicKey;
 }
 
-/** freeze_line — officer freezes the line, and optionally one active Pact. */
+/**
+ * freeze_line — the officer freezes, releases or writes off a line, and optionally
+ * one active Pact.
+ */
 export function freezeLine(
   ctx: ProgramContext,
   options: FreezeLineOptions,
@@ -759,49 +833,15 @@ export function freezeLine(
   return build(
     ctx,
     INSTRUCTION_NAMES.freezeLine,
-    encodeFreezeLineArgs(options.reasonCode),
+    encodeFreezeLineArgs(
+      FREEZE_ACTION_INDEX[options.action],
+      options.reasonCode,
+    ),
     [
       meta(config, false, false),
       meta(options.authority, true, false),
       meta(merchantProfile, false, true),
       meta(optionalPact, false, Boolean(options.pact)),
-    ],
-  );
-}
-
-export interface UpdateScoreOptions {
-  /** Must equal `MerchantProfile.attestor`. */
-  attestor: PublicKey;
-  merchant: PublicKey;
-  newLevel: number;
-  onTimePayments: number;
-  closedPacts: number;
-  historyHash: Uint8Array;
-}
-
-/** update_score — attestor writes the score; a frozen line cannot be raised. */
-export function updateScore(
-  ctx: ProgramContext,
-  options: UpdateScoreOptions,
-): Promise<TransactionInstruction> {
-  const [config] = configPda(ctx.programId);
-  const [merchantProfile] = merchantProfilePda(ctx.programId, options.merchant);
-  const [score] = scorePda(ctx.programId, options.merchant);
-  return build(
-    ctx,
-    INSTRUCTION_NAMES.updateScore,
-    encodeUpdateScoreArgs({
-      newLevel: options.newLevel,
-      onTimePayments: options.onTimePayments,
-      closedPacts: options.closedPacts,
-      historyHash: options.historyHash,
-    }),
-    [
-      meta(config, false, false),
-      meta(merchantProfile, false, true),
-      meta(options.attestor, true, false),
-      meta(score, false, true),
-      meta(options.merchant, false, false),
     ],
   );
 }

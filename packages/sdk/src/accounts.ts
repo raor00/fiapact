@@ -19,7 +19,6 @@ import {
   decodePact,
   decodePactEscrow,
   decodeSaleReceipt,
-  decodeScore,
 } from "./account-codec";
 import { accountDiscriminator } from "./discriminator";
 import {
@@ -30,7 +29,6 @@ import {
   pactEscrowPda,
   pactPda,
   saleReceiptPda,
-  scorePda,
 } from "./pdas";
 import type {
   ConfigAccount,
@@ -40,7 +38,6 @@ import type {
   PactAccount,
   PactEscrowAccount,
   SaleReceiptAccount,
-  ScoreAccount,
 } from "./types";
 
 export interface ReaderContext {
@@ -114,12 +111,9 @@ async function readMerchantProfile(
   return {
     owner: base58(raw.owner),
     attestor: base58(raw.attestor),
-    kybHash: raw.kybHash,
     tier: raw.tier,
     level: raw.level,
     frozen: raw.frozen,
-    attestedGmv: raw.attestedGmv,
-    capPerPact: raw.capPerPact,
     expiresAt: Number(raw.expiresAt),
     kind: raw.kind,
     verification: raw.verification,
@@ -134,6 +128,10 @@ async function readMerchantProfile(
     latePayments: raw.latePayments,
     closedPacts: raw.closedPacts,
     defaults: raw.defaults,
+    confirmedDeliveries: raw.confirmedDeliveries,
+    disputesOpened: raw.disputesOpened,
+    disputesLost: raw.disputesLost,
+    poCount: raw.poCount,
     locked: raw.locked,
     historyHash: raw.historyHash,
     bump: raw.bump,
@@ -145,31 +143,6 @@ export function fetchMerchantProfile(
   merchant: PublicKey,
 ): Promise<MerchantProfileAccount | null> {
   return readMerchantProfile(ctx, merchantProfilePda(ctx.programId, merchant)[0]);
-}
-
-async function readScore(
-  ctx: ReaderContext,
-  address: PublicKey,
-): Promise<ScoreAccount | null> {
-  const data = await read(ctx, address, "Score");
-  if (!data) return null;
-  const raw = decodeScore(data);
-  return {
-    merchant: base58(raw.merchant),
-    level: raw.level,
-    onTimePayments: raw.onTimePayments,
-    closedPacts: raw.closedPacts,
-    historyHash: raw.historyHash,
-    updatedAt: Number(raw.updatedAt),
-    bump: raw.bump,
-  };
-}
-
-export function fetchScore(
-  ctx: ReaderContext,
-  merchant: PublicKey,
-): Promise<ScoreAccount | null> {
-  return readScore(ctx, scorePda(ctx.programId, merchant)[0]);
 }
 
 async function readFunderProfile(
@@ -227,6 +200,9 @@ async function readPact(
     installmentAmount: raw.installmentAmount,
     installmentEveryDays: raw.installmentEveryDays,
     nextDueAt: Number(raw.nextDueAt),
+    order: raw.order === null ? null : base58(raw.order),
+    hasLateClose: raw.hasLateClose,
+    evaluated: raw.evaluated,
     termsAttestor: base58(raw.termsAttestor),
     nextSaleNonce: raw.nextSaleNonce,
     bump: raw.bump,
@@ -290,6 +266,7 @@ async function readDailyClose(
     pendingFeeAmount: raw.pendingFeeAmount,
     settledAmount: raw.settledAmount,
     state: raw.state,
+    onTime: raw.onTime,
     saleCount: raw.saleCount,
     openedAt: Number(raw.openedAt),
     settledAt: Number(raw.settledAt),
@@ -320,6 +297,7 @@ async function readSaleReceipt(
     repayAmount: raw.repayAmount,
     feeAmount: raw.feeAmount,
     recordedAt: Number(raw.recordedAt),
+    skuTagged: raw.skuTagged,
     bump: raw.bump,
   };
 }

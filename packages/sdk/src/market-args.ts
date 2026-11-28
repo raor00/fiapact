@@ -44,7 +44,6 @@ import { MAX_POLICY_LINES } from "./market-types";
 import { enumIndexTable } from "./types";
 import {
   DISPUTE_REASONS,
-  LISTING_UNITS,
   type RawOrderLine,
   type RawPolicyLine,
 } from "./market-codec";
@@ -95,30 +94,6 @@ export function encodeInitReputationMintArgs(): Uint8Array {
 // ---------------------------------------------------------------------------
 // v5 (spec 003 §7)
 // ---------------------------------------------------------------------------
-
-export interface CreateListingPayload {
-  /** Short ASCII code, `[u8; 16]`. */
-  skuCode: Uint8Array;
-  titleHash: Uint8Array;
-  unitIndex: number;
-  unitPrice: bigint;
-  qtyAvailable: number;
-  minOrderQty: number;
-  leadTimeHours: number;
-}
-
-/** `create_listing(...)` — spec 003 §7 #18. PROVISIONAL. */
-export function encodeCreateListingArgs(args: CreateListingPayload): Uint8Array {
-  return concatBytes(
-    encodeFixedBytes(args.skuCode, 16),
-    encodeFixedBytes(args.titleHash, 32),
-    encodeU8(args.unitIndex),
-    encodeU64(args.unitPrice),
-    encodeU32(args.qtyAvailable),
-    encodeU32(args.minOrderQty),
-    encodeU16(args.leadTimeHours),
-  );
-}
 
 /**
  * `update_listing(unit_price?, qty_delta?, active?, title_hash?)` — spec 003 §7 #19.
@@ -340,7 +315,6 @@ export function encodeSetAgentsPausedArgs(paused: boolean): Uint8Array {
 // fieldless enum by variant index, and the program keeps these append-only.
 // ---------------------------------------------------------------------------
 
-export const LISTING_UNIT_INDEX = enumIndexTable(LISTING_UNITS);
 export const DISPUTE_REASON_INDEX = enumIndexTable(DISPUTE_REASONS);
 
 /** Re-exported so a caller can encode a line without importing the codec. */

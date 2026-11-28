@@ -86,15 +86,16 @@ function parseProgramHandlers(source) {
 
 /**
  * The instructions the core lanes have committed, in program order. `initialize_market`
- * joined in G11 and `register_supplier` / `set_supplier_status` in G12; a further
- * committed handler must be added here or the "program declares every instruction"
- * step fails in this lane.
+ * joined in G11, the supplier pair in G12, `create_listing` in G13, and `update_score`
+ * left with the `Score` retirement (WU-1a). A further committed handler must be
+ * added here or the "program declares every instruction" step fails in this lane.
  */
 const EXPECTED_INSTRUCTIONS = [
   "initialize_platform",
   "initialize_market",
   "register_supplier",
   "set_supplier_status",
+  "create_listing",
   "register_merchant",
   "register_funder",
   "create_pact",
@@ -105,7 +106,6 @@ const EXPECTED_INSTRUCTIONS = [
   "record_offchain_sale",
   "daily_close",
   "freeze_line",
-  "update_score",
 ];
 
 const instructionsSource = await readFile(instructionsPath, "utf8");

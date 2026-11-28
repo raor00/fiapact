@@ -47,8 +47,8 @@ verified against the IDL, and the thirteen builders in `instructions.ts` match t
 
 **Provisional** — the rest of `market-*`: `Listing`, `PurchaseOrder`,
 `InventoryPosition`, `RestockPolicy` and the instructions the core lane has not
-committed (20 names as of G12). For anything still spec-only, the account order is
-this package's reading of the spec, not compiler evidence. The rules that keep that
+committed (19 names as of the WU-1a freeze). For anything still spec-only, the
+account order is this package's reading of the spec, not compiler evidence. The rules that keep that
 honest:
 
 - v3 names and layouts are untouched. A v3 client that never imports a
@@ -131,6 +131,9 @@ verification blockers in `docs/STATUS.md`.
   points, never for amounts.
 - **One source of truth for seeds.** If `programs/fiapact/src/lib.rs` changes a
   seed, this package changes in the same commit.
+- **No retired surface.** `MerchantProfile` is the borrower's single source of
+  truth: the SDK must not resurrect `Score`, `update_score` or `fetchScore`, even if
+  an old test still imports them.
 - **A wrong account is an error.** Readers verify the discriminator and the
   program owner instead of decoding whatever bytes arrive.
 - **Rail-B dates are period dates.** `record_offchain_sale` takes the open period

@@ -28,11 +28,16 @@ import type { PubkeyString } from "./types";
 
 // Supplier enums and the order-lines cap are grounded (G12), so they live in
 // `types.ts` and are re-exported here for the market surface.
-import type { SupplierCategory, SupplierStatus } from "./types";
-export type { SupplierCategory, SupplierStatus } from "./types";
-
-/** state::ListingUnit (spec 003 §5.3). Append-only. */
-export type ListingUnit = "unit" | "pack" | "kg" | "box" | "seat" | "hour";
+import type {
+  ListingUnit,
+  SupplierCategory,
+  SupplierStatus,
+} from "./types";
+export type {
+  ListingUnit,
+  SupplierCategory,
+  SupplierStatus,
+} from "./types";
 
 /** state::OrderOrigin (spec 003 §5.4). Append-only. */
 export type OrderOrigin = "borrower" | "restockAgent";

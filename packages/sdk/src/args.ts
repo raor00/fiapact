@@ -21,6 +21,7 @@ import {
 import {
   BORROWER_KINDS,
   CLOSE_PERIODS,
+  FREEZE_ACTIONS,
   GRADES,
   INCOME_SOURCES,
   REPAY_MODES,
@@ -30,6 +31,7 @@ import {
 import {
   enumIndexTable,
   LEVEL_LIMITS_LENGTH,
+  LISTING_UNITS,
   MAX_ORDER_LINES,
   SUPPLIER_CATEGORIES,
   SUPPLIER_STATUSES,
@@ -45,6 +47,8 @@ export const REPAY_MODE_INDEX = enumIndexTable(REPAY_MODES);
 export const CLOSE_PERIOD_INDEX = enumIndexTable(CLOSE_PERIODS);
 export const SUPPLIER_CATEGORY_INDEX = enumIndexTable(SUPPLIER_CATEGORIES);
 export const SUPPLIER_STATUS_INDEX = enumIndexTable(SUPPLIER_STATUSES);
+export const LISTING_UNIT_INDEX = enumIndexTable(LISTING_UNITS);
+export const FREEZE_ACTION_INDEX = enumIndexTable(FREEZE_ACTIONS);
 
 export interface InitializePlatformPayload {
   complianceAuthority: Uint8Array;
@@ -222,6 +226,35 @@ export function encodeSetSupplierStatusArgs(
   return concatBytes(encodeU8(args.statusIndex), encodeU8(args.reasonCode));
 }
 
+/**
+ * `create_listing` arguments, transcribed from the committed `CreateListingArgs`
+ * (G13). The supplier and its profile travel as accounts, not as arguments.
+ */
+export interface CreateListingPayload {
+  /** Short public ASCII code, `[u8; 16]`. */
+  skuCode: Uint8Array;
+  /** SHA-256 of the off-chain title, photo and description. */
+  titleHash: Uint8Array;
+  /** Index of `ListingUnit`. */
+  unitIndex: number;
+  unitPrice: bigint;
+  qtyAvailable: number;
+  minOrderQty: number;
+  leadTimeHours: number;
+}
+
+export function encodeCreateListingArgs(args: CreateListingPayload): Uint8Array {
+  return concatBytes(
+    encodeFixedBytes(args.skuCode, 16),
+    encodeFixedBytes(args.titleHash, 32),
+    encodeU8(args.unitIndex),
+    encodeU64(args.unitPrice),
+    encodeU32(args.qtyAvailable),
+    encodeU32(args.minOrderQty),
+    encodeU16(args.leadTimeHours),
+  );
+}
+
 export interface CreatePactPayload {
   pactId: bigint;
   invoiceHash: Uint8Array;
@@ -293,22 +326,15 @@ export function encodeDailyCloseArgs(closeDate: number): Uint8Array {
   return encodeU32(closeDate);
 }
 
-export function encodeFreezeLineArgs(reasonCode: number): Uint8Array {
-  return encodeU8(reasonCode);
+/**
+ * `freeze_line(action, reason_code)` — WU-1a turned the single `reason_code`
+ * argument into an action plus a reason, so a release is possible without a second
+ * instruction.
+ */
+export function encodeFreezeLineArgs(
+  actionIndex: number,
+  reasonCode: number,
+): Uint8Array {
+  return concatBytes(encodeU8(actionIndex), encodeU8(reasonCode));
 }
 
-export interface UpdateScorePayload {
-  newLevel: number;
-  onTimePayments: number;
-  closedPacts: number;
-  historyHash: Uint8Array;
-}
-
-export function encodeUpdateScoreArgs(args: UpdateScorePayload): Uint8Array {
-  return concatBytes(
-    encodeU8(args.newLevel),
-    encodeU32(args.onTimePayments),
-    encodeU32(args.closedPacts),
-    encodeFixedBytes(args.historyHash, 32),
-  );
-}

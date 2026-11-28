@@ -30,11 +30,9 @@ import { concatBytes } from "./borsh";
 import { instructionDiscriminator } from "./discriminator";
 import {
   DISPUTE_REASON_INDEX,
-  LISTING_UNIT_INDEX,
   encodeAgentPlaceOrderArgs,
   encodeCancelOrderArgs,
   encodeConfirmDeliveryArgs,
-  encodeCreateListingArgs,
   encodeCreateOrderArgs,
   encodeEscrowOrderArgs,
   encodeEvaluatePactArgs,
@@ -77,7 +75,7 @@ import {
   pactVaultPda,
   vaultAuthorityPda,
 } from "./pdas";
-import type { DisputeReason, ListingUnit } from "./market-types";
+import type { DisputeReason } from "./market-types";
 
 /**
  * Builder key -> discriminator preimage for the specs' remaining instructions.
@@ -89,10 +87,9 @@ export const PENDING_INSTRUCTION_NAMES = {
   payInstallment: "pay_installment",
   evaluatePact: "evaluate_pact",
   initReputationMint: "init_reputation_mint",
-  // v5 (spec 003 §7). `initialize_market` (G11) and `register_supplier` /
-  // `set_supplier_status` (G12) are promoted: they live in INSTRUCTION_NAMES with
-  // their committed account order and arguments.
-  createListing: "create_listing",
+  // v5 (spec 003 §7). `initialize_market` (G11), `register_supplier` /
+  // `set_supplier_status` (G12) and `create_listing` (G13) are promoted: they live
+  // in INSTRUCTION_NAMES with their committed account order and arguments.
   updateListing: "update_listing",
   createOrder: "create_order",
   escrowOrder: "escrow_order",
@@ -244,59 +241,6 @@ export function initReputationMint(
 // ---------------------------------------------------------------------------
 // v5 (spec 003 §7)
 // ---------------------------------------------------------------------------
-
-export interface CreateListingOptions {
-  /** Must equal `SupplierProfile.owner`; pays for the listing. */
-  supplierOwner: PublicKey;
-  /**
-   * `SupplierProfile.listingCount` at creation time. The caller reads the profile
-   * (this builder is pure and has no `Connection`) and passes the index, which is
-   * also the listing PDA seed.
-   */
-  listingIndex: number;
-  skuCode: Uint8Array;
-  titleHash: Uint8Array;
-  unit: ListingUnit;
-  unitPrice: bigint;
-  qtyAvailable: number;
-  minOrderQty: number;
-  leadTimeHours: number;
-}
-
-/** `create_listing(...)` — spec 003 §7 #18. PROVISIONAL. */
-export function createListing(
-  ctx: MarketContext,
-  options: CreateListingOptions,
-): Promise<TransactionInstruction> {
-  const [config] = configPda(ctx.programId);
-  const [supplierProfile] = supplierProfilePda(ctx.programId, options.supplierOwner);
-  const [listing] = listingPda(
-    ctx.programId,
-    options.supplierOwner,
-    options.listingIndex,
-  );
-  return buildPending(
-    ctx,
-    PENDING_INSTRUCTION_NAMES.createListing,
-    encodeCreateListingArgs({
-      skuCode: options.skuCode,
-      titleHash: options.titleHash,
-      unitIndex: LISTING_UNIT_INDEX[options.unit],
-      unitPrice: options.unitPrice,
-      qtyAvailable: options.qtyAvailable,
-      minOrderQty: options.minOrderQty,
-      leadTimeHours: options.leadTimeHours,
-    }),
-    [
-      meta(config, false, false),
-      meta(options.supplierOwner, true, true),
-      meta(supplierProfile, false, true),
-      meta(listing, false, true),
-      systemProgram(),
-    ],
-  );
-}
-
 
 export interface UpdateListingOptions {
   supplierOwner: PublicKey;

@@ -39,15 +39,28 @@ export const supplierProfilePda = (programId: PublicKey, owner: PublicKey) =>
     programId,
   );
 
+/**
+ * `Listing`, seeds `["listing", supplier, listing_index]` (spec 003 §5.3).
+ *
+ * Grounded since G13 committed `create_listing`; `listing_index` is
+ * `SupplierProfile.listing_count`, a `u16`.
+ */
+export const listingPda = (
+  programId: PublicKey,
+  supplier: PublicKey,
+  listingIndex: number,
+) => {
+  const indexBuf = Buffer.alloc(2);
+  indexBuf.writeUInt16LE(listingIndex);
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("listing"), supplier.toBuffer(), indexBuf],
+    programId,
+  );
+};
+
 export const merchantProfilePda = (programId: PublicKey, merchant: PublicKey) =>
   PublicKey.findProgramAddressSync(
     [Buffer.from("merchant"), merchant.toBuffer()],
-    programId,
-  );
-
-export const scorePda = (programId: PublicKey, merchant: PublicKey) =>
-  PublicKey.findProgramAddressSync(
-    [Buffer.from("score"), merchant.toBuffer()],
     programId,
   );
 

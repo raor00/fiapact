@@ -17,7 +17,11 @@
 
 import { accountReader, enumAt } from "./account-codec";
 import type { BorshReader } from "./borsh";
-import { SUPPLIER_CATEGORIES, SUPPLIER_STATUSES } from "./types";
+import {
+  LISTING_UNITS,
+  SUPPLIER_CATEGORIES,
+  SUPPLIER_STATUSES,
+} from "./types";
 import {
   MAX_ORDER_LINES,
   MAX_POLICY_LINES,
@@ -45,18 +49,10 @@ export const MARKET_ACCOUNT_NAMES = {
 } as const;
 
 export {
+  LISTING_UNITS,
   SUPPLIER_CATEGORIES,
   SUPPLIER_STATUSES,
 } from "./types";
-
-export const LISTING_UNITS = [
-  "unit",
-  "pack",
-  "kg",
-  "box",
-  "seat",
-  "hour",
-] as const satisfies readonly ListingUnit[];
 
 export const ORDER_ORIGINS = [
   "borrower",

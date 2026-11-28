@@ -155,6 +155,7 @@ const ENUM_TABLES = {
   Grade: codec.GRADES,
   PactState: codec.PACT_STATES,
   CloseState: codec.CLOSE_STATES,
+  FreezeAction: codec.FREEZE_ACTIONS,
 };
 
 /** Rust variant name -> SDK literal: lowercase the first letter only. */
@@ -918,6 +919,45 @@ if (args) {
     );
   }
 
+  // create_listing: sku_code [u8;16] | title_hash [u8;32] | unit u8 |
+  //                 unit_price u64 | qty_available u32 | min_order_qty u32 |
+  //                 lead_time_hours u16
+  const listing = args.encodeCreateListingArgs({
+    skuCode: new Uint8Array(16).fill(9),
+    titleHash: new Uint8Array(32).fill(8),
+    unitIndex: args.LISTING_UNIT_INDEX.box,
+    unitPrice: 2_000_000n,
+    qtyAvailable: 40,
+    minOrderQty: 1,
+    leadTimeHours: 72,
+  });
+  check(
+    "create_listing length",
+    listing.length === 67,
+    `expected 67 bytes, got ${listing.length}`,
+  );
+  check(
+    "create_listing unit offset",
+    listing.length === 67 && listing[48] === args.LISTING_UNIT_INDEX.box,
+    `offset 48: ${listing[48]} !== box index`,
+  );
+
+  // freeze_line: action u8 | reason_code u8
+  const freeze = args.encodeFreezeLineArgs(
+    args.FREEZE_ACTION_INDEX.release,
+    3,
+  );
+  check(
+    "freeze_line length",
+    freeze.length === 2,
+    `expected 2 bytes, got ${freeze.length}`,
+  );
+  check(
+    "freeze_line action offset",
+    freeze[0] === 1 && freeze[1] === 3,
+    `got [${freeze[0]}, ${freeze[1]}], expected [1, 3]`,
+  );
+
   // record_offchain_sale: nonce u64 | amount u64 | close_date u32 | method u8
   const sale = args.encodeRecordOffchainSaleArgs({
     nonce: 7n,
@@ -987,7 +1027,7 @@ if (args) {
   } else {
     pass(
       "instruction payloads match lib.rs",
-      "6 payloads, 20 offsets (v4 args + the committed market instructions)",
+      "8 payloads, 24 offsets (v4 args + the committed market instructions)",
     );
   }
 }
@@ -1106,11 +1146,12 @@ if (instructionsModule && lib.committed) {
       usdcMint: key(8),
     })],
     ["FreezeLine", (m) => m.freezeLine(ctx, {
-      authority: key(1), merchant: key(2), reasonCode: 0,
+      authority: key(1), merchant: key(2), action: "freeze", reasonCode: 0,
     })],
-    ["UpdateScore", (m) => m.updateScore(ctx, {
-      attestor: key(1), merchant: key(2), newLevel: 1, onTimePayments: 0,
-      closedPacts: 0, historyHash: bytes(3),
+    ["CreateListing", (m) => m.createListing(ctx, {
+      supplierOwner: key(1), listingIndex: 0, skuCode: new Uint8Array(16).fill(7),
+      titleHash: bytes(2), unit: "box", unitPrice: 2_000_000n, qtyAvailable: 40,
+      minOrderQty: 1, leadTimeHours: 72,
     })],
   ];
 
