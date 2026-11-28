@@ -31,6 +31,7 @@ Three consumers read the same chain state and must never disagree:
 | `src/market-args.ts` | **PROVISIONAL** v4/v5 argument payloads (spec 002 §4, spec 003 §7) |
 | `src/market-instructions.ts` | **PROVISIONAL** v4/v5 builders, `PENDING_INSTRUCTION_NAMES` |
 | `src/errors.ts` | Canonical program error codes, frozen, with reverse lookup |
+| `src/events.ts` | Typed decoding of every committed Anchor event from log lines |
 | `src/solana-pay.ts` | `solana:` URI builder and the transaction-request stubs |
 
 ## Two surfaces: grounded and provisional
@@ -72,6 +73,32 @@ honest:
 Before anyone signs a provisional builder against a deployed program, re-read its
 account list next to the matching `#[derive(Accounts)]` struct.
 
+## Event decoding
+
+`events.ts` turns a transaction's log lines into typed events, which is how the
+funder panel and the audit page rebuild history without an indexer:
+
+```ts
+const { events, issues } = await decodeEventLogs(tx.meta.logMessages ?? []);
+// events[0] -> { name: "PactCreated", discriminator: "…", data: { pact, amount, … } }
+```
+
+The grounding, because guessing here would be silent:
+
+- **Discriminator.** `sha256("event:<EventName>")[0..8]`. The generated IDL lists
+  that value for all 20 events it knows, and `check:fixtures` compares every one.
+- **Payload.** `emit!` in anchor-attribute-event 1.2.2 is
+  `sol_log_data(&[DISCRIMINATOR ++ borsh])`, so the payload has **no**
+  `EVENT_IX_TAG_LE` prefix. That tag belongs to `emit_cpi!`, which this program does
+  not use; a payload carrying it is reported as `emit-cpi-payload` rather than
+  misread.
+- **Coverage.** All 29 events declared in `events.rs` at the synced commit,
+  including the v5 order and dispute events that handlers do not emit yet. Adding
+  one later is one interface plus one entry in `EVENT_DECODERS`.
+- **Failure mode.** A truncated or overlong payload throws. A foreign log line,
+  an unknown discriminator or a malformed payload inside a log batch is reported as
+  an issue, never thrown: one transaction logs from every program it touched.
+
 ## Checks
 
 No install is needed for any of these; `node` is enough, and `check:fixtures` uses
@@ -81,7 +108,7 @@ the package's own `typescript` devDependency to load the `.ts` sources in memory
 | --- | --- |
 | `npm run typecheck` | The whole public surface compiles under `strict` |
 | `npm run check:discriminators` | Grounded names equal `lib.rs`, pending names are pending, all digests hash snake_case |
-| `npm run check:fixtures` | Account codecs match the generated IDL field by field, consume the whole account, and stay append-only on enums; the grounded builders match their `#[derive(Accounts)]` struct in account and signer count; the error table equals `errors.rs` name by name and number by number; provisional codecs match spec 003 §5 |
+| `npm run check:fixtures` | Account codecs match the generated IDL field by field, consume the whole account, and stay append-only on enums; the grounded builders match their `#[derive(Accounts)]` struct in account and signer count; the error table equals `errors.rs` name by name and number by number; every event decoder matches `events.rs` and its discriminator matches the IDL; provisional codecs match spec 003 §5 |
 
 ### The checks read the committed program, not the working tree
 

@@ -1345,6 +1345,277 @@ if (errors.committed) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// 9: program event decoding (HEAD events.rs is ground truth)
+//
+// The events are the audit trail: the funder panel and the audit page rebuild
+// history from them. So the decoder is checked the same way as the accounts: a
+// fixture buffer is derived from the Rust field list, then compared field by field
+// with what `decodeEventData` returns. The discriminator is cross-checked against
+// the generated IDL for every event the IDL lists.
+// ---------------------------------------------------------------------------
+
+const eventsSource = await readProgramSource(repoRoot, "programs/fiapact/src/events.rs");
+const eventsNote = divergenceNote("programs/fiapact/src/events.rs", eventsSource);
+if (eventsNote) console.log(eventsNote);
+
+let eventsModule = null;
+try {
+  eventsModule = await loadSdkModules("events");
+} catch (error) {
+  console.log(
+    `skip event check — cannot load events.ts (${error.code ?? error.message})`,
+  );
+}
+
+if (eventsModule && eventsSource.committed) {
+  const { PublicKey } = sdkRequire("@solana/web3.js");
+  const rustEvents = [
+    ...eventsSource.committed.matchAll(
+      /#\[event\]\s*\npub struct (\w+) \{([^}]*)\n\}/g,
+    ),
+  ].map((match) => ({
+    name: match[1],
+    fields: [...match[2].matchAll(/^\s*pub (\w+): ([^,]+),/gm)].map((field) => ({
+      name: field[1],
+      type: field[2].trim(),
+    })),
+  }));
+
+  const camel = (name) =>
+    name.replace(/_([a-z0-9])/g, (_, char) => char.toUpperCase());
+
+  /** Write one Rust event field, returning the bytes and the expected JS value. */
+  const writeEventField = (type, index) => {
+    if (type === "Pubkey") {
+      const bytes = new Uint8Array(32).fill(index + 1);
+      return { bytes, value: new PublicKey(bytes).toBase58() };
+    }
+    if (type === "Option<Pubkey>") {
+      if (!eventsOptionsPresent) return { bytes: new Uint8Array([0]), value: null };
+      const bytes = new Uint8Array(32).fill(index + 11);
+      return {
+        bytes: new Uint8Array([1, ...bytes]),
+        value: new PublicKey(bytes).toBase58(),
+      };
+    }
+    if (type === "bool") {
+      const value = index % 2 === 0;
+      return { bytes: new Uint8Array([value ? 1 : 0]), value };
+    }
+    if (type === "u8") return { bytes: new Uint8Array([(index * 7 + 13) & 0xff]), value: (index * 7 + 13) & 0xff };
+    if (type === "u16") {
+      const value = (index * 977 + 3) & 0xffff;
+      return { bytes: uintLE(BigInt(value), 2), value };
+    }
+    if (type === "u32") {
+      const value = (index * 65_537 + 11) >>> 0;
+      return { bytes: uintLE(BigInt(value), 4), value };
+    }
+    if (type === "u64") {
+      const value = BigInt(index) * 1_000_003n + 17n;
+      return { bytes: uintLE(value, 8), value };
+    }
+    if (type === "i64") {
+      const value = -(BigInt(index) * 1_000_003n + 19n);
+      const bytes = new Uint8Array(8);
+      new DataView(bytes.buffer).setBigInt64(0, value, true);
+      return { bytes, value: Number(value) };
+    }
+    const fixed = /^\[u8; (\d+)\]$/.exec(type);
+    if (fixed) {
+      const length = Number(fixed[1]);
+      const bytes = new Uint8Array(length).fill(index + 1);
+      return { bytes, value: bytes };
+    }
+    throw new Error(`unknown event field type "${type}"`);
+  };
+
+  let eventsOptionsPresent = true;
+  let eventsChecked = 0;
+  const eventFailures = [];
+
+  for (const event of rustEvents) {
+    for (const present of [true, false]) {
+      eventsOptionsPresent = present;
+      const chunks = [];
+      const expected = {};
+      try {
+        event.fields.forEach((field, index) => {
+          const written = writeEventField(field.type, index);
+          chunks.push(written.bytes);
+          expected[camel(field.name)] = written.value;
+        });
+      } catch (error) {
+        eventFailures.push(`${event.name}: ${error.message}`);
+        continue;
+      }
+      const payload = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+      let offset = 0;
+      for (const chunk of chunks) {
+        payload.set(chunk, offset);
+        offset += chunk.length;
+      }
+
+      let decoded;
+      try {
+        decoded = eventsModule.decodeEventData(event.name, payload);
+      } catch (error) {
+        eventFailures.push(`${event.name}: ${error.message}`);
+        continue;
+      }
+      const drift = mismatch(decoded, expected);
+      if (drift) {
+        eventFailures.push(`${event.name}: ${drift}`);
+        continue;
+      }
+
+      // A decoder must consume exactly the payload: one byte short has to throw,
+      // and one extra byte must be reported instead of ignored.
+      let shortThrew = false;
+      try {
+        eventsModule.decodeEventData(event.name, payload.subarray(0, payload.length - 1));
+      } catch {
+        shortThrew = true;
+      }
+      if (!shortThrew) {
+        eventFailures.push(`${event.name}: accepted a truncated payload`);
+        continue;
+      }
+      const longer = new Uint8Array(payload.length + 1);
+      longer.set(payload);
+      let longThrew = false;
+      try {
+        eventsModule.decodeEventData(event.name, longer);
+      } catch {
+        longThrew = true;
+      }
+      if (!longThrew) {
+        eventFailures.push(`${event.name}: accepted a payload with a trailing byte`);
+        continue;
+      }
+      if (present) eventsChecked += 1;
+    }
+  }
+  eventsOptionsPresent = true;
+
+  if (eventFailures.length > 0) {
+    for (const failure of eventFailures) fail("event decoder matches events.rs", failure);
+  } else if (eventsChecked > 0) {
+    pass(
+      "event decoders match HEAD's events.rs",
+      `${eventsChecked} events, both Option branches, no prefix or trailing bytes`,
+    );
+  }
+
+  // The SDK must know every event the Rust source declares, and no other.
+  const sdkNames = [...eventsModule.FIAPACT_EVENT_NAMES];
+  const rustNames = rustEvents.map((event) => event.name);
+  const missingEvents = rustNames.filter((name) => !sdkNames.includes(name));
+  const extraEvents = sdkNames.filter((name) => !rustNames.includes(name));
+  if (missingEvents.length > 0) {
+    fail("SDK names every committed event", `missing: ${missingEvents.join(", ")}`);
+  } else if (extraEvents.length > 0) {
+    fail("SDK invents no event", `not in events.rs: ${extraEvents.join(", ")}`);
+  } else {
+    pass("event table equals events.rs", `${sdkNames.length} events`);
+  }
+
+  // Discriminators: `sha256("event:<Name>")[0..8]`, cross-checked with the IDL.
+  const sdkDiscriminators = await eventsModule.fiapactEventDiscriminators();
+  let discriminatorMismatches = 0;
+  const crypto = await import("node:crypto");
+  for (const name of sdkNames) {
+    const reference = crypto
+      .createHash("sha256")
+      .update(`event:${name}`)
+      .digest()
+      .subarray(0, 8)
+      .toString("hex");
+    if (sdkDiscriminators.get(name) !== reference) {
+      discriminatorMismatches += 1;
+      fail(
+        "event discriminator preimage",
+        `${name}: ${sdkDiscriminators.get(name)} !== ${reference}`,
+      );
+    }
+  }
+  let idlEventsChecked = 0;
+  for (const event of idl.events ?? []) {
+    const emitted = Buffer.from(event.discriminator ?? []).toString("hex");
+    if (sdkDiscriminators.get(event.name) !== emitted) {
+      discriminatorMismatches += 1;
+      fail(
+        "event discriminator matches the IDL",
+        `${event.name}: sdk ${sdkDiscriminators.get(event.name)} !== idl ${emitted}`,
+      );
+    } else {
+      idlEventsChecked += 1;
+    }
+  }
+  if (discriminatorMismatches === 0) {
+    pass(
+      "event discriminators hash as event:<Name>",
+      `${sdkNames.length} events, ${idlEventsChecked} confirmed by the IDL`,
+    );
+  }
+
+  // Malformed and foreign logs must be reported, never thrown.
+  const emptyFor = sdkNames[0];
+  const unknownLog = `Program data: ${Buffer.from(new Uint8Array(16).fill(0xab)).toString("base64")}`;
+  const tagLog = `Program data: ${Buffer.from(
+    new Uint8Array([...eventsModule.EVENT_IX_TAG_LE, ...new Uint8Array(8)]),
+  ).toString("base64")}`;
+  const shortLog = `Program data: ${Buffer.from(new Uint8Array([1, 2, 3])).toString("base64")}`;
+  const junkLog = "Program log: Instruction: create_pact";
+  const truncatedEventLog = `Program data: ${Buffer.from(
+    new Uint8Array([...Buffer.from(sdkDiscriminators.get(emptyFor), "hex"), 0x01]),
+  ).toString("base64")}`;
+  const decodeResult = await eventsModule.decodeEventLogs([
+    junkLog,
+    unknownLog,
+    tagLog,
+    shortLog,
+    truncatedEventLog,
+  ]);
+  const reasons = decodeResult.issues.map((issue) => issue.reason).sort();
+  const expectedReasons = [
+    "emit-cpi-payload",
+    "malformed-payload",
+    "too-short-payload",
+    "unknown-event",
+  ];
+  if (decodeResult.events.length !== 0) {
+    fail("foreign logs decode to no events", `${decodeResult.events.length} event(s) surfaced`);
+  } else if (JSON.stringify(reasons) !== JSON.stringify(expectedReasons)) {
+    fail(
+      "foreign logs are reported, not thrown",
+      `reasons ${JSON.stringify(reasons)} !== ${JSON.stringify(expectedReasons)}`,
+    );
+  } else {
+    pass(
+      "malformed and foreign logs are reported",
+      `${expectedReasons.length} distinct reasons, no exception`,
+    );
+  }
+
+  // A real event log round-trips end to end.
+  const roundTripPayload = new Uint8Array(8 + 32 * 3 + 8 + 2 + 8);
+  roundTripPayload.set(new Uint8Array([...Buffer.from(sdkDiscriminators.get("ConfigInitialized"), "hex")]), 0);
+  const roundTripLog = `Program data: ${Buffer.from(roundTripPayload).toString("base64")}`;
+  const roundTrip = await eventsModule.decodeEventLogs([roundTripLog]);
+  if (roundTrip.events.length !== 1 || roundTrip.events[0].name !== "ConfigInitialized") {
+    fail(
+      "a real event log round-trips",
+      `decoded ${roundTrip.events.length} event(s)${
+        roundTrip.issues.length > 0 ? ` with ${roundTrip.issues[0].reason}` : ""
+      }`,
+    );
+  } else {
+    pass("a real event log round-trips", "ConfigInitialized from a base64 log line");
+  }
+}
+
 if (failures.length > 0) {
   console.error(`\n${failures.length} fixture check(s) failed`);
   process.exit(1);

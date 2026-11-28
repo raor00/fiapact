@@ -5,6 +5,7 @@
  *
  *   instruction: sha256("global:<snake_case_handler_name>")[0..8]
  *   account:     sha256("account:<RustAccountStructName>")[0..8]
+ *   event:       sha256("event:<RustEventStructName>")[0..8]
  *
  * The instruction preimage is the **Rust handler identifier**, not the camelCase
  * name the IDL shows. Verified against anchor-syn 0.30.1:
@@ -24,6 +25,7 @@
 
 const instructionCache = new Map<string, Uint8Array>();
 const accountCache = new Map<string, Uint8Array>();
+const eventCache = new Map<string, Uint8Array>();
 
 export async function instructionDiscriminator(
   name: string,
@@ -33,6 +35,16 @@ export async function instructionDiscriminator(
 
 export async function accountDiscriminator(name: string): Promise<Uint8Array> {
   return memoised(accountCache, `account:${name}`);
+}
+
+/**
+ * Event discriminator: `sha256("event:<Name>")[0..8]`.
+ *
+ * `emit!` writes it as the first 8 bytes of the `sol_log_data` payload, and the
+ * generated IDL lists the same value for every event it knows about.
+ */
+export async function eventDiscriminator(name: string): Promise<Uint8Array> {
+  return memoised(eventCache, `event:${name}`);
 }
 
 async function memoised(
