@@ -107,6 +107,8 @@ Design values (defaults are placeholders, not signed policy)
   --level1-limit <usd>           100    spec 002 §7.2 example
   --level2-limit <usd>           250
   --level3-limit <usd>           500
+  --level4-limit <usd>           500    TBD in spec 002 §7.2: repeats level 3
+  --level5-limit <usd>           500    TBD in spec 002 §7.2: repeats level 3
   --global-pact-cap <usd>        500
   --platform-fee-bps <n>         0      TBD: Rafael has not signed a fee
   --ship-window-secs <n>         120    demo fixture (spec 003 §5.1 proposal: 72 h)
@@ -149,10 +151,11 @@ function readInputs(args: ParsedArgs, mode: RunMode): Inputs {
     usd("level1-limit", "100"),
     usd("level2-limit", "250"),
     usd("level3-limit", "500"),
-    // Levels 4-5 are TBD in spec 002 §7.2: zero means "no limit set", which
-    // blocks rather than guesses.
-    0n,
-    0n,
+    // Levels 4-5 are TBD in spec 002 §7.2. The ladder must be non-decreasing or
+    // `initialize_platform` rejects it (spec 005 F-11), so they repeat the
+    // level-3 cap until real figures exist; a 0 here is a cap below level 3.
+    usd("level4-limit", "500"),
+    usd("level5-limit", "500"),
   ];
 
   return {
@@ -218,6 +221,8 @@ async function main(): Promise<number> {
       "level1-limit",
       "level2-limit",
       "level3-limit",
+      "level4-limit",
+      "level5-limit",
       "global-pact-cap",
       "platform-fee-bps",
       "ship-window-secs",

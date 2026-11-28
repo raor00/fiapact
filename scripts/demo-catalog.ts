@@ -35,7 +35,7 @@ import type { Keypair } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 
 import {
-  caracasPeriodDate,
+  caracasBusinessDate,
   confirmDelivery,
   confirmTerms,
   createOrder,
@@ -451,8 +451,9 @@ async function main(): Promise<number> {
     mode,
     { label: "5/9 escrow_order — Pact vault -> order vault, sets ship_by" },
     [
+      // Permissionless since spec 005 F-01: the instruction carries no signer, so
+      // the merchant is only the fee payer of the transaction, never an authority.
       await escrowOrder({ programId }, {
-        merchant: input.carmen.publicKey,
         pact: state.pact,
         purchaseOrder: state.purchaseOrder,
         listing: state.listing,
@@ -638,13 +639,16 @@ async function main(): Promise<number> {
   }
 
   // ---- Rail B: one declared cash/Pago Movil sale, booked and settled --------
-  const closeDate = caracasPeriodDate(new Date(), state.merchant.closePeriod);
+  // Rail B is daily-only on chain (spec 005 F-03): `record_offchain_sale` accepts
+  // nothing but today's Caracas business date, whatever `closePeriod` the profile
+  // declares. A weekly value here is rejected with `WrongCloseDate`.
+  const closeDate = caracasBusinessDate(new Date());
   const beforeClose = await readPact(connection, programId, state.pact);
 
   await runStep(
     connection,
     mode,
-    { label: `8/9 record_offchain_sale — rail B booking for the ${closeDate} period` },
+    { label: `8/9 record_offchain_sale — rail B booking for the ${closeDate} business date` },
     [
       await recordOffchainSale({ programId }, {
         merchant: input.carmen.publicKey,
@@ -661,7 +665,7 @@ async function main(): Promise<number> {
   await runStep(
     connection,
     mode,
-    { label: `8/9 daily_close — settles the ${closeDate} period from Carmen's account` },
+    { label: `8/9 daily_close — settles the ${closeDate} business date from Carmen's account` },
     [
       await dailyClose({ programId }, {
         merchant: input.carmen.publicKey,
