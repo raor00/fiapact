@@ -101,3 +101,16 @@ is claimed, because the Pollar login and the USDC send must be visible.
   concrete purpose, paid to the school.
 - "we are compliant". The honest version: "the pilot minimizes data and screens
   before funding; production needs a licensed partner."
+
+---
+
+## v5 beats: catalog purchase, escrow and restock agent (spec 003)
+
+Design only until G11–G27 land. The nine beats (≤ 60 s) are in
+`specs/003-supplier-marketplace-escrow-agent.md` §15: Carmen picks 40 forros
+from Distribuidora Aurora (fictional) → Luis sees the SKU lines → funded and in
+custody → Aurora ships → Carmen confirms, escrow released → QR sales lower the
+stock → the agent reorders what sold, from Carmen's own sales → kill switch →
+optional not-shipped refund. Every beat shows its event on the devnet explorer;
+fixture values are test data; anything that runs only on localnet is labelled so.
+

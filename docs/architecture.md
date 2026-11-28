@@ -69,6 +69,71 @@ routed to the receiving QR).
 
 ---
 
+## 0b. v5 target: supplier catalog, delivery escrow, restock agent (spec 003)
+
+Added 2026-11-27, 9:45 PM Caracas, from Rafael's direction. **Design only, not in
+the code.** Full spec: `specs/003-supplier-marketplace-escrow-agent.md`.
+
+- A **catalog Pact** (`PurposeKind::CatalogOrder`) is tied to one purchase order
+  (PO) from a KYB-verified supplier listed on Fiapact: SKU, quantity, unit price
+  and supplier are fixed before funding (`pact.purpose_hash == po.lines_hash`).
+- Money path: funder → Pact vault → **order escrow** `["order-vault", po]` →
+  supplier, released **only** by the borrower's `confirm_delivery`, by
+  `expire_order` after a silent confirmation window, or by the arbiter's
+  `resolve_dispute`. Not shipped in time → refund to the source. `pay_payee` is
+  disabled for catalog Pacts (`UseOrderEscrow`).
+- New accounts: `MarketConfig`, `SupplierProfile`, `Listing`, `PurchaseOrder`
+  (+ order vault), `InventoryPosition`, `RestockPolicy` (+ restock reserve vault
+  holding the borrower's own sales money).
+- **Restock agent** (`services/restock-agent`, off chain) signs only
+  `agent_place_order`, which the program checks against the policy: listed SKU
+  and supplier, `on_hand <= reorder_point`, `qty <= units sold since the last
+  restock`, per-order and daily caps, the borrower's current level limit,
+  reserve balance, kill switches (`revoke_restock_policy`, `set_agents_paused`).
+  The agent never confirms delivery and never sends funds to an address.
+- Instructions 15–34 and events 18–33 (33 total) are listed in spec 003 §7 and §12.
+
+| # | v5 instruction | Signer | Tier |
+| --- | --- | --- | --- |
+| 15 | `initialize_market` | platform authority | MVP |
+| 16 | `register_supplier` | compliance authority | MVP |
+| 17 | `set_supplier_status` | compliance authority | MVP |
+| 18 | `create_listing` | supplier | MVP |
+| 19 | `update_listing` | supplier | stretch |
+| 20 | `create_order` | borrower | MVP |
+| 21 | `escrow_order` | anyone (bundled with `fund_pact`) | MVP |
+| 22 | `mark_shipped` | supplier | MVP |
+| 23 | `confirm_delivery` | borrower only | MVP |
+| 24 | `open_dispute` | borrower / supplier | MVP |
+| 25 | `resolve_dispute` | compliance authority (arbiter) | MVP, all-or-nothing |
+| 26 | `expire_order` | anyone (crank) | MVP |
+| 27 | `cancel_order` | borrower (Draft) / supplier (before ship) | stretch |
+| 28 | `record_sku_sale` | borrower | agent MVP |
+| 29 | `fund_restock_reserve` | borrower | agent MVP |
+| 30 | `withdraw_reserve` | borrower | stretch |
+| 31 | `set_restock_policy` | borrower | agent MVP |
+| 32 | `revoke_restock_policy` | borrower / compliance authority | agent MVP |
+| 33 | `agent_place_order` | policy agent key | agent MVP |
+| 34 | `set_agents_paused` | platform / compliance authority | agent MVP |
+
+```mermaid
+flowchart LR
+  F[Funder] -->|fund_pact| PV[Pact vault]
+  PV -->|escrow_order| OV[Order escrow]
+  OV -->|confirm_delivery / timeout / award| S[Supplier KYB]
+  OV -->|not shipped / award| PV
+  SALES[Borrower sales] -->|repay_split / close| F
+  SALES -->|reserve| RV[Restock reserve]
+  RV -->|agent_place_order, policy-checked| OV2[New order escrow]
+  OV2 -->|borrower confirms| S
+```
+
+The rule that shapes everything still holds, extended: the program owns custody
+and the only two exits of every escrow (supplier or source). The backend and the
+agent may propose, explain and route; only the borrower accepts goods.
+
+---
+
 ## 1. Components
 
 ```mermaid

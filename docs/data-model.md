@@ -128,6 +128,100 @@ Rename map (v3 code → v4): `MerchantProfile` → `BorrowerProfile`,
 
 ---
 
+## 1c. v5: supplier catalog, order escrow, restock agent (spec 003, not in the code yet)
+
+```mermaid
+erDiagram
+  SUPPLIER_PROFILE ||--o{ LISTING : "offers"
+  BORROWER_PROFILE ||--o{ PURCHASE_ORDER : "orders"
+  SUPPLIER_PROFILE ||--o{ PURCHASE_ORDER : "fulfils"
+  PACT ||--o| PURCHASE_ORDER : "pays for (CatalogOrder)"
+  PURCHASE_ORDER ||--|| ORDER_VAULT : "escrows"
+  PURCHASE_ORDER }o--o{ LISTING : "lines (1-4)"
+  BORROWER_PROFILE ||--o{ INVENTORY_POSITION : "per listing"
+  BORROWER_PROFILE ||--o| RESTOCK_POLICY : "delegates"
+  RESTOCK_POLICY ||--|| RESTOCK_RESERVE : "spends from"
+
+  SUPPLIER_PROFILE {
+    pubkey owner
+    pubkey settlement "only release destination"
+    bytes32 verification_hash "salted KYB hash"
+    bytes32 screening_hash
+    bool kyb_attested
+    u8 category
+    u8 status "Active | Frozen | Offboarded"
+    u32 orders_released
+    u32 disputes_lost
+    i64 expires_at
+  }
+  LISTING {
+    pubkey supplier
+    bytes16 sku_code
+    bytes32 title_hash
+    u8 unit
+    u64 unit_price
+    u32 qty_available
+    u32 min_order_qty
+    u32 version
+  }
+  PURCHASE_ORDER {
+    pubkey borrower
+    pubkey supplier
+    pubkey pact "optional"
+    u8 origin "Borrower | RestockAgent"
+    pubkey source_vault "only refund destination"
+    u64 total
+    bytes32 lines_hash "= pact.purpose_hash"
+    u8 state
+    i64 ship_by
+    i64 confirm_by
+    bytes32 shipment_hash
+    bytes32 evidence_hash
+  }
+  INVENTORY_POSITION {
+    u32 on_hand
+    u32 sold_since_restock
+    u64 sold_verified
+    u64 sold_declared
+    u32 oversold
+    u32 open_order_qty
+  }
+  RESTOCK_POLICY {
+    pubkey agent "delegate key, outside repo"
+    u8 funding_source "SalesReserve (MVP)"
+    u64 per_order_cap
+    u64 daily_cap
+    bool require_verified_sales
+    bool active
+    bool revoked
+  }
+```
+
+| Enum (append-only) | Variants |
+| --- | --- |
+| `PurposeKind` | … + `CatalogOrder` |
+| `PactState` | … + `Cancelled` |
+| `SupplierCategory` | `Accessories`, `Groceries`, `Packaging`, `Ingredients`, `Tools`, `Education`, `Parts`, `Other` |
+| `SupplierStatus` | `Active`, `Frozen`, `Offboarded` |
+| `ListingUnit` | `Unit`, `Pack`, `Kg`, `Box`, `Seat`, `Hour` |
+| `OrderOrigin` | `Borrower`, `RestockAgent` |
+| `OrderState` | `Draft`, `Escrowed`, `Shipped`, `Released`, `Disputed`, `Refunded`, `Split`, `Cancelled` |
+| `DisputeReason` | `NotReceived`, `WrongItem`, `ShortQuantity`, `Damaged`, `NotAsDescribed`, `SupplierClaimsDelivered`, `Other` |
+| `RestockFunding` | `SalesReserve` (+ `PactLine` roadmap) |
+
+**On chain vs off chain.** On chain: wallets, hashes, SKU codes, prices,
+quantities, states, deadlines, counters. Off chain (never on chain): the
+supplier's legal name, RIF, representative, address, KYB files; listing titles
+and photos (their hash is on chain); shipment notes and delivery photos (hash on
+chain); dispute evidence (hash on chain). `sku_code` is a public product code and
+must never encode a person or a customer.
+
+If the deployed `Config` / `BorrowerProfile` layouts must not move, the new
+counters live in `MarketConfig ["market-config"]` and `BorrowerMarket
+["borrower-market", borrower]` instead (spec 003 §5.1, §5.8).
+
+---
+
 ## 2. Entity relationship (v3 code as implemented)
 
 ```mermaid

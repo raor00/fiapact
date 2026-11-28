@@ -229,3 +229,64 @@ Kept short and honest, because the research is explicit about the risk:
 Rationale: the words in the left column describe an authorized financial
 activity. We are not authorized, we are not in production, and we are not going
 to imply otherwise in a three-minute video.
+
+---
+
+## 11. v5: supplier catalog, delivery escrow and the restock agent (spec 003)
+
+Design only, not in the code. Spec: `specs/003-supplier-marketplace-escrow-agent.md` §14.
+
+### 11.1 Supplier KYB
+
+- Off chain: business ID (RIF), legal representative, beneficial owners where
+  applicable, settlement wallet. Screening of the company **and** its
+  representative against OFAC SDN (incl. persons designated under EO 13850 and
+  entities blocked under EO 13884) and UN lists, PEP check, wallet risk screening
+  of the settlement address. **Fail closed:** no screening result, no listing.
+- On chain: `kyb_attested` flag, `verification_hash` (salted), `screening_hash`,
+  `expires_at`. No name, ID, address or phone.
+- Re-screen on KYB expiry and before each release in production (pilot: at
+  onboarding only, stated).
+
+### 11.2 Purpose-bound flow as the AML argument
+
+The borrower never receives the funder's money. It goes from the funder to a
+program-held escrow and from there **only** to a KYB-verified supplier, **only**
+after the borrower confirms delivery (or a silent window expires, or a human
+arbiter decides). The funder can follow every unit per SKU on the explorer. That
+is the strongest answer to "can this be used to move money?": there is no exit
+to an arbitrary address in any instruction.
+
+### 11.3 Disputes
+
+- Human arbiter in the pilot (`Config.compliance_authority`), reason code and
+  evidence hash on chain, files off chain, encrypted, retention per
+  `docs/data-model.md` §5.
+- Residual risks, stated: collusion between borrower and supplier; a fake
+  shipment is caught only if the borrower disputes in time; declared (rail-B)
+  sales are weaker evidence than QR sales.
+- Production needs terms of service for the escrow and dispute process, and the
+  licensed partner from §9. **Not legal advice.**
+
+### 11.4 The restock agent
+
+- In the MVP the agent spends **only the borrower's own money** (her restock
+  reserve, fed by her own sales). It never touches a funder's money.
+- Its key is a delegate key with one permission (`agent_place_order`), inside a
+  policy the borrower signs, capped by her level limit, with three kill switches
+  (borrower, officer, global pause). Every action emits an event labelled
+  "agente" on the audit page.
+- The agent cannot accept goods. A human confirms every delivery before any
+  supplier is paid.
+- An agent that draws on a funder's line (`RestockFunding::PactLine`) is
+  **roadmap only**, behind the licensed partner.
+
+### 11.5 Copy
+
+| Never say | Say instead |
+| --- | --- |
+| "we hold your money", "custodian" | "custodia del programa hasta que confirmes" |
+| "marketplace de inversión", "invest in inventory" | "catálogo de proveedores verificados" |
+| "the AI manages your money" | "reposición automática dentro de tus topes; tú confirmas lo que llega" |
+| "USDT" (if the demo uses devnet USDC) | "dólares digitales de prueba (USDC devnet)" |
+

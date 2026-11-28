@@ -92,6 +92,41 @@ not collide with whoever is building F1–F10.
 
 ---
 
+### v5: supplier catalog, delivery escrow, restock agent (added 2026-11-27 21:45, Rafael's direction)
+
+Spec: `specs/003-supplier-marketplace-escrow-agent.md`. Starts after G1, G2, G7
+(the catalog Pact needs `BorrowerProfile`, `PurposeKind` and the level limit).
+Tier per spec 003 §17: **M** = MVP (never cut once started), **A** = agent MVP,
+**S** = stretch.
+
+| ID | Task | Tier | Owner | Est. | Depends on | Acceptance criterion |
+| --- | --- | --- | --- | --- | --- | --- |
+| G11 | `MarketConfig` + `initialize_market`; append enums (`CatalogOrder`, `Cancelled`, order/supplier/listing enums) | M | `@program` | 1h | G2 | `anchor build` clean; enum indexes of existing variants unchanged (test) |
+| G12 | `SupplierProfile` + `register_supplier` + `set_supplier_status` (KYB flag + hashes, no PII) | M | `@program` | 1.5h | G11 | non-compliance signer fails; frozen supplier cannot get a new order; event `SupplierRegistered` |
+| G13 | `Listing` + `create_listing` (`update_listing` = S) | M | `@program` | 1h | G12 | listing readable with price, qty, version; non-owner fails |
+| G14 | `PurchaseOrder` + order vault + `create_order` linked to a catalog Pact (hash, total, payee, level-limit checks, qty reservation) | M | `@program` | 2h | G13, G7 | `order_hash_mismatch_fails`, `order_over_level_limit_fails`, qty reserved |
+| G15 | `escrow_order` (bundled with `fund_pact` in the SDK) + `pay_payee` disabled for catalog Pacts | M | `@program` | 1h | G14, F3 | order vault holds exactly `total`; `pay_payee_rejected_for_catalog_pact` |
+| G16 | `mark_shipped` + `confirm_delivery` (release to supplier settlement only, inventory +qty) | M | `@program` | 1.5h | G15 | `catalog_pact_full_path` green; `release_to_other_address_fails`; `agent_cannot_confirm_delivery`; `supplier_cannot_confirm_delivery` |
+| G17 | `expire_order` (not shipped → refund to source → funder, Pact `Cancelled`; silent borrower → auto-release) | M | `@program` | 1.5h | G16 | `not_shipped_refunds_funder`, `silent_borrower_auto_releases`, `refund_to_other_address_fails` |
+| G18 | `open_dispute` + `resolve_dispute` (all-or-nothing award; split = S) | M | `@program` | 1.5h | G16 | `dispute_borrower_wins`, `dispute_supplier_wins`, `dispute_after_window_fails` |
+| G19 | `evaluate_pact` + counters: level-up requires a confirmed delivery and no lost dispute | M | `@program` | 1h | G8, G16 | `level_up_requires_confirmed_delivery`; timeout release gives no level-up |
+| G20 | `InventoryPosition` + `record_sku_sale` (verified with a receipt, declared without; receipt reuse guard) | A | `@program` | 1.5h | G16, F5 | `SkuSold` emitted; `receipt_reused_for_sku_fails`; oversell counted |
+| G21 | Restock reserve + `fund_restock_reserve` (`withdraw_reserve` = S) | A | `@program` | 1h | G11 | reserve balance moves only by these instructions |
+| G22 | `RestockPolicy` + `set_restock_policy` + `revoke_restock_policy` + `set_agents_paused` | A | `@program` | 1.5h | G21, G7 | caps above level limit fail; `Individual` fails; revoke is terminal |
+| G23 | `agent_place_order` with every guard in spec 003 §11.3 | A | `@program` | 2h | G20, G22 | `agent_restocks_what_sold` + the seven agent negatives green |
+| G24 | Events 18–33 + audit page money trail and per-SKU view | M | `@program` + `@web` | 2h | G12–G23 | every new instruction asserts its event; page shows funder → escrow → supplier for one Pact with explorer links |
+| G25 | SDK builders/readers for 15–34 + `scripts/demo-catalog.ts` (Carmen forros path) | M | `@program` | 1.5h | G11–G19 | script prints every signature with an explorer link on localnet, then devnet after GO |
+| G26 | `services/restock-agent`: deterministic loop (spec 003 §11.2), dry-run mode, plain-language explanation, key path from env (outside repo) | A | `@ai` | 2h | G23, G25 | dry run lists the decision; live run on localnet places one order; with `agents_paused` it does nothing |
+| G27 | Apps: borrower "Comprar para vender" + "Llegó bien / Hay un problema" + "Reponer solo lo que vendo"; supplier view (orders in custody, mark shipped); funder Pact card with SKU lines and money trail; officer dispute screen | M/A | `@borrower` + `@web` | 4h | G25 | Carmen path from the UI; no "wallet"/"blockchain" in borrower strings (grep test) |
+| G28 | Seed: suppliers Distribuidora Aurora, Empaques del Valle, Instituto Cardón (fictional) + listings (fixture prices, labelled test data) | M | `@ai` | 0.5h | G13 | seed script idempotent; every value marked as fixture |
+| G29 | Supplier KYB sandbox in `services/attestor` (mock screening, fail closed) | M | `@web` | 1h | G12, Phase 5 | a deny-listed demo supplier is refused; a clean one gets `kyb_attested` |
+
+**Critical path v5:** G2/G7 → G11 → G12 → G13 → G14 → G15 → G16 → G17 → G24 →
+G25 → G27. The agent branch (G20 → G22 → G23 → G26) runs after G16 and is cut
+before anything on the critical path.
+
+---
+
 ## Saturday 28 — the product around the program
 
 | ID | Task | Owner | Est. | Depends on | Acceptance criterion |
