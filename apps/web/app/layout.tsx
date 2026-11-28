@@ -1,22 +1,38 @@
 /**
- * Root layout for the consolidated demo app (spec 004).
+ * Root layout — shared foundation for every route.
  *
- * One Next.js app, isolated role routes. `apps/merchant` stays an untouched
- * legacy skeleton and is never imported or built from here.
+ * Geist is shipped as a local variable font by the `geist` package, so the
+ * typography needs no network at build or runtime. The design tokens live in
+ * globals.css; the routed screens are owned by other lanes and keep working
+ * because every legacy class name is preserved there.
  */
 
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Fiapact — piloto demostrativo",
+  title: {
+    default: "Fiapact — el fiado que se paga solo",
+    template: "%s · Fiapact",
+  },
   description:
-    "Piloto Fiapact en localnet: datos de prueba, personas ficticias, dólares digitales de prueba.",
+    "Piloto Fiapact en localnet: un Pact por comercio, dinero en custodia del programa hasta que confirmes, datos de prueba.",
+  applicationName: "Fiapact",
+  robots: { index: false, follow: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0a0a0a",
+  colorScheme: "dark",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es">
+    <html lang="es" className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <body>{children}</body>
     </html>
   );

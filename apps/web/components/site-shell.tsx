@@ -1,16 +1,16 @@
 /**
- * Shared chrome for every non-borrower route: the ops demo bar (cluster truth),
- * the role navigation and the footer disclosure.
+ * Shared chrome for the ops routes: the demo bar (cluster truth), the sticky
+ * role header, the provenance line and the footer disclosure.
  *
- * The borrower routes deliberately do NOT use this header: they get their own
- * shell with zero cluster/technical words (spec 004 §1 resolution #3).
+ * The borrower routes keep their own shell: that subtree must render zero
+ * technical vocabulary, so nothing here is imported from it except the nav.
  */
 
 import Link from "next/link";
 import { NavLinks } from "./nav-links";
 import { ProvenanceBar } from "./provenance-bar";
-import type { ClusterName } from "../lib/chain/types";
 import { getConfig } from "../lib/chain/cluster";
+import type { ClusterName } from "../lib/chain/types";
 
 export function OpsDemoBar({
   cluster,
@@ -26,13 +26,14 @@ export function OpsDemoBar({
   return (
     <div className="demo-bar" role="status" aria-label="Estado de la demostración">
       <strong>PILOTO MVP</strong>
-      <span aria-hidden="true">·</span>
+      <span aria-hidden="true">/</span>
       <span>{cluster === "localnet" ? "LOCALNET" : "DEVNET"}</span>
-      <span aria-hidden="true">·</span>
+      <span aria-hidden="true">/</span>
       <span>DATOS DE PRUEBA</span>
       <span className="demo-bar-spacer" />
-      <span>
-        {mode === "fixture" ? "Fixture (sin cadena)" : "En vivo"} · {rpcUrl}
+      <span>{mode === "fixture" ? "fixture · sin lectura de clúster" : "en vivo"}</span>
+      <span className="mono" title={rpcUrl}>
+        {rpcUrl.replace(/^https?:\/\//, "")}
       </span>
       <span className="mono" title="Program ID">
         {programId.slice(0, 6)}…{programId.slice(-4)}
@@ -42,10 +43,10 @@ export function OpsDemoBar({
 }
 
 const OPS_LINKS: { href: string; label: string }[] = [
+  { href: "/audit", label: "Auditoría" },
   { href: "/funder", label: "Fondeador" },
   { href: "/supplier", label: "Proveedor" },
   { href: "/officer", label: "Oficial" },
-  { href: "/audit", label: "Auditoría" },
   { href: "/borrower", label: "Vista Carmen" },
 ];
 
@@ -76,14 +77,15 @@ export function SiteFooter({ mode }: { mode: "fixture" | "live" }) {
             : "Vista en vivo del clúster configurado."}
         </span>
         <span>Sin datos personales en cadena.</span>
+        <span className="mono">spec 004 · demo experience</span>
       </div>
     </footer>
   );
 }
 
 /**
- * Server shell used by every ops route. Reading the cluster config here keeps
- * the demo bar truthful on every page without prop drilling.
+ * Server shell used by every ops route. Reading the cluster config here keeps the
+ * demo bar truthful on every page without prop drilling.
  */
 export function OpsShell({
   children,
