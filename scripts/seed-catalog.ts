@@ -94,6 +94,8 @@ Signers (all read-only; the script never creates a key)
   --aurora-keypair <path>        fictional supplier (default: ~/.config/solana/fiapact-aurora.json)
   --carmen-keypair <path>        fictional borrower (default: ~/.config/solana/fiapact-carmen.json)
   --luis-keypair <path>          fictional funder   (default: ~/.config/solana/fiapact-luis.json)
+  --buyer-keypair <path>         optional customer for rail-A settlements
+                                 (default: none; demo-catalog needs one for a real sale)
 
 Actions
   --send                         actually submit; without it everything is a plan
@@ -124,6 +126,8 @@ interface Inputs {
   mode: RunMode;
   createAtas: boolean;
   fundTestTokens: bigint;
+  /** Loaded only when the flag is passed: the buyer is optional for seeding. */
+  buyer?: ReturnType<typeof loadKeypair>;
   deriveOnly: boolean;
   levelLimits: readonly bigint[];
   globalPactCap: bigint;
@@ -164,6 +168,9 @@ function readInputs(args: ParsedArgs, mode: RunMode): Inputs {
     fundTestTokens: args.get("fund-test-tokens")
       ? toBaseUnits(args.get("fund-test-tokens")!, "fund-test-tokens")
       : 0n,
+    buyer: args.get("buyer-keypair")
+      ? loadKeypair("buyer", args.require("buyer-keypair"))
+      : undefined,
     deriveOnly: args.has("derive-only"),
     levelLimits,
     globalPactCap: usd("global-pact-cap", "500"),
@@ -206,6 +213,7 @@ async function main(): Promise<number> {
       "aurora-keypair",
       "carmen-keypair",
       "luis-keypair",
+      "buyer-keypair",
       "fund-test-tokens",
       "level1-limit",
       "level2-limit",
@@ -332,12 +340,19 @@ async function main(): Promise<number> {
   }
 
   // ------------------------------------------------------------------ ATAs
-  const ataOwners: ReadonlyArray<readonly [string, PublicKey, PublicKey]> = [
+  const ataOwners: Array<readonly [string, PublicKey, PublicKey]> = [
     ["Aurora settlement", input.aurora.publicKey, auroraAta],
     ["Carmen", input.carmen.publicKey, carmenAta],
     ["Luis", input.luis.publicKey, luisAta],
     ["Fee vault (officer)", input.officer.publicKey, feeVault],
   ];
+  if (input.buyer) {
+    ataOwners.push([
+      "Buyer (rail A)",
+      input.buyer.publicKey,
+      getAssociatedTokenAddressSync(mint, input.buyer.publicKey),
+    ]);
+  }
   heading("USDC token accounts");
   for (const [label, owner, address] of ataOwners) {
     const info = await connection.getAccountInfo(address, "confirmed");
@@ -508,10 +523,22 @@ async function main(): Promise<number> {
     if (!mode.send) {
       note("plan mode: not minted");
     } else {
-      for (const [label, destination] of [
+      const destinations: Array<readonly [string, PublicKey]> = [
         ["Luis", luisAta],
         ["Carmen", carmenAta],
-      ] as const) {
+      ];
+      if (input.buyer) {
+        destinations.push([
+          "Buyer",
+          getAssociatedTokenAddressSync(mint, input.buyer.publicKey),
+        ]);
+      } else {
+        note(
+          "no --buyer-keypair: the buyer of the rail-A settlement is not funded. " +
+            "demo-catalog needs a buyer with test USDC to retire the funder obligation.",
+        );
+      }
+      for (const [label, destination] of destinations) {
         const signature = await mintTo(
           connection,
           input.officer,

@@ -23,7 +23,9 @@ anything.
    The scripts never create a mint.
 4. **Keypair files that already exist.** Four personas: officer/authority (the
    Solana CLI wallet by default) plus `fiapact-aurora`, `fiapact-carmen` and
-   `fiapact-luis`. The scripts **read** them and nothing else.
+   `fiapact-luis`. The scripts **read** them and nothing else. A fifth,
+   **optional** wallet — the customer who pays a rail-A sale — can be supplied
+   with `--buyer-keypair`; it must be a different wallet from Carmen's.
 5. `ts-node` (already a root devDependency) for the two SDK-facing scripts. No
    install is needed and none is performed.
 
@@ -35,6 +37,8 @@ solana-keygen new --no-bip39-passphrase -o ~/.config/solana/fiapact-aurora.json
 solana-keygen new --no-bip39-passphrase -o ~/.config/solana/fiapact-carmen.json
 solana-keygen new --no-bip39-passphrase -o ~/.config/solana/fiapact-luis.json
 solana airdrop 2 --url devnet   # test SOL for fees, per wallet as needed
+# Optional: a customer wallet, for a rail-A sale that is not Carmen paying herself.
+solana-keygen new --no-bip39-passphrase -o ~/.config/solana/fiapact-buyer.json
 ```
 
 **Key material never enters this repository.** No keypair is printed, copied,
@@ -56,10 +60,12 @@ npx ts-node scripts/seed-catalog.ts \
   --luis-keypair   ~/.config/solana/fiapact-luis.json \
   --create-atas
 
-# 3. Send, then mint test USDC to Luis and Carmen if your mint authority is the
-#    officer wallet.
+# 3. Send, then mint test USDC to Luis, Carmen and the buyer if your mint
+#    authority is the officer wallet.
 npx ts-node scripts/seed-catalog.ts ...same flags... --create-atas --send
-npx ts-node scripts/seed-catalog.ts ...same flags... --fund-test-tokens 500 --send
+npx ts-node scripts/seed-catalog.ts ...same flags... \
+  --buyer-keypair ~/.config/solana/fiapact-buyer.json \
+  --fund-test-tokens 500 --send
 ```
 
 It is idempotent per account: `Config`, `MarketConfig`, `SupplierProfile`,
@@ -88,8 +94,9 @@ npx ts-node scripts/demo-catalog.ts \
   --aurora-keypair ... --carmen-keypair ... --luis-keypair ... \
   --repay-bps 800
 
-# Run it end to end on localnet/devnet.
-npx ts-node scripts/demo-catalog.ts ... --fee-vault <fee-ata> --send
+# Run it end to end on localnet/devnet, including the repayment that reaches Repaid.
+npx ts-node scripts/demo-catalog.ts ... --repay-bps 800 --fee-vault <fee-ata> \
+  --buyer-keypair ~/.config/solana/fiapact-buyer.json --send
 
 # The two negative paths.
 npx ts-node scripts/demo-catalog.ts ... --mode not-shipped --wait --send
@@ -103,7 +110,53 @@ resolve it all-or-nothing (`--supplier-bps 0` refunds, `10000` releases).
 
 `--repay-bps` has **no default on purpose**: it is a signed term. The repayment
 and daily-close steps are skipped, loudly, when `--fee-vault` is absent, because
-they move platform fees.
+they move platform fees — and when they are skipped the script says the Pact
+stays `SupplierPaid`, so **no level-up happens**.
+
+### What the level-up actually requires
+
+`evaluate_pact` scores a Pact only when it is terminal `repaid` and never scored,
+and a **catalog** Pact earns the level-up only when its order is `released` **by
+the borrower's confirmation**, with no late close and no lost dispute. So the
+spine reaches the credit only like this, and the script enforces the order
+because the program does:
+
+1. `confirm_delivery` → Pact `SupplierPaid`, order `released` +
+   `released_by_confirmation = true`.
+2. Rail B first (`record_offchain_sale` then `daily_close`) — the program only
+   accepts a booking while the Pact is `SupplierPaid` / `Repaying` / `Frozen`.
+3. Rail A (`repay_split`) for whatever obligation remains. The settlement volume
+   is **derived**, not invented: `ceil(remaining * 10000 / repay_bps)`, so the
+   floored funder leg retires the obligation and the Pact becomes `repaid`.
+   `scripts/lib/repayment.ts` holds that arithmetic and it is verified offline.
+4. `evaluate_pact` with the order account, and the daily close only if that
+   account exists.
+
+Fund the buyer with **at least the rail-A settlement volume**, which the script
+prints before sending (`remaining obligation / repay_bps`, e.g. 80 USDC owed at
+800 bps means a 1000 USDC settlement). `--fund-test-tokens 1500` covers that with
+headroom; the buyer is a test wallet on a test mint, nothing else.
+
+Three honest consequences, printed by the script itself:
+
+- With `--repay-bps 0` the funder leg is always zero, so the Pact can **never**
+  reach `repaid` and the level-up path cannot run. That is arithmetic, not a bug.
+- Without a distinct buyer the rail-A step is **skipped**. Carmen paying Carmen
+  is not a sale: the merchant leg would be a self-transfer. Passing
+  `--simulate-buyer-as-borrower` accepts that as an explicitly labelled fixture.
+- After `evaluate_pact` the driver re-reads the merchant profile and reports
+  either `level-up OBSERVED: a -> b` or the exact on-chain condition that
+  blocked it (`pact is supplierPaid, not Repaid`, `the order was not released BY
+  CONFIRMATION`, `the borrower lost a dispute`, …). It never claims a level-up
+  it did not read back.
+
+### Optional accounts are omitted, not zero-filled
+
+Anchor's convention is that an absent optional account is passed as the program
+id. Handing `evaluate_pact` the address of a `DailyClose` (or a `PurchaseOrder`)
+that does not exist fails account resolution, which is exactly the crash that
+`specs/005-implementation-refutation.md` (F-08) reported. `evaluatePactStep` now
+reads each optional account first and passes it only if it exists.
 
 The spine respects what the program actually enforces, which decides the order of
 the steps: a catalog Pact may only be confirmed *after* its order exists

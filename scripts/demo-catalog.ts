@@ -31,6 +31,7 @@
  */
 
 import { PublicKey } from "@solana/web3.js";
+import type { Keypair } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 
 import {
@@ -49,8 +50,9 @@ import {
   fetchConfig,
   fetchDailyClose,
   fetchMerchantProfile,
-  fetchPactByAddress,
   fetchFunderProfile,
+  fetchPactByAddress,
+  fetchPactEscrow,
   fetchPurchaseOrderByAddress,
   fundPact,
   listingPda,
@@ -90,6 +92,7 @@ import {
 } from "./lib/cli-common";
 import type { ParsedArgs, RunMode } from "./lib/cli-common";
 import { orderLinesHash } from "./lib/order-hash";
+import { levelUpBlockers, settlementVolumeFor } from "./lib/repayment";
 
 const HELP = `
 demo-catalog.ts — the Carmen catalog spine, driven by the committed SDK
@@ -99,6 +102,8 @@ Required
   --mint <base58>             test USDC mint used by the seed
   --repay-bps <n>             the share of each sale that repays the funder.
                               No default on purpose: it is a signed term, not a script constant.
+                              With 0 the funder leg is always zero, so the Pact can never
+                              reach Repaid and the level-up path cannot run.
 
 Signers (read only; nothing is created)
   --keypair <path>            officer / compliance authority (default: CLI wallet)
@@ -113,8 +118,16 @@ Flow
   --term-days <n>             default 30
   --discount-bps <n>          default 0 (no fee signed yet)
   --grade A|B|C|D             default A (terms label, not a credit score)
-  --sale-usd <usd>            default 20.00, the rail-A sale used for repay_split
-  --fee-vault <base58>        fee-token account; without it the repayment steps are skipped
+  --sale-usd <usd>            default 20.00, the rail-B declared sale per close
+  --fee-vault <base58>        token account owned by Config.authority for the fee leg;
+                              without it the repayment steps are skipped and the Pact
+                              stays SupplierPaid (no level-up)
+  --buyer-keypair <path>      the customer who pays the rail-A settlement
+                              (default: ~/.config/solana/fiapact-buyer.json).
+                              It must be a DIFFERENT wallet from Carmen.
+  --simulate-buyer-as-borrower  explicit, labelled fixture: let Carmen pay her own
+                              rail-A sale. Off by default because the merchant leg
+                              becomes a self-transfer and the "sale" has no buyer.
   --supplier-bps <n>          dispute resolution, default 0 (refund the funder)
   --dispute-reason <name>     default notDelivered
   --wait                      not-shipped: sleep until ship_by before expiring
@@ -145,6 +158,10 @@ interface Inputs {
   grade: "A" | "B" | "C" | "D";
   saleAmount: bigint;
   feeVault?: PublicKey;
+  /** Path to a buyer keypair, read at runtime and only when rail A runs. */
+  buyerKeypair: string;
+  /** Explicit opt-in to a labelled fixture where Carmen is also the buyer. */
+  simulateBuyerAsBorrower: boolean;
   supplierBps: number;
   disputeReason: "notAsDescribed" | "damaged" | "notDelivered" | "wrongItem" | "other";
   wait: boolean;
@@ -192,6 +209,8 @@ function readInputs(args: ParsedArgs, mode: RunMode): Inputs {
     grade: grade as Inputs["grade"],
     saleAmount: toBaseUnits(args.get("sale-usd") ?? "20.00", "sale-usd"),
     feeVault: args.get("fee-vault") ? new PublicKey(args.require("fee-vault")) : undefined,
+    buyerKeypair: args.get("buyer-keypair") ?? personaKeypairPath("buyer"),
+    simulateBuyerAsBorrower: args.has("simulate-buyer-as-borrower"),
     supplierBps,
     disputeReason: reason as Inputs["disputeReason"],
     wait: args.has("wait"),
@@ -225,7 +244,7 @@ async function main(): Promise<number> {
   }
 
   const args = parseArgv(argv, {
-    boolean: ["send", "wait", "help"],
+    boolean: ["send", "wait", "simulate-buyer-as-borrower", "help"],
     string: [
       "rpc",
       "program-id",
@@ -243,6 +262,7 @@ async function main(): Promise<number> {
       "grade",
       "sale-usd",
       "fee-vault",
+      "buyer-keypair",
       "supplier-bps",
       "dispute-reason",
       "max-wait-secs",
@@ -594,95 +614,224 @@ async function main(): Promise<number> {
     );
   }
 
-  // Repayment and close need the fee token account; they are separate money
-  // movements, so they are skipped loudly when it is absent.
-  if (!input.feeVault) {
-    heading("repayment steps skipped");
-    note("no --fee-vault given: repay_split and daily_close move platform fees and need it.");
-    note("everything up to confirm_delivery was still exercised.");
-  } else {
-    const pactState = await readPact(connection, programId, state.pact);
-    const nonce = pactState ? pactState.nextSaleNonce : undefined;
-    if (nonce === undefined) {
-      note("plan mode: repay_split nonce comes from Pact.next_sale_nonce; run with --send to read it");
-    }
+  // ---------------------------------------------------------------------
+  // Repayment, then level-up. The order matters because the program enforces
+  // it: `record_offchain_sale` only accepts SupplierPaid / Repaying / Frozen,
+  // so rail B is booked and settled BEFORE rail A closes the remainder, and
+  // `evaluate_pact` only scores a Pact that is already terminal `Repaid`.
+  // ---------------------------------------------------------------------
+  const feeAuthority = new PublicKey(state.config.authority);
+  const feeVault = input.feeVault;
 
-    await runStep(
-      connection,
-      mode,
-      { label: `8/9 repay_split — one rail-A sale of ${formatUsdc(input.saleAmount)}` },
-      [
-        await repaySplit({ programId }, {
-          payer: input.carmen.publicKey,
-          pact: state.pact,
-          nonce: nonce ?? 0n,
-          amount: input.saleAmount,
-          payerAta: carmenAta,
-          funder: input.luis.publicKey,
-          funderAta: luisAta,
-          merchant: input.carmen.publicKey,
-          merchantAta: carmenAta,
-          feeAuthority: new PublicKey(state.config.authority),
-          feeVault: input.feeVault,
-          usdcMint: mint,
-        }),
-      ],
-      [input.carmen],
+  if (!feeVault) {
+    heading("repayment skipped: no --fee-vault");
+    note(
+      "repay_split and daily_close move a platform fee leg and need a token account " +
+        "whose authority is Config.authority. Pass --fee-vault <fee-ata>.",
     );
-
-    const afterSale = await readPact(connection, programId, state.pact);
-    const closeDate = caracasPeriodDate(new Date(), state.merchant.closePeriod);
-
-    await runStep(
-      connection,
-      mode,
-      { label: `8/9 record_offchain_sale — rail B booking for the ${closeDate} period` },
-      [
-        await recordOffchainSale({ programId }, {
-          merchant: input.carmen.publicKey,
-          pact: state.pact,
-          nonce: afterSale ? afterSale.nextSaleNonce : (nonce ?? 0n) + 1n,
-          amount: input.saleAmount,
-          closeDate,
-          method: "pagoMovil",
-        }),
-      ],
-      [input.carmen],
+    note(
+      "consequence, stated plainly: the Pact stays SupplierPaid, so it is not Repaid " +
+        "and evaluate_pact cannot level the borrower up in this run.",
     );
+    await evaluatePactStep(connection, mode, programId, input, state, null);
+    return finish(mode, input);
+  }
 
-    await runStep(
-      connection,
-      mode,
-      { label: `8/9 daily_close — settles the ${closeDate} period` },
-      [
-        await dailyClose({ programId }, {
-          merchant: input.carmen.publicKey,
-          pact: state.pact,
-          closeDate,
-          merchantAta: carmenAta,
-          funder: input.luis.publicKey,
-          funderAta: luisAta,
-          feeAuthority: new PublicKey(state.config.authority),
-          feeVault: input.feeVault,
-          usdcMint: mint,
-        }),
-      ],
-      [input.carmen],
-    );
+  // ---- Rail B: one declared cash/Pago Movil sale, booked and settled --------
+  const closeDate = caracasPeriodDate(new Date(), state.merchant.closePeriod);
+  const beforeClose = await readPact(connection, programId, state.pact);
 
-    const close = await fetchDailyClose({ connection, programId }, state.pact, closeDate);
-    if (close) note(
+  await runStep(
+    connection,
+    mode,
+    { label: `8/9 record_offchain_sale — rail B booking for the ${closeDate} period` },
+    [
+      await recordOffchainSale({ programId }, {
+        merchant: input.carmen.publicKey,
+        pact: state.pact,
+        nonce: beforeClose ? beforeClose.nextSaleNonce : 1n,
+        amount: input.saleAmount,
+        closeDate,
+        method: "pagoMovil",
+      }),
+    ],
+    [input.carmen],
+  );
+
+  await runStep(
+    connection,
+    mode,
+    { label: `8/9 daily_close — settles the ${closeDate} period from Carmen's account` },
+    [
+      await dailyClose({ programId }, {
+        merchant: input.carmen.publicKey,
+        pact: state.pact,
+        closeDate,
+        merchantAta: carmenAta,
+        funder: input.luis.publicKey,
+        funderAta: luisAta,
+        feeAuthority,
+        feeVault,
+        usdcMint: mint,
+      }),
+    ],
+    [input.carmen],
+  );
+
+  const close = await fetchDailyClose({ connection, programId }, state.pact, closeDate);
+  if (close) {
+    note(
       `close ${closeDate}: state ${close.state}, settled ${formatUsdc(close.settledAmount)}, ` +
         `on_time ${close.onTime}`,
     );
   }
 
-  const closeDateForEval = caracasPeriodDate(new Date(), state.merchant.closePeriod);
-  await evaluatePactStep(connection, mode, programId, input, state, closeDateForEval);
+  // ---- Rail A: close the remaining funder obligation ------------------------
+  const afterClose = await readPact(connection, programId, state.pact);
+  const escrow = await fetchPactEscrow({ connection, programId }, state.pact);
+
+  if (!escrow) {
+    heading("rail A skipped: the escrow record was not readable");
+    note("nothing was estimated: run with --send so the escrow exists, then re-run this mode.");
+  } else if (afterClose && afterClose.state === "repaid") {
+    heading("rail A not needed");
+    note(
+      "the rail-B close already settled the funder obligation, so the Pact is Repaid " +
+        "(repay_split would be rejected with InvalidPactState).",
+    );
+  } else if (input.repayBps === 0) {
+    heading("rail A impossible with --repay-bps 0");
+    note(
+      "the funder leg of a rail-A sale is `amount x repay_bps / 10000`, so with 0 bps the " +
+        "obligation never decreases and the Pact can never reach Repaid. No level-up is claimed. " +
+        "Re-run with --repay-bps > 0.",
+    );
+  } else {
+    const available = escrow.outstanding - escrow.pendingRepayment;
+    if (available <= 0n) {
+      heading("rail A not needed");
+      note("the remaining funder obligation is already zero.");
+    } else {
+      const payer = await resolveSalePayer(input, mode);
+      if (payer.kind === "skip") {
+        heading("rail A skipped: no distinct buyer");
+        note(payer.reason);
+        note(
+          "consequence: the Pact stays Repaying, so evaluate_pact cannot level the borrower up. " +
+            "Nothing was faked to avoid that.",
+        );
+      } else {
+        // The sale volume needed to retire the remaining obligation, derived
+        // from the obligation and repayBps by a helper that is verified offline
+        // (`scripts/lib/repayment.ts`). Not a number invented here.
+        const saleAmount = settlementVolumeFor(available, input.repayBps);
+        if (saleAmount === null) {
+          throw new DemoError(
+            "cannot derive a rail-A settlement volume with repayBps 0; " +
+              "the Pact can never reach Repaid in that configuration",
+          );
+        }
+        const nonce = afterClose ? afterClose.nextSaleNonce : 1n;
+
+        console.log(
+          `\n   rail A: remaining obligation ${formatUsdc(available)}, repayBps ${input.repayBps} ` +
+            `-> settlement volume ${formatUsdc(saleAmount)} paid by ${payer.label}`,
+        );
+        note(
+          "this is ONE settlement of accumulated counter sales, not one phone case: the funder leg " +
+            `is ${formatUsdc(available)}, the fee leg is derived from Config.platform_fee_bps, ` +
+            "and the remainder is Carmen's.",
+        );
+
+        await runStep(
+          connection,
+          mode,
+          { label: `8/9 repay_split — rail A settlement of ${formatUsdc(saleAmount)}` },
+          [
+            await repaySplit({ programId }, {
+              payer: payer.payer.publicKey,
+              pact: state.pact,
+              nonce,
+              amount: saleAmount,
+              payerAta: payer.payerAta,
+              funder: input.luis.publicKey,
+              funderAta: luisAta,
+              merchant: input.carmen.publicKey,
+              merchantAta: carmenAta,
+              feeAuthority,
+              feeVault,
+              usdcMint: mint,
+            }),
+          ],
+          [payer.payer],
+        );
+
+        const afterRailA = await readPact(connection, programId, state.pact);
+        if (afterRailA) {
+          note(
+            afterRailA.state === "repaid"
+              ? "the Pact is Repaid: evaluate_pact can now score the terminal state"
+              : `the Pact is ${afterRailA.state}, NOT Repaid: evaluate_pact will not level anything up`,
+          );
+        }
+      }
+    }
+  }
+
+  await evaluatePactStep(connection, mode, programId, input, state, closeDate);
 
   return finish(mode, input);
 }
 
+type SalePayer =
+  | { kind: "ok"; payer: Keypair; payerAta: PublicKey; label: string }
+  | { kind: "skip"; reason: string };
+
+/**
+ * Who pays a rail-A sale: the customer at the counter, NOT the borrower.
+ *
+ * The program does not care who signs (`payer` signs and pays in the same
+ * instruction), so a driver can accidentally make Carmen pay herself and call it
+ * a sale. That is why a distinct buyer keypair is required, and why the
+ * borrower-as-buyer case has to be asked for explicitly and is labelled.
+ */
+async function resolveSalePayer(input: Inputs, mode: RunMode): Promise<SalePayer> {
+  if (input.simulateBuyerAsBorrower) {
+    return {
+      kind: "ok",
+      payer: input.carmen,
+      payerAta: getAssociatedTokenAddressSync(input.mint, input.carmen.publicKey),
+      label: "SIMULATED BUYER = Carmen (fixture only: the merchant leg is a self-transfer)",
+    };
+  }
+
+  try {
+    const buyer = loadKeypair("buyer", input.buyerKeypair);
+    return {
+      kind: "ok",
+      payer: buyer,
+      payerAta: getAssociatedTokenAddressSync(input.mint, buyer.publicKey),
+      label: `${short(buyer.publicKey)} (buyer, distinct from Carmen)`,
+    };
+  } catch (error) {
+    return {
+      kind: "skip",
+      reason:
+        `${(error as Error).message} ` +
+        "Either create a buyer wallet yourself and pass --buyer-keypair, or pass " +
+        "--simulate-buyer-as-borrower to accept a labelled fixture where Carmen pays herself.",
+    };
+  }
+}
+
+/**
+ * `evaluate_pact` with the optional accounts OMITTED, not zero-filled.
+ *
+ * Anchor's convention is that an absent optional account is passed as the
+ * program id. Handing it the address of a DailyClose that does not exist makes
+ * the transaction fail account resolution, so this function only passes an
+ * optional account after observing that it exists on this cluster.
+ */
 async function evaluatePactStep(
   connection: ReturnType<typeof connect>,
   mode: RunMode,
@@ -691,43 +840,85 @@ async function evaluatePactStep(
   state: Pick<ChainState, "pact" | "purchaseOrder">,
   closeDate: number | null,
 ): Promise<void> {
-  const dailyCloseAddress = closeDate
-    ? dailyClosePda(programId, state.pact, closeDate)[0]
-    : undefined;
-
-  if (dailyCloseAddress) {
-    const close = await fetchDailyClose({ connection, programId }, state.pact, closeDate!);
-    if (!close) {
-      note(`daily close ${closeDate} not found: evaluate_pact runs without it`);
+  let dailyCloseAddress: PublicKey | undefined;
+  if (closeDate !== null) {
+    const close = await fetchDailyClose({ connection, programId }, state.pact, closeDate);
+    if (close) {
+      dailyCloseAddress = dailyClosePda(programId, state.pact, closeDate)[0];
+    } else {
+      note(`no DailyClose account for ${closeDate}: evaluate_pact runs without it (omitted, not zeroed)`);
     }
   }
+
+  const order = await readOrder(connection, programId, state.purchaseOrder);
+  if (!order) {
+    note(
+      "no PurchaseOrder account: omitting it. A catalog Pact without its order can never level up " +
+        "(the program fails closed on purpose).",
+    );
+  }
+
+  const before = await fetchMerchantProfile({ connection, programId }, input.carmen.publicKey);
 
   await runStep(
     connection,
     mode,
-    {
-      label:
-        "9/9 evaluate_pact — deterministic level rules (idempotent, permissionless)",
-    },
+    { label: "9/9 evaluate_pact — deterministic level rules (idempotent, permissionless)" },
     [
       await evaluatePact({ programId }, {
         caller: input.officer.publicKey,
         merchant: input.carmen.publicKey,
         pact: state.pact,
         dailyClose: dailyCloseAddress,
-        purchaseOrder: state.purchaseOrder,
+        purchaseOrder: order ? state.purchaseOrder : undefined,
       }),
     ],
     [input.officer],
   );
 
   const after = await readPact(connection, programId, state.pact);
-  if (after) {
-    note(
-      `pact state ${after.state}, evaluated ${after.evaluated}, ` +
-        `has_late_close ${after.hasLateClose}, order ${short(after.order ?? "none")}`,
-    );
+  const profileAfter = await fetchMerchantProfile({ connection, programId }, input.carmen.publicKey);
+
+  if (!after) return;
+
+  note(
+    `pact state ${after.state}, evaluated ${after.evaluated}, has_late_close ${after.hasLateClose}, ` +
+      `order ${short(after.order ?? "none")}`,
+  );
+
+  if (!before || !profileAfter) {
+    note("merchant profile unreadable before/after: the level change is not reported");
+    return;
   }
+
+  if (profileAfter.level > before.level) {
+    note(
+      `level-up OBSERVED: ${before.level} -> ${profileAfter.level} ` +
+        `(on_time_payments ${before.onTimePayments} -> ${profileAfter.onTimePayments}, ` +
+        `confirmed_deliveries ${before.confirmedDeliveries} -> ${profileAfter.confirmedDeliveries})`,
+    );
+    return;
+  }
+
+  // Not a failure of the script: state exactly which program condition the
+  // on-chain state does not satisfy. Classification lives in a verified helper.
+  const reasons = levelUpBlockers({
+    pactState: after.state,
+    evaluated: after.evaluated,
+    hasLateClose: after.hasLateClose,
+    order: order
+      ? {
+          state: order.state,
+          releasedByConfirmation: order.releasedByConfirmation,
+          disputeOpenedBy: order.dispute.openedBy,
+          disputeSupplierBps: order.dispute.supplierBps,
+        }
+      : null,
+  });
+  note(
+    `no level-up this run: ${reasons.length > 0 ? reasons.join("; ") : "the credit condition was not met"} ` +
+      `(level stays ${profileAfter.level}, confirmed_deliveries ${profileAfter.confirmedDeliveries})`,
+  );
 }
 
 async function readPact(
