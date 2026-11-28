@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     template: "%s · Fiapact",
   },
   description:
-    "Piloto Fiapact en localnet: un Pact por comercio, dinero en custodia del programa hasta que confirmes, datos de prueba.",
+    "Piloto Fiapact: un Pact por comercio, dinero en custodia del programa hasta que confirmes, dólares digitales de prueba.",
   applicationName: "Fiapact",
   robots: { index: false, follow: false },
 };

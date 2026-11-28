@@ -3,14 +3,15 @@
  *
  * A second window next to Aurora's screen: no site chrome, no navigation,
  * read-only. It keeps the two disclosures the pilot never drops: the cluster
- * badge and the "datos de prueba" line. It reads the adapter on the server like
- * every other screen; nothing here is client-fetched or fabricated.
+ * badge and the provenance of the dock caption. It reads the adapter on the
+ * server like every other screen; nothing here is client-fetched or fabricated.
  */
 
 import { MoneyTrailDock } from "../../../../components/dynamic/money-trail-dock";
 import { getChainAdapter } from "../../../../lib/chain/adapter";
 import { getConfig } from "../../../../lib/chain/cluster";
 import { formatUsdc } from "../../../../lib/chain/format";
+import { clusterChip, PILOT_MODE } from "../../../../lib/honesty-labels";
 
 type Props = { params: Promise<{ pactId: string }> };
 
@@ -62,7 +63,8 @@ export default async function PactTrailPage({ params }: Props) {
       >
         <span className="pill">Pact #{detail.summary.pactRef}</span>
         <span className="pill">
-          {config.cluster === "localnet" ? "LOCALNET" : "DEVNET"} · DATOS DE PRUEBA
+          {clusterChip(config.cluster)}
+          {config.mode === "fixture" ? ` · ${PILOT_MODE}` : ""}
         </span>
       </p>
 

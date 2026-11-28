@@ -12,6 +12,7 @@ import { RoleHopper } from "./dynamic/role-hopper";
 import { ProvenanceBar } from "./provenance-bar";
 import { getConfig } from "../lib/chain/cluster";
 import type { ClusterName } from "../lib/chain/types";
+import { clusterChip } from "../lib/honesty-labels";
 
 export function OpsDemoBar({
   cluster,
@@ -28,9 +29,7 @@ export function OpsDemoBar({
     <div className="demo-bar" role="status" aria-label="Estado de la demostración">
       <strong>PILOTO MVP</strong>
       <span aria-hidden="true">/</span>
-      <span>{cluster === "localnet" ? "LOCALNET" : "DEVNET"}</span>
-      <span aria-hidden="true">/</span>
-      <span>DATOS DE PRUEBA</span>
+      <span>{clusterChip(cluster)}</span>
       <span className="demo-bar-spacer" />
       <span>{mode === "fixture" ? "fixture · sin lectura de clúster" : "en vivo"}</span>
       <span className="mono" title={rpcUrl}>

@@ -244,7 +244,7 @@ export class FixtureAdapter implements ChainAdapter {
       instructions: instructionsFor(action),
       prepared: [],
       message:
-        "Simulación de pantalla: no se escribió nada en la cadena. Esta acción se conecta al programa en el siguiente paso de integración.",
+        "Solo pantalla: no se escribió nada en la cadena. Esta acción se conecta al programa en el siguiente paso de integración.",
     };
   }
 }
@@ -339,9 +339,9 @@ export class LocalnetAdapter implements ChainAdapter {
 
 /** Exported for tests and for the demo bar. */
 export const DEMO_DISCLOSURE = {
-  demoBarOps: "PILOTO MVP · DATOS DE PRUEBA",
-  borrowerBar: "MODO PILOTO · DATOS DE PRUEBA",
-  castNote: "Personas y negocios ficticios del piloto; datos de prueba.",
+  demoBarOps: "PILOTO MVP",
+  borrowerBar: "MODO PILOTO",
+  castNote: "Personas y negocios ficticios del piloto.",
   screenOnly: ANDREINA_SCREEN_ONLY.banner,
   borrowerLabel: BORROWER_PROFILE.businessLabel,
   restockOrder: fixtureRestockOrder().poRef,
