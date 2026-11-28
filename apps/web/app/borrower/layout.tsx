@@ -14,10 +14,18 @@
  * `backdrop-filter`, which makes it the containing block of any `position: fixed`
  * descendant. Mounted inside, the bar would be pinned under the header instead of
  * to the bottom of the viewport.
+ *
+ * Spec 015 adds one passenger: `<GuidedBar />` sits right above the tab bar and
+ * renders nothing unless the guided flow is on (`/start` sets the flag, or the
+ * URL carries `?guided=1`). It is fixed, so a plain visit to `/borrower` is
+ * pixel-identical to before. The `Suspense` boundary is required by the
+ * `useSearchParams` read that decides the step, and resolves to nothing.
  */
 
 import Link from "next/link";
+import { Suspense } from "react";
 import { BorrowerBottomNav, BorrowerInlineNav } from "../../components/borrower/nav";
+import { GuidedBar } from "../../components/start/guided-bar";
 import styles from "../../components/borrower/borrower.module.css";
 import { getConfig } from "../../lib/chain/cluster";
 import { clusterChip } from "../../lib/honesty-labels";
@@ -49,6 +57,10 @@ export default function BorrowerLayout({ children }: { children: React.ReactNode
       <main id="contenido" className={`page ${styles.pageWithNav}`}>
         {children}
       </main>
+
+      <Suspense fallback={null}>
+        <GuidedBar />
+      </Suspense>
 
       <BorrowerBottomNav />
 
