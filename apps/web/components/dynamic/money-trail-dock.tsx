@@ -97,6 +97,9 @@ export function MoneyTrailDock({
   const [corner, setCorner] = useState<Corner>("top-right");
   const [canDrag, setCanDrag] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLButtonElement>(null);
+  /** Set when the presenter collapses the dock, so the pill takes focus back. */
+  const returnFocus = useRef(false);
   const controls = useDragControls();
   const escrow = useLatestUiEvent(openOn);
 
@@ -117,9 +120,18 @@ export function MoneyTrailDock({
   }, []);
 
   const collapse = useCallback(() => {
+    returnFocus.current = true;
     setExpanded(false);
     writeFlag(EXPANDED_KEY, "closed");
   }, []);
+
+  // Collapsing removes the button that had focus; hand it back to the pill so a
+  // keyboard user keeps their place instead of landing on the document.
+  useEffect(() => {
+    if (expanded || !returnFocus.current) return;
+    returnFocus.current = false;
+    pillRef.current?.focus();
+  }, [expanded]);
 
   // Opens itself once, on the first escrow of the session, then respects the choice.
   useEffect(() => {
@@ -255,6 +267,7 @@ export function MoneyTrailDock({
         </div>
       ) : (
         <button
+          ref={pillRef}
           type="button"
           className={styles.dockPill}
           aria-expanded={false}
