@@ -168,7 +168,10 @@ export class SimulatedCocoRailAdapter implements CocoRailAdapter {
       return railOk(intent);
     }
 
-    const quoted = this.indicativeQuote
+    // A quote is optional. Without one the intent still reaches `quoted`, with an
+    // explicit "unavailable" provenance, so a screen can say "no reference yet"
+    // instead of inventing a figure or dead-ending in `draft`.
+    const quoted: PaymentIntent = this.indicativeQuote
       ? refreshQuote(
           intent,
           {
@@ -180,7 +183,7 @@ export class SimulatedCocoRailAdapter implements CocoRailAdapter {
           },
           request.nowUnix,
         )
-      : intent;
+      : { ...applyTransition(intent, "quoted", request.nowUnix), fxQuoteSource: "unavailable" };
 
     return railOk(quoted);
   }
@@ -220,7 +223,6 @@ export class SimulatedCocoRailAdapter implements CocoRailAdapter {
       // Live states have no simulated path: say so instead of pretending.
       return railFail("MAINNET_BLOCKED_IN_PILOT", `state ${intent.state} has no simulated path`);
     }
-
     const nowUnix = this.now();
     if (intent.quoteExpiresAtUnix !== null && nowUnix > intent.quoteExpiresAtUnix) {
       // The caller applies `quoted -> quote_expired` and refreshes with the same

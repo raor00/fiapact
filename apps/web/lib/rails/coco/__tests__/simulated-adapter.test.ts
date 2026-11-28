@@ -4,7 +4,7 @@ import test from "node:test";
 import { maskBeneficiary } from "../beneficiary";
 import { readCocoConfig, COCO_BENEFICIARY_HASH_SALT_ENV } from "../config";
 import { SIMULATED_RECEIPT_BADGE } from "../copy";
-import { applyTransition, formatBsMinorUnits, refreshQuote } from "../intents";
+import { applyTransition, formatBsMinorUnits } from "../intents";
 import {
   createCocoRailAdapter,
   indicativeBsMinorUnits,
@@ -269,17 +269,17 @@ test("an adapter with no quote rate still settles, without inventing a figure", 
   assert.equal(created.ok, true);
   if (!created.ok) return;
 
-  assert.equal(created.value.state, "draft");
+  assert.equal(created.value.state, "quoted");
   assert.equal(created.value.indicativeBsMinorUnits, null);
   assert.equal(created.value.fxQuoteSource, "unavailable");
+  assert.equal(created.value.quoteExpiresAtUnix, null);
 
-  // Refreshing with a quote is what moves it to `quoted`; nothing else does.
-  const quoted = refreshQuote(
-    created.value,
-    { indicativeBsMinorUnits: "294000", quoteExpiresAtUnix: NOW + 60 },
-    NOW,
-  );
-  assert.equal(rail.submit(quoted).ok, true);
+  const settled = rail.submit(created.value);
+  assert.equal(settled.ok, true);
+  if (!settled.ok) return;
+  assert.equal(settled.value.intent.state, "simulated_settled");
+  // No Bs figure is shown, and none is made up on the way out.
+  assert.equal(settled.value.intent.indicativeBsMinorUnits, null);
 });
 
 test("the factory ships exactly one adapter, and it is the simulated one", () => {
