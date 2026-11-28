@@ -31,6 +31,27 @@ What the suite covers:
 | `webhook.test.ts` | HMAC over `timestamp.body`, replay window, dedupe, failure and reversal events, `webhook.test` probe |
 | `trust-boundary.test.ts` | a forged browser payload cannot claim a released order, an amount or a destination |
 
+## Runtime: is it hanging, or is the machine busy?
+
+On a loaded box the wall clock says nothing about the runner. Measure CPU, not time:
+`/usr/bin/time -p <command>` prints `real`, `user` and `sys`, and the interesting one
+is `user`.
+
+Evidence captured on this repo while several lanes were building at once:
+
+| Command | real | user | sys |
+| --- | --- | --- | --- |
+| `node -e "0"` (baseline, no tests, no hook) | 30.22 s | 0.08 s | 0.04 s |
+| `node --import ./lib/rails/bolivar/__tests__/resolve-ts.mjs -e "0"` | 40.85 s | 0.10 s | 0.05 s |
+| this suite (`--test 'lib/rails/bolivar/__tests__/*.test.ts'`) | 226.25 s | 3.70 s | 0.90 s |
+| the same suite on a quiet machine | ~1.3 s | — | — |
+
+`node -e "0"` spending 30 s of wall time on 0.08 s of CPU proves the box, not the
+runner, was the bottleneck (load average 438 with 417 node/next processes alive). A
+real hang looks different: the process keeps burning `user` CPU, or never prints the
+`# tests` header, or exits non-zero. Check with `uptime` before diagnosing a hang, and
+prefer `--test-force-exit` when you only need the pass/fail count.
+
 Related gates (run from the repo root):
 
 ```sh
