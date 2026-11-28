@@ -59,6 +59,12 @@
   border-color: var(--line);
 }
 
+/*
+ * Viewport-fixed tab bar for phones. It must not be rendered inside
+ * `.site-header`: that element's `backdrop-filter` makes it the containing block
+ * of `position: fixed` descendants, which would pin this bar under the header.
+ * The borrower shell mounts it as a sibling of the header for that reason.
+ */
 .bottomNav {
   position: fixed;
   inset: auto 0 0 0;

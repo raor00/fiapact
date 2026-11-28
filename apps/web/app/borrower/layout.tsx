@@ -9,10 +9,15 @@
  * Navigation is owned by the borrower lane: same links in the header from 861px
  * up, a fixed six-tab bar with 48px targets below that, and the page reserves
  * the bottom space so no control is ever hidden behind it.
+ *
+ * The tab bar is a sibling of the header, never a child: `.site-header` sets a
+ * `backdrop-filter`, which makes it the containing block of any `position: fixed`
+ * descendant. Mounted inside, the bar would be pinned under the header instead of
+ * to the bottom of the viewport.
  */
 
 import Link from "next/link";
-import { BorrowerNav } from "../../components/borrower/nav";
+import { BorrowerBottomNav, BorrowerInlineNav } from "../../components/borrower/nav";
 import styles from "../../components/borrower/borrower.module.css";
 
 export default function BorrowerLayout({ children }: { children: React.ReactNode }) {
@@ -35,13 +40,15 @@ export default function BorrowerLayout({ children }: { children: React.ReactNode
             Fiapact
           </Link>
           <span className="wordmark-sub">El fiado que se paga solo</span>
-          <BorrowerNav />
+          <BorrowerInlineNav />
         </div>
       </header>
 
       <main id="contenido" className={`page ${styles.pageWithNav}`}>
         {children}
       </main>
+
+      <BorrowerBottomNav />
 
       <footer className="site-footer">
         <div className="site-footer-inner">

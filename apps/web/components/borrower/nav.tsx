@@ -7,6 +7,12 @@
  * and a fixed six-tab bar with 48px targets below that. The active tab always
  * carries `aria-current="page"`, and the two presentations never appear at the
  * same time.
+ *
+ * The two presentations are two components on purpose. `.site-header` carries a
+ * `backdrop-filter`, which makes it the containing block for any descendant with
+ * `position: fixed`; a bottom bar mounted inside it would be pinned to the header
+ * instead of the viewport. So the shell mounts `BorrowerInlineNav` inside the
+ * header and `BorrowerBottomNav` outside it, and both read `BORROWER_LINKS`.
  */
 
 import Link from "next/link";
@@ -44,40 +50,52 @@ function isActive(pathname: string, href: string) {
   return href === "/borrower" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function BorrowerNav() {
+/** Inline row for the sticky header; hidden below 861px. */
+export function BorrowerInlineNav() {
   const pathname = usePathname() ?? "";
 
   return (
-    <>
-      <nav className={styles.nav} aria-label="Secciones de tu cuenta">
-        {BORROWER_LINKS.map((link) => (
+    <nav className={styles.nav} aria-label="Secciones de tu cuenta">
+      {BORROWER_LINKS.map((link) => (
+        <Link
+          key={link.href}
+          href={link.href}
+          className={styles.navLink}
+          aria-current={isActive(pathname, link.href) ? "page" : undefined}
+        >
+          {link.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * Fixed six-tab bar for phones; hidden from 861px up.
+ *
+ * Must be rendered outside `.site-header`: the header's `backdrop-filter` would
+ * become the containing block of this `position: fixed` nav and pin it to the
+ * header instead of the viewport bottom.
+ */
+export function BorrowerBottomNav() {
+  const pathname = usePathname() ?? "";
+
+  return (
+    <nav className={styles.bottomNav} aria-label="Secciones principales">
+      {BORROWER_LINKS.map((link) => {
+        const Icon = link.icon;
+        return (
           <Link
             key={link.href}
             href={link.href}
-            className={styles.navLink}
+            className={styles.bottomItem}
             aria-current={isActive(pathname, link.href) ? "page" : undefined}
           >
-            {link.label}
+            <Icon />
+            <span>{link.short}</span>
           </Link>
-        ))}
-      </nav>
-
-      <nav className={styles.bottomNav} aria-label="Secciones principales">
-        {BORROWER_LINKS.map((link) => {
-          const Icon = link.icon;
-          return (
-            <Link
-              key={link.href}
-              href={link.href}
-              className={styles.bottomItem}
-              aria-current={isActive(pathname, link.href) ? "page" : undefined}
-            >
-              <Icon />
-              <span>{link.short}</span>
-            </Link>
-          );
-        })}
-      </nav>
-    </>
+        );
+      })}
+    </nav>
   );
 }
