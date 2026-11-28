@@ -1,5 +1,5 @@
 /**
- * View model for the /coco shells (spec 008 §7.2).
+ * View model for the /coco shells and the embedded checkout rail (spec 008 §5.1).
  *
  * The domain contract lives in `lib/rails/coco/types.ts` and the projection here
  * is derived from it with `Pick`: same field names, same unions, only the fields
@@ -60,33 +60,49 @@ export type CocoIntentPreview = ProjectedFields & {
 };
 
 export const KIND_LABEL: Record<CocoPreviewKind, string> = {
-  supplier_payout_bs: "Liquidación del proveedor",
+  customer_checkout_pm: "Cobro al cliente por Pago Móvil",
   borrower_daily_close: "Cierre del día",
-  borrower_qr_sale: "Venta cobrada",
-  customer_checkout: "Cobro al cliente",
   funder_funding_ramp: "Fondeo de un Pact",
+  supplier_payout_bs: "Liquidación del proveedor",
 };
 
 export const STATE_LABEL: Record<CocoPreviewState, string> = {
   draft: "Borrador",
   quoted: "Listo para simular",
-  awaiting_bridge_approval: "Esperando tu aprobación en Coco",
+  awaiting_coco_approval: "Esperando tu aprobación en Coco",
   submitted_to_coco: "Enviado a Coco",
-  coco_escrowed: "En custodia de Coco",
+  processing: "En proceso en Coco",
+  reconciliation_required: "Falta confirmar",
   settled: "Completado",
-  simulated_settled: "Simulado",
+  simulated_processing: "En proceso (simulado)",
+  simulated_reconciled: "Conciliado en el piloto",
   no_bridge_blocked: "Sin la app de Coco",
   rejected_by_user: "Cancelado por ti",
   quote_expired: "Referencia vencida",
-  coco_escrow_refunded: "Devuelto por Coco",
+  refunded_verified: "Devuelto por Coco",
   failed_retryable: "No se pudo completar",
   failed_terminal: "No se pudo completar",
-  reconciliation_mismatch: "En verificación",
+  blocked_unverified: "Bloqueado · sin verificar",
 };
 
-/** True only for the states that never represent a real payment in the pilot. */
+/** True only for the pilot states: nothing real moved in either of them. */
 export function isSimulatedState(state: CocoPreviewState): boolean {
-  return state === "simulated_settled";
+  return state === "simulated_processing" || state === "simulated_reconciled";
+}
+
+/**
+ * True while the leg is still open. `processing` is deliberately included: the
+ * documented call has no finality channel, so an accepted request is not an
+ * ending (spec 008 §5.2).
+ */
+export function isPendingState(state: CocoPreviewState): boolean {
+  return (
+    state === "processing" ||
+    state === "reconciliation_required" ||
+    state === "simulated_processing" ||
+    state === "awaiting_coco_approval" ||
+    state === "submitted_to_coco"
+  );
 }
 
 /**

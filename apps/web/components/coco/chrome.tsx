@@ -1,5 +1,5 @@
 /**
- * Chrome for the internal Coco harness (spec 008 §3.1 #4, §8.2).
+ * Chrome for the internal Coco harness (spec 008 §3.1 #4, §7).
  *
  * Server components with no hooks: the harness banner, the pilot bar, the
  * mandatory footer disclosure and the badge that accompanies every simulated
@@ -13,6 +13,7 @@ import {
   HARNESS_NOTE,
   PILOT_BADGE,
   PILOT_FOOTER_DISCLOSURE,
+  SIMULATED_RECONCILED_BADGE,
   SIMULATED_RECEIPT_BADGE,
 } from "./copy";
 
@@ -40,11 +41,23 @@ export function CocoDisclaimer() {
   return <span>{PILOT_FOOTER_DISCLOSURE}</span>;
 }
 
-/** Badge that must accompany a simulated result (spec 008 §3.1 #4). */
+/**
+ * Badge that must accompany a simulated result (spec 008 §3.1 #4). It says the
+ * leg is still in process, so a screenshot cannot read as a completed payment.
+ */
 export function SimulationBadge() {
   return (
     <span className={`pill pill-accent ${styles.simBadge}`} role="status">
       {SIMULATED_RECEIPT_BADGE}
+    </span>
+  );
+}
+
+/** Badge for the pilot demo after the explicit reconciliation step. */
+export function ReconciledBadge() {
+  return (
+    <span className={`pill pill-ok ${styles.simBadge}`} role="status">
+      {SIMULATED_RECONCILED_BADGE}
     </span>
   );
 }

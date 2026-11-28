@@ -9,12 +9,16 @@
  *     (kind, Solana reference, leg index), so a retried click, a refreshed page
  *     or a dropped response can never produce a second payout for the same leg.
  *  2. **An uncertain network is not a failure to retry.** Once an intent is
- *     `submitted_to_coco`, a lost connection moves it to `reconciliation_mismatch`
- *     and forbids a blind re-invocation. Only a status query or a human officer
- *     resolves it.
+ *     `submitted_to_coco`, a lost connection moves it to
+ *     `reconciliation_required` and forbids a blind re-invocation. Only a status
+ *     query or a human officer resolves it.
  *  3. **Nothing moves before Solana releases.** A supplier payout is refused
  *     with `SOLANA_NOT_RELEASED` unless the authoritative order state is
  *     `Released`.
+ *  4. **`processing` is not a settlement.** The documented payout call answers
+ *     `status: "processing"` and nothing more, so a leg that reaches `processing`
+ *     can only go to `reconciliation_required`; `settled` needs a verified
+ *     reference recorded by `confirmReconciledSettlement` (spec 008 §5.2).
  *
  * Money never becomes a float: amounts are integer base units in a decimal
  * string, and the only arithmetic here is `BigInt` addition on integers.
@@ -43,37 +47,40 @@ const U64_MAX = 18_446_744_073_709_551_615n;
  * an edge to take, not so a caller can take it by hand.
  */
 export const INTENT_TRANSITIONS: Readonly<Record<PaymentIntentState, readonly PaymentIntentState[]>> = {
-  draft: ["quoted", "no_bridge_blocked"],
-  quoted: ["quote_expired", "simulated_settled", "awaiting_bridge_approval"],
-  awaiting_bridge_approval: ["rejected_by_user", "submitted_to_coco", "failed_retryable"],
-  submitted_to_coco: ["coco_escrowed", "reconciliation_mismatch"],
-  coco_escrowed: ["settled", "coco_escrow_refunded", "reconciliation_mismatch"],
+  draft: ["quoted", "no_bridge_blocked", "blocked_unverified"],
+  quoted: ["quote_expired", "simulated_processing", "awaiting_coco_approval"],
+  simulated_processing: ["simulated_reconciled"],
+  simulated_reconciled: [],
+  awaiting_coco_approval: ["rejected_by_user", "submitted_to_coco", "failed_retryable"],
+  submitted_to_coco: ["processing", "reconciliation_required"],
+  processing: ["reconciliation_required"],
+  reconciliation_required: ["settled", "refunded_verified", "failed_terminal"],
   settled: [],
-  simulated_settled: [],
+  refunded_verified: [],
   no_bridge_blocked: [],
   rejected_by_user: [],
   quote_expired: ["quoted"],
-  coco_escrow_refunded: [],
-  failed_retryable: ["awaiting_bridge_approval"],
+  failed_retryable: ["awaiting_coco_approval"],
   failed_terminal: [],
-  reconciliation_mismatch: ["settled", "failed_terminal"],
+  blocked_unverified: [],
 };
 
 /** States where a second submission with the same key must be refused. */
 export const DUPLICATE_BLOCKING_STATES: readonly PaymentIntentState[] = [
-  "awaiting_bridge_approval",
+  "awaiting_coco_approval",
   "submitted_to_coco",
-  "coco_escrowed",
+  "processing",
+  "reconciliation_required",
   "settled",
-  "simulated_settled",
-  "reconciliation_mismatch",
+  "simulated_processing",
+  "simulated_reconciled",
 ];
 
 /** States where re-invoking a payout is forbidden: the money may already be out. */
 export const BLIND_RETRY_FORBIDDEN_STATES: readonly PaymentIntentState[] = [
   "submitted_to_coco",
-  "coco_escrowed",
-  "reconciliation_mismatch",
+  "processing",
+  "reconciliation_required",
 ];
 
 export class IllegalIntentTransitionError extends Error {
@@ -294,6 +301,7 @@ export function createPaymentIntent(input: CreateIntentInput): PaymentIntent {
     solanaEntityRef: input.solanaEntityRef,
     solanaTxSig: null,
     cocoPayoutRef: null,
+    lastRailReceipt: null,
     cocoAnnotationRef: null,
     beneficiary: input.beneficiary,
     caracasDate: input.caracasDate,
@@ -330,10 +338,10 @@ export function assertNoDuplicateIntent(
 /**
  * The uncertain-network rule. A dropped connection after submission is not
  * evidence that nothing happened, so the intent parks in
- * `reconciliation_mismatch` and a blind retry becomes illegal.
+ * `reconciliation_required` and a blind retry becomes illegal.
  */
 export function applyNetworkUncertain(intent: PaymentIntent, nowUnix: number): PaymentIntent {
-  return applyTransition(intent, "reconciliation_mismatch", nowUnix, "NETWORK_UNCERTAIN");
+  return applyTransition(intent, "reconciliation_required", nowUnix, "NETWORK_UNCERTAIN");
 }
 
 // ---------------------------------------------------------------------------
@@ -369,16 +377,17 @@ export type LiveOutcomeReading = {
  * Maps a live status string onto a state without ever claiming a settlement.
  *
  * A rail that answers "processing" has taken the request and nothing more, so
- * the reading parks it for reconciliation. Even a "confirmed" string is not
- * authority: only a reconciled reference, recorded by
- * `confirmReconciledSettlement`, may finalize an intent.
+ * the reading parks it in `processing` and then for reconciliation. Even a
+ * "confirmed" string is not authority: the documented call has no final status
+ * channel, so it parks for reconciliation too. Only a reconciled reference,
+ * recorded by `confirmReconciledSettlement`, may finalize an intent.
  */
 export function interpretLivePayoutOutcome(raw: string): LiveOutcomeReading {
   const value = (raw ?? "").trim().toLowerCase();
 
   if (value === "processing" || value === "pending" || value === "in_progress") {
     return {
-      state: "submitted_to_coco",
+      state: "processing",
       final: false,
       reconciliationRequired: true,
       reading: "still_processing",
@@ -387,7 +396,7 @@ export function interpretLivePayoutOutcome(raw: string): LiveOutcomeReading {
 
   if (value === "confirmed" || value === "success" || value === "completed") {
     return {
-      state: "coco_escrowed",
+      state: "reconciliation_required",
       final: false,
       reconciliationRequired: true,
       reading: "accepted_not_confirmed",
@@ -396,7 +405,7 @@ export function interpretLivePayoutOutcome(raw: string): LiveOutcomeReading {
 
   if (value === "rejected" || value === "failed" || value === "refunded") {
     return {
-      state: "coco_escrow_refunded",
+      state: "refunded_verified",
       final: false,
       reconciliationRequired: true,
       reading: "no_money_moved",
@@ -404,7 +413,7 @@ export function interpretLivePayoutOutcome(raw: string): LiveOutcomeReading {
   }
 
   return {
-    state: "reconciliation_mismatch",
+    state: "reconciliation_required",
     final: false,
     reconciliationRequired: true,
     reading: "unrecognized",
@@ -473,6 +482,49 @@ export function confirmReconciledSettlement(
     ...applyTransition(intent, "settled", nowUnix),
     cocoPayoutRef: reference,
   };
+}
+
+/**
+ * A live rail accepted the request and answered `processing`. This is the
+ * honest ceiling of the SDK call: no Bs credit is proven, so nothing here may
+ * reach `settled`.
+ */
+export function applyAcceptedProcessing(intent: PaymentIntent, nowUnix: number): PaymentIntent {
+  return applyTransition(intent, "processing", nowUnix);
+}
+
+/**
+ * The documented call has no final status query and no webhook, so an accepted
+ * request always parks for reconciliation instead of closing itself.
+ */
+export function applyFinalityUnavailable(intent: PaymentIntent, nowUnix: number): PaymentIntent {
+  return applyTransition(intent, "reconciliation_required", nowUnix, "FINALITY_UNAVAILABLE");
+}
+
+/**
+ * The pilot mirror of a `processing` answer. It is a demonstration state: no
+ * bolivars moved, and the receipt keeps saying so until a person takes the
+ * explicit reconciliation step below.
+ */
+export function applySimulatedProcessing(intent: PaymentIntent, nowUnix: number): PaymentIntent {
+  return applyTransition(intent, "simulated_processing", nowUnix);
+}
+
+/**
+ * The explicit pilot reconciliation step: a person reads the simulated receipt
+ * and marks it reconciled. It closes the demo, not a payment — a simulated
+ * intent never becomes `settled` (spec 008 §5.1).
+ */
+export function confirmSimulatedReconciled(
+  intent: PaymentIntent,
+  nowUnix: number,
+): PaymentIntent {
+  return applyTransition(intent, "simulated_reconciled", nowUnix);
+}
+
+/** The demoted flow: a live supplier payout parks here and never executes. */
+export function applyBlockedUnverified(intent: PaymentIntent, nowUnix: number): PaymentIntent {
+  return applyTransition(intent, "blocked_unverified", nowUnix, "BLOCKED_UNVERIFIED_FLOW");
 }
 
 /**

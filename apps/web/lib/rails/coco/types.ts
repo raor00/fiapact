@@ -1,15 +1,20 @@
 /**
- * Domain types for the Coco edge payment rail (spec 008 §7.2).
+ * Domain types for the Coco edge payment rail (spec 008 §5.1).
  *
  * Two spines, one truth: Solana owns custody, credit and audit; Coco is only the
  * edge Venezuelan payment surface, and in the pilot it is fully simulated.
  *
  * Product constraint (Rafael, 2026-11-28): the MVP runs **entirely inside
  * Fiapact's own web app**. No redirect to another app, no app-store product, no
- * separate surface. The primary intent is therefore `customer_checkout` — a
- * customer paying a merchant inside Fiapact — and a momentary confirmation
- * dialog is the most a future live integration may add. `/coco/*` is an
- * internal test/demo harness, not the product entry point.
+ * separate surface. The primary intent is therefore `customer_checkout_pm` — a
+ * customer paying a merchant by Pago Movil inside Fiapact — and a momentary
+ * confirmation dialog is the most a future live integration may add. `/coco/*`
+ * is an internal test/demo harness, not the product entry point.
+ *
+ * No fake finality (spec 008 §5.2): the documented payout call resolves only
+ * `status: "processing"`, so live money may reach `processing` and then
+ * `reconciliation_required`, never `settled` on its own. The pilot mirrors that
+ * honesty as `simulated_processing` plus an explicit `simulated_reconciled`.
  *
  * Nothing in this module can represent a live Polygon path — that is the point,
  * not an omission (spec 008 §3.1 #3).
@@ -55,28 +60,24 @@ export const PILOT_IMPLEMENTED_TRANSPORTS = ["webview-bridge", "web-sdk"] as con
 
 export const PAYMENT_INTENT_KINDS = [
   /**
-   * PRIMARY rail. A customer pays a merchant for a sale inside Fiapact's own
-   * web app; nothing redirects to another product surface and the customer
-   * never leaves the app. This intent carries no beneficiary and no personal
-   * data at all: the payer is whoever is holding the phone.
+   * PRIMARY rail (spec 008 §4.1, §5.1). A customer pays a merchant for a sale
+   * inside Fiapact's own web app through a Pago Movil charge; nothing redirects
+   * to another product surface and the customer never leaves the app. This
+   * intent carries no beneficiary and no personal data at all: the payer is
+   * whoever is holding the phone.
    */
-  "customer_checkout",
+  "customer_checkout_pm",
+  /** Rail B: Caracas daily close settlement. Secondary, simulated in the pilot. */
+  "borrower_daily_close",
+  /** Optional named-Pact funding entry. Secondary, simulated in the pilot. */
+  "funder_funding_ramp",
   /**
-   * Merchant-side record of a counter/QR sale. The money movement for that sale
-   * is `customer_checkout`; this leg only annotates the merchant's own store.
-   */
-  "borrower_qr_sale",
-  /**
-   * BLOCKED in the pilot. Public documentation proves a customer-to-merchant
-   * Pago Movil charge; it proves nothing about a platform paying a business.
-   * Kept in the union so the refusal is typed, not silent (see
-   * `RAIL_CAPABILITY_UNVERIFIED`).
+   * DEMOTED to BLOCKED / UNVERIFIED (spec 008 §4.3). Public documentation proves
+   * a customer-to-merchant Pago Movil charge; it proves nothing about a platform
+   * paying a business. Kept in the union so the refusal is typed, not silent
+   * (`BLOCKED_UNVERIFIED_FLOW`).
    */
   "supplier_payout_bs",
-  /** Rail B: Caracas daily close settlement. */
-  "borrower_daily_close",
-  /** Optional named-Pact funding entry. */
-  "funder_funding_ramp",
 ] as const;
 
 export type PaymentIntentKind = (typeof PAYMENT_INTENT_KINDS)[number];
@@ -84,40 +85,49 @@ export type PaymentIntentKind = (typeof PAYMENT_INTENT_KINDS)[number];
 export const PAYMENT_INTENT_STATES = [
   "draft",
   "quoted",
-  "awaiting_bridge_approval",
+  "awaiting_coco_approval",
   "submitted_to_coco",
-  "coco_escrowed",
+  /** Honest SDK resolution: `requestPagoMovilPayout` answers `processing` only. */
+  "processing",
+  /** Mandatory parking state until external proof of the Bs credit exists. */
+  "reconciliation_required",
+  /** Only after verified external reconciliation, never from an SDK answer. */
   "settled",
-  "simulated_settled",
+  /** Pilot mirror of the SDK's `processing`: nothing has been credited yet. */
+  "simulated_processing",
+  /** Pilot demo completion after the explicit operator/user reconciliation step. */
+  "simulated_reconciled",
   "no_bridge_blocked",
   "rejected_by_user",
   "quote_expired",
-  "coco_escrow_refunded",
+  "refunded_verified",
   "failed_retryable",
   "failed_terminal",
-  "reconciliation_mismatch",
+  /** Enforced for the demoted flows: live supplier payout stays refused here. */
+  "blocked_unverified",
 ] as const;
 
 export type PaymentIntentState = (typeof PAYMENT_INTENT_STATES)[number];
 
 /**
- * Every deterministic failure the rail can answer with (spec 008 §10).
+ * Every deterministic failure the rail can answer with (spec 008 §9).
  *
- * `RAIL_CAPABILITY_UNVERIFIED` is the pilot's honest answer for anything the
- * public documentation does not prove — today that is the business-settlement
- * leg. Refusing with a named code beats refusing with a shrug.
+ * `BLOCKED_UNVERIFIED_FLOW` is the pilot's honest answer for anything the public
+ * documentation does not prove — today that is the business-settlement leg — and
+ * `FINALITY_UNAVAILABLE` is the answer when the rail said `processing` and has
+ * no documented channel to prove the final credit. Refusing with a named code
+ * beats refusing with a shrug.
  */
 export const COCO_ERROR_CODES = [
   "NO_BRIDGE",
+  "BLOCKED_UNVERIFIED_FLOW",
   "MAINNET_BLOCKED_IN_PILOT",
-  "RAIL_CAPABILITY_UNVERIFIED",
+  "FINALITY_UNAVAILABLE",
   "SOLANA_NOT_RELEASED",
   "INVALID_BENEFICIARY",
   "QUOTE_EXPIRED",
   "USER_REJECTED",
   "INSUFFICIENT_FUNDS_OR_SWAP_FAILED",
-  "PAYMASTER_UNAVAILABLE",
-  "COCO_ESCROW_REFUNDED",
   "DUPLICATE_INTENT",
   "NETWORK_UNCERTAIN",
   /** Pilot addition: the operator switched the rail off; nothing moves. */
@@ -141,6 +151,28 @@ export type MaskedBeneficiary = {
   institutionCode: string;
   /** Salted SHA-256 of the canonical destination tuple, for off-chain dedup only. */
   beneficiaryHashHex: string;
+};
+
+/**
+ * Exact fields a live `requestPagoMovilPayout` resolves with (spec 008 §5.1).
+ *
+ * `status` is the only value the documented call can answer, and
+ * `finalityVerified` is the typing of that limit: nothing in this build may set
+ * it to true, because no documented status query or webhook proves the final Bs
+ * credit. `txHash` / `transactionId` live here and never reach a
+ * borrower-facing view.
+ */
+export type CocoProcessingReceipt = {
+  status: "processing";
+  transactionId: string;
+  txHash: string;
+  escrowOrderId: string;
+  amountUsdBaseUnits: string;
+  amountBsMinorUnits: string;
+  rate: string;
+  reference: string;
+  /** Always false until external status, webhook or human reconciliation confirms. */
+  finalityVerified: false;
 };
 
 export type PaymentIntent = {
@@ -168,6 +200,13 @@ export type PaymentIntent = {
   solanaTxSig: string | null;
   /** Edge-rail receipt id; "sim-coco-..." while simulated. */
   cocoPayoutRef: string | null;
+  /**
+   * The hard cap on how far the edge rail itself may take a leg. `processing` is
+   * a live answer that still needs reconciliation; the pilot mirror is
+   * `simulated_processing`. `simulated_reconciled` is a demo completion, not a
+   * settlement.
+   */
+  lastRailReceipt: CocoProcessingReceipt | null;
   /** Annotation reference for the edge activity feed; non-PII. */
   cocoAnnotationRef: string | null;
   beneficiary: MaskedBeneficiary | null;

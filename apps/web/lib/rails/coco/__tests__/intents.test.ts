@@ -4,13 +4,18 @@ import test from "node:test";
 import { maskBeneficiary } from "../beneficiary";
 import {
   addBaseUnits,
+  applyAcceptedProcessing,
+  applyBlockedUnverified,
+  applyFinalityUnavailable,
   applyNetworkUncertain,
+  applySimulatedProcessing,
   applyTransition,
   assertBaseUnits,
   assertNoDuplicateIntent,
   buildIdempotencyKey,
   canTransition,
   confirmReconciledSettlement,
+  confirmSimulatedReconciled,
   createPaymentIntent,
   DUPLICATE_BLOCKING_STATES,
   findDuplicateIntent,
@@ -66,16 +71,57 @@ function toQuoted(): PaymentIntent {
 
 function toSubmittedToCoco(): PaymentIntent {
   const quoted = toQuoted();
-  const awaiting = applyTransition(quoted, "awaiting_bridge_approval", NOW);
+  const awaiting = applyTransition(quoted, "awaiting_coco_approval", NOW);
   return applyTransition(awaiting, "submitted_to_coco", NOW);
 }
 
-test("customer checkout is the primary intent kind", () => {
+function toProcessing(): PaymentIntent {
+  return applyTransition(toSubmittedToCoco(), "processing", NOW + 1);
+}
+
+function toReconciliationRequired(): PaymentIntent {
+  return applyFinalityUnavailable(toProcessing(), NOW + 2);
+}
+
+test("customer checkout by Pago Movil is the primary intent kind", () => {
   // Product constraint: the MVP runs inside Fiapact, so the first kind is the
   // customer paying a merchant there — not a payout to a business.
-  assert.equal(PAYMENT_INTENT_KINDS[0], "customer_checkout");
+  assert.equal(PAYMENT_INTENT_KINDS[0], "customer_checkout_pm");
   assert.equal(PAYMENT_INTENT_KINDS.includes("supplier_payout_bs"), true);
   assert.equal(PAYMENT_INTENT_KINDS.indexOf("supplier_payout_bs") > 0, true);
+  assert.deepEqual([...PAYMENT_INTENT_KINDS], [
+    "customer_checkout_pm",
+    "borrower_daily_close",
+    "funder_funding_ramp",
+    "supplier_payout_bs",
+  ]);
+});
+
+test("the state union keeps processing and simulation apart", () => {
+  // Spec 008 §5.1: honest live processing, an explicit reconciliation state, and a
+  // pilot mirror that never reuses the live names.
+  for (const state of [
+    "processing",
+    "reconciliation_required",
+    "simulated_processing",
+    "simulated_reconciled",
+    "blocked_unverified",
+  ] as const) {
+    assert.equal(PAYMENT_INTENT_STATES.includes(state), true, `${state} must exist`);
+  }
+  for (const retired of [
+    "simulated_settled",
+    "coco_escrowed",
+    "reconciliation_mismatch",
+    "awaiting_bridge_approval",
+    "coco_escrow_refunded",
+  ]) {
+    assert.equal(
+      (PAYMENT_INTENT_STATES as readonly string[]).includes(retired),
+      false,
+      `${retired} must not exist any more`,
+    );
+  }
 });
 
 test("an intent starts in draft with a deterministic identity", () => {
@@ -139,11 +185,12 @@ test("the transition table is exhaustive and terminal states are terminal", () =
   }
   for (const state of [
     "settled",
-    "simulated_settled",
+    "simulated_reconciled",
     "no_bridge_blocked",
     "rejected_by_user",
-    "coco_escrow_refunded",
+    "refunded_verified",
     "failed_terminal",
+    "blocked_unverified",
   ] as const) {
     assert.deepEqual(INTENT_TRANSITIONS[state], []);
     assert.equal(isTerminalState(state), true);
@@ -157,45 +204,86 @@ test("every declared edge applies, and the diagram's happy path walks", () => {
   assert.equal(quoted.fxQuoteSource, "fixture_indicative");
   assert.equal(quoted.indicativeBsMinorUnits, "294000");
 
-  const settled = applyTransition(quoted, "simulated_settled", NOW + 10);
-  assert.equal(settled.state, "simulated_settled");
-  assert.equal(settled.updatedAtUnix, NOW + 10);
+  // Pilot mirror: quoted -> simulated_processing -> simulated_reconciled, and the
+  // second edge is only taken by an explicit reconciliation step.
+  const simulated = applySimulatedProcessing(quoted, NOW + 10);
+  assert.equal(simulated.state, "simulated_processing");
+  assert.equal(confirmSimulatedReconciled(simulated, NOW + 11).state, "simulated_reconciled");
 
-  const awaiting = applyTransition(quoted, "awaiting_bridge_approval", NOW + 10);
+  // Live mirror: no edge from `processing` to `settled`.
+  const awaiting = applyTransition(quoted, "awaiting_coco_approval", NOW + 10);
   const submitted = applyTransition(awaiting, "submitted_to_coco", NOW + 11);
-  const escrowed = applyTransition(submitted, "coco_escrowed", NOW + 12);
-  assert.equal(applyTransition(escrowed, "settled", NOW + 13).state, "settled");
+  const processing = applyAcceptedProcessing(submitted, NOW + 12);
+  assert.equal(processing.state, "processing");
+  const parked = applyFinalityUnavailable(processing, NOW + 13);
+  assert.equal(parked.state, "reconciliation_required");
+  assert.equal(parked.errorCode, "FINALITY_UNAVAILABLE");
 
   const retryable = applyTransition(awaiting, "failed_retryable", NOW + 12);
-  assert.equal(applyTransition(retryable, "awaiting_bridge_approval", NOW + 13).state, "awaiting_bridge_approval");
+  assert.equal(
+    applyTransition(retryable, "awaiting_coco_approval", NOW + 13).state,
+    "awaiting_coco_approval",
+  );
 
   const blocked = applyTransition(newIntent(), "no_bridge_blocked", NOW + 1, "NO_BRIDGE");
   assert.equal(blocked.state, "no_bridge_blocked");
   assert.equal(blocked.errorCode, "NO_BRIDGE");
 
+  const demoted = applyBlockedUnverified(newIntent(), NOW + 1);
+  assert.equal(demoted.state, "blocked_unverified");
+  assert.equal(demoted.errorCode, "BLOCKED_UNVERIFIED_FLOW");
+
   const expired = applyTransition(quoted, "quote_expired", NOW + 200, "QUOTE_EXPIRED");
-  assert.equal(refreshQuote(expired, { indicativeBsMinorUnits: "1", quoteExpiresAtUnix: NOW + 400 }, NOW + 201).state, "quoted");
-  assert.equal(applyTransition(escrowed, "coco_escrow_refunded", NOW + 20).state, "coco_escrow_refunded");
+  assert.equal(
+    refreshQuote(expired, { indicativeBsMinorUnits: "1", quoteExpiresAtUnix: NOW + 400 }, NOW + 201)
+      .state,
+    "quoted",
+  );
+  assert.equal(applyTransition(parked, "refunded_verified", NOW + 20).state, "refunded_verified");
   assert.equal(applyTransition(awaiting, "rejected_by_user", NOW + 20).state, "rejected_by_user");
-  assert.equal(applyTransition(escrowed, "reconciliation_mismatch", NOW + 20).state, "reconciliation_mismatch");
-  assert.equal(applyTransition(submitted, "reconciliation_mismatch", NOW + 20).state, "reconciliation_mismatch");
+  assert.equal(applyTransition(parked, "failed_terminal", NOW + 21).state, "failed_terminal");
+});
+
+test("processing can never be read as settled", () => {
+  const processing = toProcessing();
+  assert.equal(canTransition("processing", "settled"), false);
+  assert.equal(canTransition("submitted_to_coco", "settled"), false);
+  assert.equal(canTransition("processing", "simulated_reconciled"), false);
+  assert.throws(() => applyTransition(processing, "settled", NOW + 5), IllegalIntentTransitionError);
+  assert.throws(
+    () => applyTransition(toSubmittedToCoco(), "settled", NOW + 5),
+    /illegal PaymentIntent transition: submitted_to_coco -> settled/,
+  );
+  assert.throws(
+    () => applyTransition(processing, "simulated_reconciled", NOW + 5),
+    IllegalIntentTransitionError,
+  );
 });
 
 test("illegal edges throw instead of silently doing nothing", () => {
   const draft = newIntent();
   assert.equal(canTransition("draft", "settled"), false);
   assert.throws(() => applyTransition(draft, "settled", NOW), IllegalIntentTransitionError);
-  assert.throws(() => applyTransition(draft, "simulated_settled", NOW), IllegalIntentTransitionError);
-
-  const settled = applyTransition(toQuoted(), "simulated_settled", NOW);
-  assert.throws(() => applyTransition(settled, "submitted_to_coco", NOW), IllegalIntentTransitionError);
   assert.throws(
-    () => applyTransition(toSubmittedToCoco(), "settled", NOW),
-    /illegal PaymentIntent transition: submitted_to_coco -> settled/,
+    () => applyTransition(draft, "simulated_reconciled", NOW),
+    IllegalIntentTransitionError,
+  );
+
+  const simulated = confirmSimulatedReconciled(
+    applySimulatedProcessing(toQuoted(), NOW),
+    NOW + 1,
+  );
+  assert.throws(
+    () => applyTransition(simulated, "submitted_to_coco", NOW),
+    IllegalIntentTransitionError,
+  );
+  assert.throws(
+    () => confirmReconciledSettlement(simulated, { railReference: "coco-payout-1", verifiedAtUnix: NOW }, NOW + 2),
+    IllegalIntentTransitionError,
   );
 });
 
-test("a settled state is a reconciled state and nothing else", () => {
+test("a live answer never settles, not even when it says confirmed", () => {
   // Mapping a live answer never claims a settlement, not even for "confirmed".
   for (const raw of ["processing", "pending", "in_progress", "confirmed", "success", "completed"]) {
     const reading = interpretLivePayoutOutcome(raw);
@@ -205,32 +293,38 @@ test("a settled state is a reconciled state and nothing else", () => {
   }
 
   assert.equal(interpretLivePayoutOutcome("processing").reading, "still_processing");
-  assert.equal(interpretLivePayoutOutcome("processing").state, "submitted_to_coco");
+  assert.equal(interpretLivePayoutOutcome("processing").state, "processing");
   assert.equal(interpretLivePayoutOutcome("confirmed").reading, "accepted_not_confirmed");
+  assert.equal(interpretLivePayoutOutcome("confirmed").state, "reconciliation_required");
   assert.equal(interpretLivePayoutOutcome("refunded").reading, "no_money_moved");
-  assert.equal(interpretLivePayoutOutcome("refunded").state, "coco_escrow_refunded");
+  assert.equal(interpretLivePayoutOutcome("refunded").state, "refunded_verified");
   assert.equal(interpretLivePayoutOutcome("wat").reading, "unrecognized");
-  assert.equal(interpretLivePayoutOutcome("wat").state, "reconciliation_mismatch");
+  assert.equal(interpretLivePayoutOutcome("wat").state, "reconciliation_required");
 });
 
 test("only a reconciled reference finalizes a settlement", () => {
-  const escrowed = applyTransition(toSubmittedToCoco(), "coco_escrowed", NOW + 40);
-  assert.equal(isFinalizedSettlement(escrowed), false);
-  assert.equal(isFinalizedSettlement({ state: "simulated_settled" }), false);
+  const parked = toReconciliationRequired();
+  assert.equal(isFinalizedSettlement(parked), false);
+  assert.equal(isFinalizedSettlement({ state: "simulated_reconciled" }), false);
+  assert.equal(isFinalizedSettlement({ state: "processing" }), false);
 
   const settled = confirmReconciledSettlement(
-    escrowed,
-    { railReference: "coco-payout-9f2c11", verifiedAtUnix: NOW + 41 },
-    NOW + 42,
+    parked,
+    { railReference: "coco-payout-9f2c11", verifiedAtUnix: NOW + 3 },
+    NOW + 4,
   );
   assert.equal(settled.state, "settled");
   assert.equal(settled.cocoPayoutRef, "coco-payout-9f2c11");
   assert.equal(isFinalizedSettlement(settled), true);
 
-  // Reconciliation is also a legal starting point after a mismatch.
-  const parked = applyNetworkUncertain(escrowed, NOW + 50);
+  // A process that dropped the connection parks in the same place.
+  const networkParked = applyNetworkUncertain(toSubmittedToCoco(), NOW + 3);
   assert.equal(
-    confirmReconciledSettlement(parked, { railReference: "coco-payout-9f2c11", verifiedAtUnix: NOW + 51 }, NOW + 52).state,
+    confirmReconciledSettlement(
+      networkParked,
+      { railReference: "coco-payout-9f2c11", verifiedAtUnix: NOW + 4 },
+      NOW + 5,
+    ).state,
     "settled",
   );
 
@@ -242,13 +336,17 @@ test("only a reconciled reference finalizes a settlement", () => {
     { railReference: "coco-payout-9f2c11", verifiedAtUnix: NOW + 999 },
   ]) {
     assert.throws(
-      () => confirmReconciledSettlement(escrowed, bad, NOW + 43),
+      () => confirmReconciledSettlement(parked, bad, NOW + 43),
       /rail reference|unix second|in the future|raw Pago Movil identifier/,
       `${JSON.stringify(bad)} must not settle anything`,
     );
   }
 
-  // Only the two parked states can settle at all.
+  // Neither `processing` nor a quote is a settlement starting point.
+  assert.throws(
+    () => confirmReconciledSettlement(toProcessing(), { railReference: "coco-payout-1", verifiedAtUnix: NOW }, NOW + 44),
+    IllegalIntentTransitionError,
+  );
   assert.throws(
     () => confirmReconciledSettlement(toQuoted(), { railReference: "coco-payout-1", verifiedAtUnix: NOW }, NOW + 44),
     IllegalIntentTransitionError,
@@ -267,7 +365,10 @@ test("a released Solana order is the only authorisation for a supplier leg", () 
 });
 
 test("a duplicate leg is refused while the first one is committed", () => {
-  const committed = applyTransition(toQuoted(), "simulated_settled", NOW);
+  const committed = confirmSimulatedReconciled(
+    applySimulatedProcessing(toQuoted(), NOW),
+    NOW,
+  );
   const candidate = newIntent();
 
   assert.equal(findDuplicateIntent([committed], candidate)?.intentId, committed.intentId);
@@ -293,15 +394,17 @@ test("a lost connection parks the intent and forbids a blind retry", () => {
   const submitted = toSubmittedToCoco();
   const uncertain = applyNetworkUncertain(submitted, NOW + 30);
 
-  assert.equal(uncertain.state, "reconciliation_mismatch");
+  assert.equal(uncertain.state, "reconciliation_required");
   assert.equal(uncertain.errorCode, "NETWORK_UNCERTAIN");
   assert.equal(isBlindRetryForbidden(uncertain), true);
   assert.equal(isBlindRetryForbidden(submitted), true);
   assert.equal(isBlindRetryForbidden(toQuoted()), false);
 
-  // The parking spot only resolves through reconciliation, never back to a retry.
-  assert.equal(canTransition("reconciliation_mismatch", "quoted"), false);
-  assert.equal(canTransition("reconciliation_mismatch", "simulated_settled"), false);
+  // A processing leg parks the same way, and the parking spot only resolves
+  // through reconciliation, never back to a retry.
+  assert.equal(applyNetworkUncertain(toProcessing(), NOW + 30).state, "reconciliation_required");
+  assert.equal(canTransition("reconciliation_required", "quoted"), false);
+  assert.equal(canTransition("reconciliation_required", "simulated_reconciled"), false);
   assert.throws(() => applyNetworkUncertain(uncertain, NOW + 31), IllegalIntentTransitionError);
   assert.throws(() => applyNetworkUncertain(toQuoted(), NOW + 31), IllegalIntentTransitionError);
 });

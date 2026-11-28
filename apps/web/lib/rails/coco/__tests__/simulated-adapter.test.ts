@@ -3,7 +3,11 @@ import test from "node:test";
 
 import { maskBeneficiary } from "../beneficiary";
 import { readCocoConfig, COCO_BENEFICIARY_HASH_SALT_ENV } from "../config";
-import { CHECKOUT_ACTIVITY_NOTE, SIMULATED_RECEIPT_BADGE } from "../copy";
+import {
+  CHECKOUT_ACTIVITY_NOTE,
+  SIMULATED_RECONCILED_BADGE,
+  SIMULATED_RECEIPT_BADGE,
+} from "../copy";
 import { applyTransition, formatBsMinorUnits } from "../intents";
 import {
   caracasDateFor,
@@ -61,7 +65,7 @@ test("the primary rail is a customer checkout inside Fiapact", () => {
   if (!result.ok) return;
 
   const intent = result.value;
-  assert.equal(intent.kind, "customer_checkout");
+  assert.equal(intent.kind, "customer_checkout_pm");
   assert.equal(intent.state, "quoted");
   assert.equal(intent.mode, "simulated");
   assert.equal(intent.simulated, true);
@@ -77,6 +81,7 @@ test("the primary rail is a customer checkout inside Fiapact", () => {
 test("the checkout path carries no beneficiary and therefore no personal data", () => {
   const quoted = quotedCheckout();
   assert.equal(quoted.beneficiary, null);
+  assert.equal(quoted.lastRailReceipt, null);
 
   const persisted = JSON.stringify(quoted);
   assert.equal(persisted.includes("0412"), false);
@@ -84,7 +89,7 @@ test("the checkout path carries no beneficiary and therefore no personal data", 
   assert.equal(persisted.includes("phoneMasked"), false);
 });
 
-test("a customer checkout settles in a plain browser, with no transport at all", () => {
+test("a checkout in a plain browser reaches processing, never settlement", () => {
   const rail = adapter();
   assert.equal(rail.bridgeStatus, "no_bridge");
   assert.equal(rail.mode, "simulated");
@@ -93,44 +98,100 @@ test("a customer checkout settles in a plain browser, with no transport at all",
   assert.equal(result.ok, true);
   if (!result.ok) return;
 
-  assert.equal(result.value.intent.state, "simulated_settled");
+  // Pilot mirror of the documented answer: the leg is in process, not delivered.
+  assert.equal(result.value.intent.state, "simulated_processing");
   assert.equal(result.value.simulated, true);
-  // Nothing moved, so nothing is a settled payment and nothing needs reconciling.
   assert.equal(result.value.finalized, false);
-  assert.equal(result.value.reconciliationRequired, false);
+  assert.equal(result.value.reconciliationRequired, true);
   assert.equal(result.value.receiptBadge, SIMULATED_RECEIPT_BADGE);
   assert.match(result.value.intent.cocoPayoutRef ?? "", /^sim-coco-[0-9a-f]{12}$/);
   assert.equal(result.value.intent.cocoAnnotationRef, "FP-PO-1042-1");
   assert.equal(result.value.activityNote, CHECKOUT_ACTIVITY_NOTE);
+
+  // The receipt mirrors the documented shape and pins finality to false.
+  const receipt = result.value.processingReceipt;
+  assert.equal(receipt.status, "processing");
+  assert.equal(receipt.finalityVerified, false);
+  assert.equal(receipt.reference, "FP-PO-1042-1");
+  assert.equal(receipt.amountUsdBaseUnits, "80000000");
+  assert.equal(receipt.amountBsMinorUnits, "294000");
+  assert.match(receipt.transactionId, /^sim-coco-tx-[0-9a-f]{12}$/);
+  assert.match(receipt.escrowOrderId, /^sim-coco-escrow-[0-9a-f]{12}$/);
+  assert.deepEqual(result.value.intent.lastRailReceipt, receipt);
+});
+
+test("the explicit pilot reconciliation step closes the demo, not a payment", () => {
+  const rail = adapter();
+  const processing = rail.submit(quotedCheckout(rail));
+  assert.equal(processing.ok, true);
+  if (!processing.ok) return;
+
+  const reconciled = rail.reconcile(processing.value.intent);
+  assert.equal(reconciled.ok, true);
+  if (!reconciled.ok) return;
+
+  assert.equal(reconciled.value.intent.state, "simulated_reconciled");
+  // Still no money movement, so still not a settled payment.
+  assert.equal(reconciled.value.finalized, false);
+  assert.equal(reconciled.value.reconciliationRequired, false);
+  assert.equal(reconciled.value.receiptBadge, SIMULATED_RECONCILED_BADGE);
+
+  // A second reconciliation is not a legal edge.
+  const again = rail.reconcile(reconciled.value.intent);
+  assert.equal(again.ok, false);
+
+  // A quoted intent cannot skip the processing step.
+  const skipped = rail.reconcile(quotedCheckout(rail));
+  assert.equal(skipped.ok, false);
+});
+
+test("a live processing leg cannot be reconciled by a pilot step", () => {
+  const rail = adapter();
+  const quoted = quotedCheckout(rail);
+  const awaiting = applyTransition(quoted, "awaiting_coco_approval", NOW + 2);
+  const submitted = applyTransition(awaiting, "submitted_to_coco", NOW + 3);
+  const processing = applyTransition(submitted, "processing", NOW + 4);
+
+  const result = rail.reconcile(processing);
+  assert.equal(result.ok, false);
+  assert.equal(result.ok === false ? result.errorCode : null, "FINALITY_UNAVAILABLE");
 });
 
 test("a simulated receipt never claims the payment was delivered", () => {
   const rail = adapter();
-  const settled = rail.submit(quotedCheckout(rail));
-  assert.equal(settled.ok, true);
-  if (!settled.ok) return;
+  const submitted = rail.submit(quotedCheckout(rail));
+  assert.equal(submitted.ok, true);
+  if (!submitted.ok) return;
 
-  for (const text of [settled.value.receiptBadge, settled.value.activityNote]) {
+  for (const text of [submitted.value.receiptBadge, submitted.value.activityNote]) {
     assert.equal(/\benviado\b|\bpagado\b/i.test(text), false, "no delivery claim");
   }
+  assert.equal(/\benviado\b|\bpagado\b/i.test(SIMULATED_RECONCILED_BADGE), false);
 });
 
 test("a duplicate checkout is refused instead of charged twice", () => {
   const rail = adapter();
-  const settled = rail.submit(quotedCheckout(rail));
-  assert.equal(settled.ok, true);
-  if (!settled.ok) return;
+  const submitted = rail.submit(quotedCheckout(rail));
+  assert.equal(submitted.ok, true);
+  if (!submitted.ok) return;
 
-  const again = rail.createCustomerCheckout(CHECKOUT, [settled.value.intent]);
+  const committed = submitted.value.intent;
+  const again = rail.createCustomerCheckout(CHECKOUT, [committed]);
   assert.equal(again.ok, false);
   assert.equal(again.ok === false ? again.errorCode : null, "DUPLICATE_INTENT");
 
-  const resubmit = rail.submit(settled.value.intent, [settled.value.intent]);
+  // The in-process leg is already committed, so re-submitting is a duplicate too.
+  const resubmit = rail.submit(committed, [committed]);
   assert.equal(resubmit.ok, false);
   assert.equal(resubmit.ok === false ? resubmit.errorCode : null, "DUPLICATE_INTENT");
+  assert.equal(rail.submit(committed).ok, false, "a processing leg is never re-submitted");
+
+  const reconcile = rail.reconcile(committed, [committed]);
+  assert.equal(reconcile.ok, false);
+  assert.equal(reconcile.ok === false ? reconcile.errorCode : null, "DUPLICATE_INTENT");
 
   // A second leg of the same sale is a different intent, so it is not blocked.
-  const secondLeg = rail.createCustomerCheckout({ ...CHECKOUT, legIndex: 1 }, [settled.value.intent]);
+  const secondLeg = rail.createCustomerCheckout({ ...CHECKOUT, legIndex: 1 }, [committed]);
   assert.equal(secondLeg.ok, true);
 });
 
@@ -144,7 +205,7 @@ test("a stale indicative quote cannot settle", () => {
 test("an uncertain network parks the checkout and forbids a blind retry", () => {
   const rail = adapter();
   const quoted = quotedCheckout(rail);
-  const awaiting = applyTransition(quoted, "awaiting_bridge_approval", NOW + 2);
+  const awaiting = applyTransition(quoted, "awaiting_coco_approval", NOW + 2);
   const submitted = applyTransition(awaiting, "submitted_to_coco", NOW + 3);
 
   const retry = rail.submit(submitted);
@@ -152,7 +213,7 @@ test("an uncertain network parks the checkout and forbids a blind retry", () => 
   assert.equal(retry.ok === false ? retry.errorCode : null, "NETWORK_UNCERTAIN");
 
   const parked = rail.markNetworkUncertain(submitted);
-  assert.equal(parked.state, "reconciliation_mismatch");
+  assert.equal(parked.state, "reconciliation_required");
   assert.equal(parked.errorCode, "NETWORK_UNCERTAIN");
   assert.equal(parked.cocoPayoutRef, null);
 
@@ -166,10 +227,16 @@ test("every supplier payout is blocked: customer charging is proven, settlement 
   assert.equal(result.ok, false, "the pilot must not prepare a platform-to-business payout");
   if (result.ok) return;
 
-  assert.equal(result.errorCode, "RAIL_CAPABILITY_UNVERIFIED");
+  assert.equal(result.errorCode, "BLOCKED_UNVERIFIED_FLOW");
+  // The demoted leg is parked in its refusal state, and it carries no destination.
+  assert.equal(result.blockedIntent?.state, "blocked_unverified");
+  assert.equal(result.blockedIntent?.errorCode, "BLOCKED_UNVERIFIED_FLOW");
+  assert.equal(result.blockedIntent?.beneficiary, null);
   // The destination in the request must never appear in the refusal.
   assert.equal(result.detail.includes("0412"), false);
   assert.equal(result.detail.includes("12345678"), false);
+  assert.equal(JSON.stringify(result).includes("0412"), false);
+  assert.equal(JSON.stringify(result).includes("J-12345678-9"), false);
 });
 
 test("the supplier gate still reports the Solana precondition first", () => {
@@ -253,10 +320,6 @@ test("the activity note preview is non-PII for every pilot kind", () => {
   assert.equal(checkout.ok, true);
   assert.equal(checkout.ok ? checkout.value : "", CHECKOUT_ACTIVITY_NOTE);
 
-  const sale = rail.activityNotePreview({ ...intent, kind: "borrower_qr_sale" });
-  assert.equal(sale.ok, true);
-  assert.equal(sale.ok ? sale.value : "", CHECKOUT_ACTIVITY_NOTE);
-
   const close = rail.activityNotePreview({
     ...intent,
     kind: "borrower_daily_close",
@@ -295,11 +358,13 @@ test("an adapter with no quote rate still settles, without inventing a figure", 
   assert.equal(created.value.fxQuoteSource, "unavailable");
   assert.equal(created.value.quoteExpiresAtUnix, null);
 
-  const settled = rail.submit(created.value);
-  assert.equal(settled.ok, true);
-  if (!settled.ok) return;
-  assert.equal(settled.value.intent.state, "simulated_settled");
-  assert.equal(settled.value.intent.indicativeBsMinorUnits, null);
+  const submitted = rail.submit(created.value);
+  assert.equal(submitted.ok, true);
+  if (!submitted.ok) return;
+  assert.equal(submitted.value.intent.state, "simulated_processing");
+  assert.equal(submitted.value.intent.indicativeBsMinorUnits, null);
+  // No quote means no invented figure, not even inside the receipt.
+  assert.equal(submitted.value.processingReceipt.amountBsMinorUnits, "0");
 });
 
 test("the factory ships exactly one adapter, and it is the simulated one", () => {

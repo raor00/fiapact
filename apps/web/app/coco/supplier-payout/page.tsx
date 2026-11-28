@@ -4,8 +4,8 @@
  *
  * What the public documentation proves is a customer paying a merchant. It proves
  * nothing about a platform paying a business, so this leg is refused with the
- * named code `RAIL_CAPABILITY_UNVERIFIED` instead of being promised with a
- * disabled button and a hopeful note.
+ * named code `BLOCKED_UNVERIFIED_FLOW` and parked in `blocked_unverified` instead
+ * of being promised with a disabled button and a hopeful note.
  *
  * The order facts stay on screen because they are what the rail *would* need: the
  * released order, the amount, the masked destination. The action does not exist.
@@ -54,12 +54,12 @@ export default async function SupplierPayoutPage() {
     orders.find((order) => order.state === "Escrowed" || order.state === "Shipped") ?? null;
   const caracasDate = caracasDateFor(nowUnix);
 
-  // No quote and no state past `draft`: this capability is refused, not quoted.
+  // No quote and no state past `blocked_unverified`: refused, never quoted.
   const preview: CocoIntentPreview | null = released
     ? {
         intentId: "supplier-payout-preview",
         kind: "supplier_payout_bs",
-        state: "draft",
+        state: "blocked_unverified",
         simulated: true,
         amountUsdBaseUnits: released.totalBaseUnits,
         indicativeBsMinorUnits: null,

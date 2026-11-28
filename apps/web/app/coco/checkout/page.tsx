@@ -2,10 +2,11 @@
  * /coco/checkout — the PRIMARY case: a customer pays a sale inside Fiapact
  * (product constraint 2026-11-28; spec 008 §6.2 #2).
  *
- * The intent is `customer_checkout`: the payer is whoever holds the phone, the
+ * The intent is `customer_checkout_pm`: the payer is whoever holds the phone, the
  * money movement belongs to the sale, and there is no beneficiary and no personal
- * data anywhere in it. This is the component that goes on `/borrower/checkout`
- * later; here it is only exercised.
+ * data anywhere in it. The very same component is embedded on
+ * `/borrower/checkout`; here it is only exercised, with the internal banner above
+ * it so nobody mistakes the bench for the product.
  */
 
 import { PilotBadge } from "../../../components/coco/chrome";
@@ -15,6 +16,7 @@ import {
   CHECKOUT_ACTIVITY_NOTE,
   CUSTOMER_CHECKOUT_CTA,
   CUSTOMER_CHECKOUT_NOTE,
+  CUSTOMER_CHECKOUT_PILL,
   IN_APP_ONLY_NOTE,
 } from "../../../components/coco/copy";
 import { CocoRailPanel } from "../../../components/coco/rail-panel";
@@ -47,7 +49,7 @@ export default async function CocoCheckoutPage() {
   const preview: CocoIntentPreview | null = listing
     ? {
         intentId: "customer-checkout-preview",
-        kind: "customer_checkout",
+        kind: "customer_checkout_pm",
         state: "quoted",
         simulated: true,
         amountUsdBaseUnits: listing.unitPriceBaseUnits,
@@ -67,7 +69,7 @@ export default async function CocoCheckoutPage() {
         <h1 className={styles.title}>Cobro al cliente</h1>
         <p className={styles.subtitle}>
           Caso principal: el cliente paga esta venta sin salir de Fiapact. En el piloto todo es
-          simulado.
+          simulado y ninguna confirmación es definitiva.
         </p>
       </div>
 
@@ -109,7 +111,8 @@ export default async function CocoCheckoutPage() {
             />
           }
         >
-          <PilotBadge>{CUSTOMER_CHECKOUT_NOTE}</PilotBadge>
+          <PilotBadge>{CUSTOMER_CHECKOUT_PILL}</PilotBadge>
+          <p className={styles.noteText}>{CUSTOMER_CHECKOUT_NOTE}</p>
           <p className={styles.noteText}>{IN_APP_ONLY_NOTE}</p>
         </CocoRailPanel>
       ) : (

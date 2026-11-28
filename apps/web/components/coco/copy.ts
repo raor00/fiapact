@@ -1,5 +1,5 @@
 /**
- * Copy surface for the internal Coco integration harness (spec 008 §8.2).
+ * Copy surface for the internal Coco integration harness (spec 008 §7).
  *
  * The approved rail strings have exactly one owner: `lib/rails/coco/copy.ts`,
  * which the rail lane ships with the domain. This module re-exports them so the
@@ -16,6 +16,7 @@ export {
   CHECKOUT_ACTIVITY_NOTE,
   CUSTOMER_CHECKOUT_CTA,
   CUSTOMER_CHECKOUT_NOTE,
+  CUSTOMER_CHECKOUT_PILL,
   DAILY_CLOSE_CTA,
   DAILY_CLOSE_PENDING_LABEL,
   ERROR_COPY,
@@ -23,8 +24,15 @@ export {
   NO_BRIDGE_NOTICE,
   PILOT_BADGE,
   PILOT_FOOTER_DISCLOSURE,
+  PROCESSING_NOTE,
+  PROCESSING_PENDING_LABEL,
   QUOTE_DISCLAIMER,
   RAIL_OFF_NOTICE,
+  RECONCILIATION_PENDING_NOTE,
+  RECONCILE_CTA,
+  RECONCILE_STEP_NOTE,
+  SIMULATED_RECONCILED_BADGE,
+  SIMULATED_RECONCILED_TITLE,
   SIMULATED_RECEIPT_BADGE,
   SUPPLIER_PAYOUT_BLOCKED,
   SUPPLIER_PAYOUT_CTA,

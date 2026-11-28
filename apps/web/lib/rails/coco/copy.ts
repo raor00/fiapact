@@ -1,5 +1,5 @@
 /**
- * Approved user-facing copy for the edge rail (spec 008 §8.2).
+ * Approved user-facing copy for the edge rail (spec 008 §7).
  *
  * Plain Venezuelan Spanish, no crypto vocabulary, no promise of a real payment.
  * The copy gate bans the borrowing and finance words this file must never use, so
@@ -38,14 +38,17 @@ export const SUPPLIER_PAYOUT_CTA = "Pasar liquidación a bolívares por Pago Mó
  * so this is the honest sentence until that changes.
  */
 export const SUPPLIER_PAYOUT_UNVERIFIED =
-  "La liquidación al proveedor todavía no está verificada en este piloto: la información pública solo cubre el cobro de un cliente a un comercio. No se movió ningún monto.";
+  "Pago a proveedores en bolívares vía Coco: bloqueado hasta confirmar soporte empresarial. La liquidación al proveedor todavía no está verificada en este piloto: la información pública solo cubre el cobro de un cliente a un comercio. No se movió ningún monto.";
 
 /** Supplier payout while the money is still held by the program. */
 export const SUPPLIER_PAYOUT_BLOCKED =
   "Todavía no se puede pasar a bolívares: el dinero sigue en custodia del programa hasta que el comercio confirme la entrega.";
 
 /** Primary rail: the customer pays this sale without leaving Fiapact. */
-export const CUSTOMER_CHECKOUT_CTA = "Pagar esta compra (simulado)";
+export const CUSTOMER_CHECKOUT_CTA = "Cobrar con Pago Móvil vía Coco (simulado)";
+
+/** Rail pill on the checkout screen (spec 008 §7 approved copy). */
+export const CUSTOMER_CHECKOUT_PILL = "Pago Móvil vía Coco · modo piloto simulado";
 
 export const CUSTOMER_CHECKOUT_NOTE = "Pago simulado · datos de prueba";
 
@@ -65,20 +68,44 @@ export const BENEFICIARY_LABELS = {
 /** Indicative Bs figure: a test reference, never a binding rate. */
 export const QUOTE_DISCLAIMER = "Monto referencial en bolívares (solo demostración, no vinculante).";
 
-/** Receipt badge for the simulated payout. Never "Enviado" or "Pagado" alone. */
-export const SIMULATED_RECEIPT_BADGE = "Simulado en piloto · No se movieron bolívares reales";
+/**
+ * Receipt badge for a simulated payout that is only `simulated_processing`.
+ * Never "Enviado" or "Pagado" alone, and never only "Simulado": it also says the
+ * leg is still open.
+ */
+export const SIMULATED_RECEIPT_BADGE =
+  "Simulado en piloto · En proceso (no se movieron bolívares reales)";
+
+/** Badge for the demo after the explicit pilot reconciliation step. */
+export const SIMULATED_RECONCILED_BADGE =
+  "Simulado en piloto · Conciliado con datos de prueba (no se movieron bolívares reales)";
+
+/** Rail status line: honest `processing`, live or simulated (spec 008 §7). */
+export const PROCESSING_PENDING_LABEL = "En proceso en Coco · Pendiente de confirmación final";
 
 /**
- * A live rail that answered "processing" has accepted the request and nothing
- * more. This is what a screen says in that window, and it never says the payment
- * is done.
+ * A rail that answered "processing" has accepted the request and nothing more.
+ * This is what a screen says in that window, and it never says the payment is
+ * done or confirmed.
  */
 export const PROCESSING_NOTE =
-  "El pago todavía está en proceso. No lo damos por confirmado ni por cobrado hasta que lo verifiquemos.";
+  "La solicitud quedó en proceso en Coco. No la damos por cobrada ni por confirmada: falta la verificación final.";
 
-/** What a screen says while a mismatch is being reconciled. */
+/** What a screen says while the leg is waiting for reconciliation. */
 export const RECONCILIATION_PENDING_NOTE =
-  "El estado de este pago está en revisión. No se repite el envío automáticamente; primero verificamos qué pasó.";
+  "Solicitud recibida por Coco. Falta confirmar la acreditación final en bolívares antes de marcarlo completo.";
+
+/**
+ * The one explicit step that closes the pilot demo. A person gives the final
+ * confirmation; the screen never grants it by itself, and nothing real moves.
+ */
+export const RECONCILE_CTA = "Marcar como conciliado en el piloto";
+
+export const RECONCILE_STEP_NOTE =
+  "La confirmación final la da una persona, no la pantalla. Este paso cierra la demostración y no mueve bolívares reales.";
+
+/** Receipt title once the pilot step is done. Still a demonstration. */
+export const SIMULATED_RECONCILED_TITLE = "Conciliado en el piloto";
 
 /** Borrower daily-close button. */
 export const DAILY_CLOSE_CTA = "Cerrar el día desde Coco (simulado)";
@@ -113,8 +140,10 @@ export function funderActivityNote(pactReference: string): string {
 /** One honest sentence per deterministic failure (spec 008 §10). */
 export const ERROR_COPY: Readonly<Record<CocoErrorCode, string>> = {
   NO_BRIDGE: "Estás fuera de la app de Coco. Puedes revisar la demostración simulada aquí.",
+  BLOCKED_UNVERIFIED_FLOW: SUPPLIER_PAYOUT_UNVERIFIED,
   MAINNET_BLOCKED_IN_PILOT: "Los pagos reales están apagados en este piloto. Solo funciona el modo simulado.",
-  RAIL_CAPABILITY_UNVERIFIED: SUPPLIER_PAYOUT_UNVERIFIED,
+  FINALITY_UNAVAILABLE:
+    "Coco recibió la solicitud y está en proceso. Requiere confirmación antes de darla por cerrada.",
   SOLANA_NOT_RELEASED:
     "Este pedido todavía está en custodia del programa. Solo puedes pasarlo a bolívares cuando se libere.",
   INVALID_BENEFICIARY:
@@ -122,10 +151,6 @@ export const ERROR_COPY: Readonly<Record<CocoErrorCode, string>> = {
   QUOTE_EXPIRED: "La referencia en bolívares venció. Actualízala antes de confirmar.",
   USER_REJECTED: "Cancelaste la operación en Coco. No se movió ningún monto.",
   INSUFFICIENT_FUNDS_OR_SWAP_FAILED: "No hubo saldo suficiente en Coco para completar este pago.",
-  PAYMASTER_UNAVAILABLE:
-    "Coco no pudo procesar la solicitud en este momento. Intenta de nuevo en unos minutos.",
-  COCO_ESCROW_REFUNDED:
-    "El Pago Móvil no se completó y Coco devolvió el monto en dólares a tu cuenta.",
   DUPLICATE_INTENT: "Este pedido ya tiene un envío en curso o completado. No se hará un cobro doble.",
   NETWORK_UNCERTAIN:
     "Se perdió la conexión mientras se enviaba. Estamos verificando el estado antes de reintentar.",

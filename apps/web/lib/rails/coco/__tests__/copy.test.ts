@@ -107,20 +107,37 @@ test("the beneficiary labels use the approved wording", () => {
 
 test("the blocked payout path has its own honest sentence", () => {
   assert.equal(copy.SUPPLIER_PAYOUT_UNVERIFIED.includes("todavía no está verificada"), true);
-  assert.equal(copy.ERROR_COPY.RAIL_CAPABILITY_UNVERIFIED, copy.SUPPLIER_PAYOUT_UNVERIFIED);
+  assert.equal(copy.SUPPLIER_PAYOUT_UNVERIFIED.includes("bloqueado hasta confirmar soporte"), true);
+  assert.equal(copy.ERROR_COPY.BLOCKED_UNVERIFIED_FLOW, copy.SUPPLIER_PAYOUT_UNVERIFIED);
   assert.equal(copy.CUSTOMER_CHECKOUT_NOTE.includes("simulado"), true);
 });
 
 test("an in-flight payment is never described as done", () => {
-  // The live rail answers "processing" before anything is settled, so the copy has
-  // to be able to say that without implying success or asking for a retry.
-  assert.equal(copy.PROCESSING_NOTE.includes("todavía está en proceso"), true);
-  assert.equal(copy.PROCESSING_NOTE.includes("ni por cobrado"), true);
-  assert.equal(copy.RECONCILIATION_PENDING_NOTE.includes("No se repite el envío"), true);
+  // The rail answers "processing" before anything is settled, so the copy has to
+  // be able to say that without implying success or asking for a retry.
+  assert.equal(copy.PROCESSING_NOTE.includes("en proceso en Coco"), true);
+  assert.equal(copy.PROCESSING_NOTE.includes("ni por confirmada"), true);
+  assert.equal(copy.PROCESSING_PENDING_LABEL, "En proceso en Coco · Pendiente de confirmación final");
+  assert.equal(
+    copy.RECONCILIATION_PENDING_NOTE.includes("Falta confirmar la acreditación final en bolívares"),
+    true,
+  );
 
   for (const text of [copy.PROCESSING_NOTE, copy.RECONCILIATION_PENDING_NOTE]) {
     assert.equal(/\blisto\b|\bcompletad[oa]\b|\bexitos[oa]\b/i.test(text), false, `must not read as done: ${text}`);
   }
+});
+
+test("the simulated receipt says it is still in process", () => {
+  // Spec 008 §7: a pilot receipt may never read as delivered, and the explicit
+  // reconciliation step is the only thing that closes the demo.
+  assert.equal(copy.SIMULATED_RECEIPT_BADGE.includes("En proceso"), true);
+  assert.equal(copy.SIMULATED_RECEIPT_BADGE.includes("no se movieron bolívares reales"), true);
+  assert.equal(copy.SIMULATED_RECONCILED_BADGE.includes("Conciliado"), true);
+  assert.equal(copy.SIMULATED_RECONCILED_BADGE.includes("no se movieron bolívares reales"), true);
+  assert.equal(copy.RECONCILE_CTA.includes("conciliado en el piloto"), true);
+  assert.equal(copy.RECONCILE_STEP_NOTE.includes("no mueve bolívares reales"), true);
+  assert.equal(copy.CUSTOMER_CHECKOUT_PILL, "Pago Móvil vía Coco · modo piloto simulado");
 });
 
 test("activity notes carry a reference and nothing personal", () => {

@@ -19,11 +19,19 @@ export { IndicativeQuote, SimulatedAction } from "./simulated-action";
 export type { ReceiptRow } from "./simulated-action";
 export { BeneficiaryMissing, BeneficiarySummary } from "./beneficiary-summary";
 export { BridgeNotice } from "./bridge-notice";
-export { CocoDisclaimer, CocoPilotBar, HarnessBanner, PilotBadge, SimulationBadge } from "./chrome";
+export {
+  CocoDisclaimer,
+  CocoPilotBar,
+  HarnessBanner,
+  PilotBadge,
+  ReconciledBadge,
+  SimulationBadge,
+} from "./chrome";
 export {
   BENEFICIARY_LABELS,
   CUSTOMER_CHECKOUT_CTA,
   CUSTOMER_CHECKOUT_NOTE,
+  CUSTOMER_CHECKOUT_PILL,
   DAILY_CLOSE_CTA,
   ENTITY_LABEL,
   ERROR_COPY,
@@ -31,7 +39,13 @@ export {
   HARNESS_EMBED_NOTE,
   HARNESS_NOTE,
   IN_APP_ONLY_NOTE,
+  PROCESSING_NOTE,
+  PROCESSING_PENDING_LABEL,
   PRODUCT_IS_FIAPACT,
+  RECONCILIATION_PENDING_NOTE,
+  RECONCILE_CTA,
+  RECONCILE_STEP_NOTE,
+  SIMULATED_RECONCILED_BADGE,
   SCREEN_ONLY_NOTICE,
   SUPPLIER_ONLY_NOTE,
   SUPPLIER_PAYOUT_BLOCKED,

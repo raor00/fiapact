@@ -1,12 +1,20 @@
 /**
- * Simulated rail action (spec 008 §3.1 #4, §6.1 #5, §11 layer 2).
+ * Simulated rail action (spec 008 §3.1 #4, §5.2, §6, §10 layer 2).
  *
- * One button, one honest result. It calls nothing: no rail adapter, no vendor
- * client, no network. Pressing it reveals the receipt the pilot is allowed to
- * show, always carrying the simulation badge and the non-PII activity note that
- * a live leg would preview before writing it.
+ * Two buttons, two honest steps, and no settlement claim:
  *
- * Accessibility: the action is a 44px button, the receipt is announced through
+ *  1. The CTA takes the leg to `simulated_processing` and reveals the receipt the
+ *     pilot is allowed to show: `Simulado en piloto · En proceso`, the simulated
+ *     rail references, and the non-PII activity note a live leg would preview.
+ *  2. Only an explicit second click *by a person* closes the demo as
+ *     `simulated_reconciled`. The receipt keeps saying that no real bolívares
+ *     moved, and `finalized` stays false: a demonstration never becomes a settled
+ *     payment.
+ *
+ * It calls nothing: no rail adapter, no vendor client, no network. The step names
+ * mirror the domain states one to one, so a screen cannot invent a third one.
+ *
+ * Accessibility: both actions are 44px buttons, the receipt is announced through
  * `aria-live` and receives focus when it appears, and the enter animation is the
  * only motion (inert under `prefers-reduced-motion`).
  */
@@ -14,11 +22,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SimulationBadge } from "./chrome";
+import { ReconciledBadge, SimulationBadge } from "./chrome";
 import styles from "./coco.module.css";
-import { QUOTE_DISCLAIMER } from "./copy";
+import {
+  PROCESSING_NOTE,
+  QUOTE_DISCLAIMER,
+  RECONCILE_CTA,
+  RECONCILE_STEP_NOTE,
+  SIMULATED_RECONCILED_TITLE,
+} from "./copy";
 
 export type ReceiptRow = { label: string; value: string };
+
+/** The two domain steps this component can show, plus the closed initial state. */
+type Phase = "idle" | "simulated_processing" | "simulated_reconciled";
 
 export function SimulatedAction({
   cta,
@@ -29,6 +46,10 @@ export function SimulatedAction({
   blockedReason,
   blockLabel,
   testDataNote,
+  reconcileLabel = RECONCILE_CTA,
+  reconcileNote = RECONCILE_STEP_NOTE,
+  processingNote = PROCESSING_NOTE,
+  reconciledTitle = SIMULATED_RECONCILED_TITLE,
 }: {
   cta: string;
   receiptTitle: string;
@@ -42,14 +63,23 @@ export function SimulatedAction({
   blockLabel?: string;
   /** Extra line under the receipt, e.g. the indicative quote disclaimer. */
   testDataNote?: string;
+  /** Label of the explicit pilot reconciliation step. */
+  reconcileLabel?: string;
+  /** What the reconciliation step means; it never claims a real payment. */
+  reconcileNote?: string;
+  /** Sentence shown while the leg is only in process. */
+  processingNote?: string;
+  /** Receipt heading after the explicit step. */
+  reconciledTitle?: string;
 }) {
-  const [done, setDone] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
   const receiptRef = useRef<HTMLDivElement | null>(null);
   const blocked = Boolean(blockedReason);
+  const open = phase !== "idle";
 
   useEffect(() => {
-    if (done && receiptRef.current) receiptRef.current.focus();
-  }, [done]);
+    if (open && receiptRef.current) receiptRef.current.focus();
+  }, [open]);
 
   return (
     <div>
@@ -57,8 +87,8 @@ export function SimulatedAction({
         <button
           type="button"
           className={`button accent ${styles.cta}`}
-          onClick={() => setDone(true)}
-          disabled={blocked || done}
+          onClick={() => setPhase("simulated_processing")}
+          disabled={blocked || open}
           aria-describedby={blocked ? "coco-bloqueo" : undefined}
         >
           {cta}
@@ -72,12 +102,16 @@ export function SimulatedAction({
       </div>
 
       <div aria-live="polite">
-        {done ? (
+        {open ? (
           <div className={styles.receipt} ref={receiptRef} tabIndex={-1}>
             <div className={styles.receiptHead}>
-              <h3 className={styles.receiptTitle}>{receiptTitle}</h3>
+              <h3 className={styles.receiptTitle}>
+                {phase === "simulated_reconciled" ? reconciledTitle : receiptTitle}
+              </h3>
             </div>
-            <SimulationBadge />
+
+            {phase === "simulated_reconciled" ? <ReconciledBadge /> : <SimulationBadge />}
+
             <dl className={styles.receiptRows}>
               {rows.map((row) => (
                 <div className={styles.receiptRow} key={row.label}>
@@ -86,13 +120,34 @@ export function SimulatedAction({
                 </div>
               ))}
             </dl>
+
             <div>
               <span className={styles.fieldLabel}>{activityLabel}</span>
               <p className={styles.noteText}>{activityNote}</p>
             </div>
+
+            {phase === "simulated_reconciled" ? (
+              <p className={styles.noteText}>{reconcileNote}</p>
+            ) : (
+              <>
+                <p className={styles.noteText}>{processingNote}</p>
+                <p className={styles.noteText}>{reconcileNote}</p>
+              </>
+            )}
+
             {testDataNote ? <p className={styles.noteText}>{testDataNote}</p> : null}
-            <div>
-              <button type="button" className="button ghost" onClick={() => setDone(false)}>
+
+            <div className={styles.actions}>
+              {phase === "simulated_processing" ? (
+                <button
+                  type="button"
+                  className="button accent"
+                  onClick={() => setPhase("simulated_reconciled")}
+                >
+                  {reconcileLabel}
+                </button>
+              ) : null}
+              <button type="button" className="button ghost" onClick={() => setPhase("idle")}>
                 Volver a la vista previa
               </button>
             </div>

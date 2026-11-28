@@ -30,7 +30,7 @@ export default async function DailyClosePage() {
   const preview: CocoIntentPreview = {
     intentId: "daily-close-preview",
     kind: "borrower_daily_close",
-    state: closed ? "simulated_settled" : "quoted",
+    state: closed ? "simulated_reconciled" : "quoted",
     simulated: true,
     amountUsdBaseUnits: close.pendingSplitBaseUnits,
     indicativeBsMinorUnits: null,

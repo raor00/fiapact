@@ -9,13 +9,17 @@
  * implements the same methods and cannot widen them, because the interface has
  * no live-only surface at all.
  *
- * Priorities (product constraint, Rafael 2026-11-28):
- *  1. `createCustomerCheckout` is the primary rail: a customer pays a merchant
- *     inside Fiapact's own app. It carries no beneficiary because there is none.
+ * Priorities (product constraint, Rafael 2026-11-28; spec 008 §4):
+ *  1. `createCustomerCheckout` (kind `customer_checkout_pm`) is the primary
+ *     rail: a customer pays a merchant inside Fiapact's own app. It carries no
+ *     beneficiary because there is none.
  *  2. `createSupplierPayout` stays in the contract and stays **blocked**: public
  *     documentation proves a customer-to-merchant charge, not a platform paying
  *     a business. It answers `SOLANA_NOT_RELEASED` when the order is not
- *     released, and `RAIL_CAPABILITY_UNVERIFIED` in every other case.
+ *     released, and `BLOCKED_UNVERIFIED_FLOW` in every other case.
+ *  3. No fake finality: `submit` may reach `processing` / `simulated_processing`
+ *     and nothing further on its own; `reconcile` is the one explicit step that
+ *     closes the pilot demo (spec 008 §5.2).
  *
  * Failures are values, not exceptions: a screen has to branch on a code it can
  * render, and an uncaught throw inside a view is the crash this design exists to
@@ -27,6 +31,7 @@ import type { BeneficiaryInput } from "./beneficiary";
 import type {
   CocoBridgeStatus,
   CocoErrorCode,
+  CocoProcessingReceipt,
   CocoRailMode,
   PaymentIntent,
 } from "./types";
@@ -38,6 +43,12 @@ export type CocoRailFailure = {
   errorCode: CocoErrorCode;
   /** Machine-readable cause. Never contains a raw destination (spec 008 §9). */
   detail: string;
+  /**
+   * The refused intent, parked in a terminal refusal state (`blocked_unverified`
+   * for the demoted payout leg). Present only when a screen needs to show *why*
+   * the leg is closed; it is never executable.
+   */
+  blockedIntent?: PaymentIntent;
 };
 
 export type CocoRailResult<T> = CocoRailSuccess<T> | CocoRailFailure;
@@ -46,8 +57,14 @@ export function railOk<T>(value: T): CocoRailSuccess<T> {
   return { ok: true, value };
 }
 
-export function railFail(errorCode: CocoErrorCode, detail: string): CocoRailFailure {
-  return { ok: false, errorCode, detail };
+export function railFail(
+  errorCode: CocoErrorCode,
+  detail: string,
+  extra?: { blockedIntent?: PaymentIntent },
+): CocoRailFailure {
+  return extra?.blockedIntent
+    ? { ok: false, errorCode, detail, blockedIntent: extra.blockedIntent }
+    : { ok: false, errorCode, detail };
 }
 
 /**
@@ -120,6 +137,12 @@ export type CocoSettlement = {
   receiptBadge: string;
   /** Non-PII activity note; a preview in the pilot, a real annotation post-GO. */
   activityNote: string;
+  /**
+   * The receipt the rail itself returned: `status: "processing"` with
+   * `finalityVerified: false`. A screen shows it, never interprets it as a
+   * settlement (spec 008 §5.1).
+   */
+  processingReceipt: CocoProcessingReceipt;
 };
 
 export interface CocoRailAdapter {
@@ -138,7 +161,7 @@ export interface CocoRailAdapter {
 
   /**
    * Blocked path. Answers `SOLANA_NOT_RELEASED` when the order is not released,
-   * and `RAIL_CAPABILITY_UNVERIFIED` when it is: the pilot has no proven way to
+   * and `BLOCKED_UNVERIFIED_FLOW` when it is: the pilot has no proven way to
    * pay a business, so it never pretends to. `existing` is accepted for contract
    * symmetry and is unused, because no intent is created and nothing can collide.
    */
@@ -148,11 +171,24 @@ export interface CocoRailAdapter {
   ): CocoRailResult<PaymentIntent>;
 
   /**
-   * Moves a quoted intent to its settlement. Never re-invokes a payment whose
-   * outcome is uncertain: it answers `NETWORK_UNCERTAIN` and leaves
-   * reconciliation to a status query or a human officer.
+   * Takes a quoted intent to the honest ceiling of the rail: `processing` for a
+   * live leg, `simulated_processing` for the pilot mirror. It never settles
+   * anything. It also never re-invokes a payment whose outcome is uncertain: it
+   * answers `NETWORK_UNCERTAIN` and leaves reconciliation to a status query or
+   * a human officer.
    */
   submit(
+    intent: PaymentIntent,
+    existing?: readonly PaymentIntent[],
+  ): CocoRailResult<CocoSettlement>;
+
+  /**
+   * The one explicit reconciliation step. In the pilot it closes the simulated
+   * micro-flow (`simulated_processing` -> `simulated_reconciled`) after a person
+   * read the receipt; a reconciled reference for a live leg would go through
+   * `confirmReconciledSettlement` instead. It never re-submits a payment.
+   */
+  reconcile(
     intent: PaymentIntent,
     existing?: readonly PaymentIntent[],
   ): CocoRailResult<CocoSettlement>;

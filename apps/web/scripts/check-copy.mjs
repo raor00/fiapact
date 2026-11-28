@@ -188,7 +188,7 @@ for (const requirement of REQUIRED) {
 }
 
 /**
- * Spec 008 §8.2 approved copy. The rail strings live once in the rail copy
+ * Spec 008 §7 approved copy (Amendment 1). The rail strings live once in the rail copy
  * module and the shell strings once in the shell copy module, so a plain grep
  * proves them and no screen can quietly reword a disclosure.
  */
@@ -200,11 +200,16 @@ const REQUIRED_COCO = [
       "Los montos de esta pantalla son dólares digitales de prueba. No es dinero real.",
       "Personas y negocios ficticios del piloto.",
       "Estás viendo la vista previa fuera de Coco.",
-      "Simulado en piloto · No se movieron bolívares reales",
+      "Simulado en piloto · En proceso (no se movieron bolívares reales)",
+      "Simulado en piloto · Conciliado con datos de prueba (no se movieron bolívares reales)",
+      "En proceso en Coco · Pendiente de confirmación final",
+      "Solicitud recibida por Coco. Falta confirmar la acreditación final en bolívares",
+      "Marcar como conciliado en el piloto",
       "Monto referencial en bolívares (solo demostración, no vinculante).",
       "Pasar liquidación a bolívares por Pago Móvil (simulado)",
       "La liquidación al proveedor todavía no está verificada en este piloto",
-      "Pagar esta compra (simulado)",
+      "Cobrar con Pago Móvil vía Coco (simulado)",
+      "Pago Móvil vía Coco · modo piloto simulado",
       "Este flujo vive dentro de Fiapact.",
       "Cerrar el día desde Coco (simulado)",
       "Código de entidad (4 dígitos)",
