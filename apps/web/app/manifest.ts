@@ -6,8 +6,10 @@
  * cannot drift apart.
  *
  * Rules kept here on purpose:
- *  - `start_url` carries `?source=pwa`, so a future analytics or copy tweak can
- *    tell an installed launch from a browser visit without guessing.
+ *  - `start_url` is `/start?source=pwa` (spec 015): the landing stays the
+ *    commercial teaser and an installed launch opens the guided mobile flow.
+ *    `?source=pwa` keeps an installed launch distinguishable from a browser
+ *    visit, so a future analytics or copy tweak never has to guess.
  *  - `scope` is `/`: every route of this app belongs to the installed shell.
  *  - Colours are the documented brand tokens (`--bg: #0a0a0a` in globals.css),
  *    not a new palette. The mark is the provisional placeholder described in
@@ -29,7 +31,7 @@ export default function manifest(): MetadataRoute.Manifest {
       "Piloto Fiapact: un Pact paga el pedido de tu negocio y se devuelve con tus ventas. Dólares digitales de prueba en Devnet; no es dinero real.",
     lang: "es",
     dir: "ltr",
-    start_url: "/?source=pwa",
+    start_url: "/start?source=pwa",
     scope: "/",
     display: "standalone",
     orientation: "portrait-primary",
