@@ -6,6 +6,12 @@
  *   node scripts/seed-restock-demo.ts --paused   # show the kill switch
  *   node scripts/seed-restock-demo.ts --on-chain # REFUSED, exit 2
  *
+ * Runner: plain `node`. This file is ESM TypeScript with explicit `.ts`
+ * specifiers, so it runs on Node's native type stripping without a loader. It is
+ * typechecked by `services/restock-agent/tsconfig.json`, and it is deliberately
+ * excluded from `scripts/tsconfig.json`, which is the CommonJS project the
+ * SDK-facing scripts compile under.
+ *
  * It writes NOTHING: no account is created, no transaction is built, no key is
  * read, no cluster is contacted. The fixtures live in
  * `services/restock-agent/src/fixtures.ts` as pure data, which is why this file
