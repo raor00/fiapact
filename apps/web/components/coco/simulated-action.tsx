@@ -4,7 +4,7 @@
  * Two buttons, two honest steps, and no settlement claim:
  *
  *  1. The CTA takes the leg to `simulated_processing` and reveals the receipt the
- *     pilot is allowed to show: `Simulado en piloto · En proceso`, the simulated
+ *     pilot is allowed to show: `Piloto · En proceso`, the simulated
  *     rail references, and the non-PII activity note a live leg would preview.
  *  2. Only an explicit second click *by a person* closes the demo as
  *     `simulated_reconciled`. The receipt keeps saying that no real bolívares

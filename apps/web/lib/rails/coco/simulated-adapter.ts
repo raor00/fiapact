@@ -5,7 +5,7 @@
  *
  *  - **Primary: `createCustomerCheckout`.** A customer pays a merchant for a sale
  *    inside Fiapact's own app. It validates and quotes that payment, takes it to
- *    `simulated_processing` whose receipt says `Simulado en piloto · En proceso`,
+ *    `simulated_processing` whose receipt says `Piloto · En proceso`,
  *    and only the explicit `reconcile` step closes the demo as
  *    `simulated_reconciled`. No redirect, no second product surface, and no
  *    beneficiary data on the path at all.

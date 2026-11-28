@@ -65,11 +65,15 @@ test("every shipped string avoids the forbidden vocabulary", () => {
 });
 
 test("the pilot is unmistakably labelled", () => {
+  // Decision 2026-11-28: a pilot result says `Piloto`, never "simulado", and the
+  // rail badge stops claiming "datos de prueba".
   assert.equal(copy.PILOT_BADGE.includes("MODO PILOTO"), true);
-  assert.equal(copy.PILOT_BADGE.includes("SIMULADO"), true);
-  assert.equal(copy.PILOT_BADGE.includes("DATOS DE PRUEBA"), true);
+  assert.equal(copy.PILOT_BADGE.includes("PILOTO"), true);
+  assert.equal(/simulad/i.test(copy.PILOT_BADGE), false);
+  assert.equal(/datos de prueba/i.test(copy.PILOT_BADGE), false);
   assert.equal(copy.PILOT_FOOTER_DISCLOSURE.includes("dólares digitales de prueba"), true);
-  assert.equal(copy.SIMULATED_RECEIPT_BADGE.includes("Simulado"), true);
+  assert.equal(copy.SIMULATED_RECEIPT_BADGE.includes("Piloto"), true);
+  assert.equal(/simulad/i.test(copy.SIMULATED_RECEIPT_BADGE), false);
 });
 
 test("every surface stays inside Fiapact", () => {
@@ -109,7 +113,7 @@ test("the blocked payout path has its own honest sentence", () => {
   assert.equal(copy.SUPPLIER_PAYOUT_UNVERIFIED.includes("todavía no está verificada"), true);
   assert.equal(copy.SUPPLIER_PAYOUT_UNVERIFIED.includes("bloqueado hasta confirmar soporte"), true);
   assert.equal(copy.ERROR_COPY.BLOCKED_UNVERIFIED_FLOW, copy.SUPPLIER_PAYOUT_UNVERIFIED);
-  assert.equal(copy.CUSTOMER_CHECKOUT_NOTE.includes("simulado"), true);
+  assert.equal(copy.CUSTOMER_CHECKOUT_NOTE.includes("piloto"), true);
 });
 
 test("an in-flight payment is never described as done", () => {
@@ -137,7 +141,7 @@ test("the simulated receipt says it is still in process", () => {
   assert.equal(copy.SIMULATED_RECONCILED_BADGE.includes("no se movieron bolívares reales"), true);
   assert.equal(copy.RECONCILE_CTA.includes("conciliado en el piloto"), true);
   assert.equal(copy.RECONCILE_STEP_NOTE.includes("no mueve bolívares reales"), true);
-  assert.equal(copy.CUSTOMER_CHECKOUT_PILL, "Pago Móvil vía Coco · modo piloto simulado");
+  assert.equal(copy.CUSTOMER_CHECKOUT_PILL, "Pago Móvil vía Coco · modo piloto");
 });
 
 test("activity notes carry a reference and nothing personal", () => {

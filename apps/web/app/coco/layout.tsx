@@ -28,7 +28,7 @@ export const metadata: Metadata = {
     template: "%s · Harness interno · Fiapact",
   },
   description:
-    "Entorno interno de pruebas de Fiapact para la integración del medio de pago. No es un producto ni una pantalla aparte: datos de prueba.",
+    "Entorno interno de pruebas de Fiapact para la integración del medio de pago. No es un producto ni una pantalla aparte: modo piloto.",
 };
 
 export const viewport: Viewport = {

@@ -74,7 +74,7 @@ export const STATE_LABEL: Record<CocoPreviewState, string> = {
   processing: "En proceso en Coco",
   reconciliation_required: "Falta confirmar",
   settled: "Completado",
-  simulated_processing: "En proceso (simulado)",
+  simulated_processing: "En proceso (piloto)",
   simulated_reconciled: "Conciliado en el piloto",
   no_bridge_blocked: "Sin la app de Coco",
   rejected_by_user: "Cancelado por ti",

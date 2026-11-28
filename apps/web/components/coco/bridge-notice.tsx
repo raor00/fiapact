@@ -40,8 +40,8 @@ export function BridgeNotice() {
     return (
       <div className="notice notice-ok" role="status">
         <p>
-          Este navegador puede hablar con el medio de pago. Todo lo que sigue es simulado y no mueve
-          dinero real.
+          Este navegador puede hablar con el medio de pago. Todo lo que sigue corre en modo piloto
+          y no mueve dinero real.
         </p>
         <p className={styles.noteText}>{IN_APP_ONLY_NOTE}</p>
       </div>

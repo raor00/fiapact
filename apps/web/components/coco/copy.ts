@@ -43,7 +43,7 @@ export {
 } from "../../lib/rails/coco/copy";
 
 /** Top bar of the harness, above the pilot bar. Nothing here is a product. */
-export const HARNESS_BANNER = "ENTORNO INTERNO DE INTEGRACIÓN · NO ES UN PRODUCTO · DATOS DE PRUEBA";
+export const HARNESS_BANNER = "ENTORNO INTERNO DE INTEGRACIÓN · NO ES UN PRODUCTO · MODO PILOTO";
 
 /** What the harness is, in one sentence, before any number on the screen. */
 export const HARNESS_NOTE =

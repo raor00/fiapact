@@ -68,8 +68,8 @@ export default async function CocoCheckoutPage() {
       <div>
         <h1 className={styles.title}>Cobro al cliente</h1>
         <p className={styles.subtitle}>
-          Caso principal: el cliente paga esta venta sin salir de Fiapact. En el piloto todo es
-          simulado y ninguna confirmación es definitiva.
+          Caso principal: el cliente paga esta venta sin salir de Fiapact. En el piloto ninguna
+          confirmación es definitiva y no se mueve dinero real.
         </p>
       </div>
 
@@ -98,7 +98,7 @@ export default async function CocoCheckoutPage() {
           action={
             <SimulatedAction
               cta={CUSTOMER_CHECKOUT_CTA}
-              receiptTitle="Pago simulado"
+              receiptTitle="Pago en piloto"
               rows={[
                 { label: "Producto", value: listing.title },
                 { label: "Cantidad", value: "1" },

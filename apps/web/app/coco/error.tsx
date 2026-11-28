@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import styles from "../../components/coco/coco.module.css";
 import { ERROR_COPY } from "../../components/coco/copy";
+import { PILOT_MODE } from "../../lib/honesty-labels";
 
 export default function CocoError({
   error,
@@ -30,11 +31,11 @@ export default function CocoError({
         <h1 className={styles.cardTitle} id="coco-error">
           No pudimos cargar esta pantalla
         </h1>
-        <span className="pill pill-warn">Datos de prueba</span>
+        <span className="pill pill-warn">{PILOT_MODE}</span>
       </div>
       <p className={styles.noteText}>{ERROR_COPY.MAINNET_BLOCKED_IN_PILOT}</p>
       <p className={styles.noteText}>
-        No se movió dinero ni se perdió ningún dato tuyo; en el piloto todo es simulado.
+        No se movió dinero ni se perdió ningún dato tuyo; en el piloto nada de esto es dinero real.
       </p>
       <div className={styles.actions}>
         <button type="button" className={`button accent ${styles.cta}`} onClick={reset}>

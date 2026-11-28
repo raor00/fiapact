@@ -18,6 +18,16 @@
  * address ban applies too, and the pilot bar plus the mandatory disclosure must
  * be present verbatim.
  *
+ * Decision 2026-11-28 (amends spec 004 §6 and spec 009 §2.6) adds a fourth,
+ * mandatory check: the honesty labels of the rendered copy under `app/` and
+ * `components/` are only `Devnet` (a real devnet transaction or a value decoded
+ * from devnet RPC) and `Piloto` (anything that did not come from the chain).
+ * "Simulado/simulada/simulador" and "datos de prueba" are retired there; the
+ * spec 004 §5.1 disclosure "dólares digitales de prueba" is not a label and
+ * stays required. Comments are stripped before that scan, so internal
+ * identifiers such as `simulated`, `simulated_processing` or
+ * `SimulatedCocoRailAdapter` stay as they are.
+ *
  * Exit code 0 means every gate passed. Any hit prints file:line and exits 1.
  */
 
@@ -207,29 +217,29 @@ const REQUIRED_COCO = [
   {
     file: join("lib", "rails", "coco", "copy.ts"),
     phrases: [
-      "MODO PILOTO · PAGO MÓVIL SIMULADO · DATOS DE PRUEBA",
+      "MODO PILOTO · PAGO MÓVIL",
       "Los montos de esta pantalla son dólares digitales de prueba. No es dinero real.",
       "Personas y negocios ficticios del piloto.",
       "Estás viendo la vista previa fuera de Coco.",
-      "Simulado en piloto · En proceso (no se movieron bolívares reales)",
-      "Simulado en piloto · Conciliado con datos de prueba (no se movieron bolívares reales)",
+      "Piloto · En proceso (no se movieron bolívares reales)",
+      "Piloto · Conciliado en el piloto (no se movieron bolívares reales)",
       "En proceso en Coco · Pendiente de confirmación final",
       "Solicitud recibida por Coco. Falta confirmar la acreditación final en bolívares",
       "Marcar como conciliado en el piloto",
       "Monto referencial en bolívares (solo demostración, no vinculante).",
-      "Pasar liquidación a bolívares por Pago Móvil (simulado)",
+      "Pasar liquidación a bolívares por Pago Móvil (piloto)",
       "La liquidación al proveedor todavía no está verificada en este piloto",
-      "Cobrar con Pago Móvil vía Coco (simulado)",
-      "Pago Móvil vía Coco · modo piloto simulado",
+      "Cobrar con Pago Móvil vía Coco (piloto)",
+      "Pago Móvil vía Coco · modo piloto",
       "Este flujo vive dentro de Fiapact.",
-      "Cerrar el día desde Coco (simulado)",
+      "Cerrar el día desde Coco (piloto)",
       "Código de entidad (4 dígitos)",
     ],
   },
   {
     file: COCO_SHELL_COPY_FILE,
     phrases: [
-      "ENTORNO INTERNO DE INTEGRACIÓN · NO ES UN PRODUCTO · DATOS DE PRUEBA",
+      "ENTORNO INTERNO DE INTEGRACIÓN · NO ES UN PRODUCTO · MODO PILOTO",
       "El producto es Fiapact. Coco es el medio de pago, no una pantalla aparte.",
       "SOLO PANTALLA · HOJA DE RUTA — REQUIERE REVISIÓN LEGAL",
     ],
@@ -243,6 +253,73 @@ for (const requirement of REQUIRED_COCO) {
       failures.push(`[required-copy] ${requirement.file}: missing Coco phrase "${phrase}"`);
     }
   }
+}
+
+/**
+ * The labels themselves must live in one module and the bars must render it, so
+ * the retired wording cannot come back through a screen that retypes it.
+ */
+const REQUIRED_LABELS = [
+  { file: join("lib", "honesty-labels.ts"), token: 'export const PILOT = "Piloto"' },
+  { file: join("lib", "honesty-labels.ts"), token: 'export const PILOT_MODE = "Modo piloto"' },
+  { file: join("lib", "honesty-labels.ts"), token: 'export const DEVNET = "Devnet"' },
+  { file: join("components", "site-shell.tsx"), token: "clusterChip(" },
+  { file: join("app", "borrower", "layout.tsx"), token: "clusterChip(" },
+  { file: join("components", "dynamic", "toast-host.tsx"), token: "DEVNET" },
+  { file: join("components", "dynamic", "money-trail-dock.tsx"), token: "DEVNET" },
+];
+
+for (const requirement of REQUIRED_LABELS) {
+  const source = readFileSync(join(ROOT, requirement.file), "utf8");
+  if (!source.includes(requirement.token)) {
+    failures.push(`[required-label] ${requirement.file}: missing "${requirement.token}"`);
+  }
+}
+
+/**
+ * Retired honesty labels (decision 2026-11-28). The rendered copy of `app/` and
+ * `components/` says `Devnet` for a real devnet transaction or a devnet RPC read
+ * and `Piloto` for everything else. Comments are blanked first: internal
+ * identifiers (`simulated`, `simulated_processing`, `SimulatedCocoRailAdapter`,
+ * `styles.simulatedTag`) and explanatory comments stay as they are, and so does
+ * the spec 004 §5.1 disclosure "dólares digitales de prueba", which is not a
+ * label. Strings a screen renders from `lib/` are covered by the required
+ * phrases above and by the Coco rail list.
+ */
+const RENDERED_LABEL_BAN = [
+  {
+    pattern: /simulad/i,
+    hint: "retired label: say Piloto, or Devnet when the value came from the chain",
+  },
+  {
+    pattern: /dato[s]?\s+de\s+prueba/i,
+    hint: 'retired label: say "datos del piloto"',
+  },
+];
+
+const RENDERED_ROOTS = [join("app") + sep, join("components") + sep];
+
+/** Blank `//` and block comments while keeping every line and column. */
+function blankComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, " "))
+    .replace(
+      /(^|[^:])\/\/[^\n]*/g,
+      (match, prefix) => prefix + " ".repeat(match.length - prefix.length),
+    );
+}
+
+for (const file of files) {
+  const rel = relative(ROOT, file);
+  if (!RENDERED_ROOTS.some((prefix) => rel.startsWith(prefix))) continue;
+  const source = blankComments(readFileSync(file, "utf8"));
+  source.split("\n").forEach((line, index) => {
+    for (const rule of RENDERED_LABEL_BAN) {
+      if (rule.pattern.test(line)) {
+        failures.push(`[honesty-label] ${rel}:${index + 1}: ${rule.hint} → ${line.trim()}`);
+      }
+    }
+  });
 }
 
 /**
@@ -304,10 +381,10 @@ for (const requirement of [...REQUIRED_REFERENCES, ...REQUIRED_COCO_REFERENCES])
 if (failures.length > 0) {
   console.error(`copy gates FAILED (${failures.length}):\n`);
   for (const failure of failures) console.error(`  ${failure}`);
-  console.error("\nSee specs/004-demo-experience.md §5.2 and §5.1.");
+  console.error("\nSee specs/004-demo-experience.md §5.2 and §5.1, plus the honesty-label decision of 2026-11-28.");
   process.exit(1);
 }
 
 console.log(
-  `copy gates OK: ${files.length} files scanned; borrower jargon 0; compliance 0; required phrases present.`,
+  `copy gates OK: ${files.length} files scanned; borrower jargon 0; compliance 0; honesty labels only Devnet/Piloto; required phrases present.`,
 );

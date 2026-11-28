@@ -19,7 +19,7 @@ import { assertNoRawBeneficiaryPii } from "./beneficiary";
 import type { CocoErrorCode } from "./types";
 
 /** Top pilot bar on every Coco surface. */
-export const PILOT_BADGE = "MODO PILOTO · PAGO MÓVIL SIMULADO · DATOS DE PRUEBA";
+export const PILOT_BADGE = "MODO PILOTO · PAGO MÓVIL";
 
 /** Mandatory footer disclosure. */
 export const PILOT_FOOTER_DISCLOSURE =
@@ -27,10 +27,10 @@ export const PILOT_FOOTER_DISCLOSURE =
 
 /** Shown when the page is opened outside the mobile app (desk, CI, server render). */
 export const NO_BRIDGE_NOTICE =
-  "Estás viendo la vista previa fuera de Coco. En el piloto puedes probar el flujo en modo simulado; el cobro o envío real solo funciona dentro de la app de Coco cuando el equipo lo active.";
+  "Estás viendo la vista previa fuera de Coco. En el piloto puedes probar el flujo completo; el cobro o envío real solo funciona dentro de la app de Coco cuando el equipo lo active.";
 
 /** Supplier payout, after the Solana order is released. */
-export const SUPPLIER_PAYOUT_CTA = "Pasar liquidación a bolívares por Pago Móvil (simulado)";
+export const SUPPLIER_PAYOUT_CTA = "Pasar liquidación a bolívares por Pago Móvil (piloto)";
 
 /**
  * Supplier payout while the capability itself is unproven. The public docs cover
@@ -45,12 +45,12 @@ export const SUPPLIER_PAYOUT_BLOCKED =
   "Todavía no se puede pasar a bolívares: el dinero sigue en custodia del programa hasta que el comercio confirme la entrega.";
 
 /** Primary rail: the customer pays this sale without leaving Fiapact. */
-export const CUSTOMER_CHECKOUT_CTA = "Cobrar con Pago Móvil vía Coco (simulado)";
+export const CUSTOMER_CHECKOUT_CTA = "Cobrar con Pago Móvil vía Coco (piloto)";
 
 /** Rail pill on the checkout screen (spec 008 §7 approved copy). */
-export const CUSTOMER_CHECKOUT_PILL = "Pago Móvil vía Coco · modo piloto simulado";
+export const CUSTOMER_CHECKOUT_PILL = "Pago Móvil vía Coco · modo piloto";
 
-export const CUSTOMER_CHECKOUT_NOTE = "Pago simulado · datos de prueba";
+export const CUSTOMER_CHECKOUT_NOTE = "Pago en modo piloto";
 
 /**
  * The whole flow stays inside Fiapact. If a future live integration needs a
@@ -69,16 +69,16 @@ export const BENEFICIARY_LABELS = {
 export const QUOTE_DISCLAIMER = "Monto referencial en bolívares (solo demostración, no vinculante).";
 
 /**
- * Receipt badge for a simulated payout that is only `simulated_processing`.
- * Never "Enviado" or "Pagado" alone, and never only "Simulado": it also says the
+ * Receipt badge for a pilot payout that is only `simulated_processing`.
+ * Never "Enviado" or "Pagado" alone, and never only "Piloto": it also says the
  * leg is still open.
  */
 export const SIMULATED_RECEIPT_BADGE =
-  "Simulado en piloto · En proceso (no se movieron bolívares reales)";
+  "Piloto · En proceso (no se movieron bolívares reales)";
 
 /** Badge for the demo after the explicit pilot reconciliation step. */
 export const SIMULATED_RECONCILED_BADGE =
-  "Simulado en piloto · Conciliado con datos de prueba (no se movieron bolívares reales)";
+  "Piloto · Conciliado en el piloto (no se movieron bolívares reales)";
 
 /** Rail status line: honest `processing`, live or simulated (spec 008 §7). */
 export const PROCESSING_PENDING_LABEL = "En proceso en Coco · Pendiente de confirmación final";
@@ -108,13 +108,13 @@ export const RECONCILE_STEP_NOTE =
 export const SIMULATED_RECONCILED_TITLE = "Conciliado en el piloto";
 
 /** Borrower daily-close button. */
-export const DAILY_CLOSE_CTA = "Cerrar el día desde Coco (simulado)";
+export const DAILY_CLOSE_CTA = "Cerrar el día desde Coco (piloto)";
 
-export const DAILY_CLOSE_PENDING_LABEL = "Pendiente del cierre del día (datos de prueba)";
+export const DAILY_CLOSE_PENDING_LABEL = "Pendiente del cierre del día (piloto)";
 
 /** Rail off: the operator switched the whole surface off. */
 export const RAIL_OFF_NOTICE =
-  "El modo Coco está apagado en este entorno. Puedes revisar la demostración simulada aquí.";
+  "El modo Coco está apagado en este entorno. Puedes revisar la demostración del piloto aquí.";
 
 /** Non-PII activity notes handed to the edge rail. */
 export function supplierActivityNote(opaqueReference: string): string {
@@ -139,9 +139,9 @@ export function funderActivityNote(pactReference: string): string {
 
 /** One honest sentence per deterministic failure (spec 008 §10). */
 export const ERROR_COPY: Readonly<Record<CocoErrorCode, string>> = {
-  NO_BRIDGE: "Estás fuera de la app de Coco. Puedes revisar la demostración simulada aquí.",
+  NO_BRIDGE: "Estás fuera de la app de Coco. Puedes revisar la demostración del piloto aquí.",
   BLOCKED_UNVERIFIED_FLOW: SUPPLIER_PAYOUT_UNVERIFIED,
-  MAINNET_BLOCKED_IN_PILOT: "Los pagos reales están apagados en este piloto. Solo funciona el modo simulado.",
+  MAINNET_BLOCKED_IN_PILOT: "Los pagos reales están apagados en este piloto. Solo funciona el modo piloto.",
   FINALITY_UNAVAILABLE:
     "Coco recibió la solicitud y está en proceso. Requiere confirmación antes de darla por cerrada.",
   SOLANA_NOT_RELEASED:

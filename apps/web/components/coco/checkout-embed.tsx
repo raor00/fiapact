@@ -10,8 +10,8 @@
  *
  * Honesty rules this component keeps, in copy and in structure:
  *
- *  - It is a simulation: the pill says `modo piloto simulado` and the receipt
- *    says `En proceso (no se movieron bolívares reales)`.
+ *  - It is a pilot: the pill says `modo piloto` and the receipt says `En proceso
+ *    (no se movieron bolívares reales)`.
  *  - It never claims finality. The second step (reconcile) closes the demo and
  *    still reports no real money moved.
  *  - No raw destination and no account identifier; the merchant destination is
@@ -101,7 +101,7 @@ export function CocoCheckoutEmbed({
       action={
         <SimulatedAction
           cta={CUSTOMER_CHECKOUT_CTA}
-          receiptTitle="Cobro simulado del cliente"
+          receiptTitle="Cobro del cliente en piloto"
           rows={[
             { label: "Producto", value: `${qty} × ${title}` },
             { label: "Monto", value: formatUsdAmount(amountUsdBaseUnits) },

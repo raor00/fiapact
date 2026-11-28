@@ -47,7 +47,7 @@ export default async function DailyClosePage() {
       <div>
         <h1 className={styles.title}>Cierre del día</h1>
         <p className={styles.subtitle}>
-          Lo que el comercio cobró hoy y lo que toca entregar al programa. Cierre simulado del
+          Lo que el comercio cobró hoy y lo que toca entregar al programa. Cierre del día en
           piloto.
         </p>
       </div>
@@ -90,7 +90,7 @@ export default async function DailyClosePage() {
         action={
           <SimulatedAction
             cta={DAILY_CLOSE_CTA}
-            receiptTitle="Cierre simulado"
+            receiptTitle="Cierre en piloto"
             rows={[
               { label: "Día", value: formatBusinessDate(close.businessDate) },
               { label: "Monto", value: formatUsdAmount(close.pendingSplitBaseUnits) },

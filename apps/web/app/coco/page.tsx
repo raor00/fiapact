@@ -22,6 +22,7 @@ import {
 import { getChainAdapter } from "../../lib/chain/adapter";
 import { formatBusinessDate, formatUsdc } from "../../lib/chain/format";
 import { CUSTODY } from "../../lib/borrower-copy";
+import { PILOT, PILOT_MODE } from "../../lib/honesty-labels";
 
 export const metadata = {
   title: "Índice del harness",
@@ -40,7 +41,7 @@ const CASES = [
     label: "Caso 2",
     title: "Cierre del día",
     note: "Lo que el comercio declara y entrega al programa al cerrar la fecha de Caracas.",
-    badge: "Simulado",
+    badge: PILOT,
   },
   {
     href: "/coco/supplier-payout",
@@ -73,7 +74,7 @@ export default async function CocoHomePage() {
           <h2 className={styles.cardTitle} id="casos">
             Casos que se prueban aquí
           </h2>
-          <PilotBadge>Datos de prueba</PilotBadge>
+          <PilotBadge>{PILOT_MODE}</PilotBadge>
         </div>
         <div className={styles.tiles}>
           {CASES.map((item) => (
@@ -89,10 +90,10 @@ export default async function CocoHomePage() {
         </div>
       </section>
 
-      <section className={styles.card} aria-labelledby="datos-prueba">
+      <section className={styles.card} aria-labelledby="datos-piloto">
         <div className={styles.cardHead}>
-          <h2 className={styles.cardTitle} id="datos-prueba">
-            Datos de prueba que alimentan los casos
+          <h2 className={styles.cardTitle} id="datos-piloto">
+            Datos del piloto que alimentan los casos
           </h2>
           <PilotBadge>Ficticios</PilotBadge>
         </div>
