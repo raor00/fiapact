@@ -1,0 +1,17 @@
+{
+  "name": "@fiapact/restock-agent",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Deterministic restock agent (spec 003 section 11): rules first, dry-run by default, and the only money action it can prepare is agent_place_order into an order escrow.",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "dry-run": "node src/cli.ts --dry-run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {}
+}
