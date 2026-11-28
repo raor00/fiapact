@@ -12,7 +12,7 @@
  */
 
 import Link from "next/link";
-import { ActionButton } from "../action-button";
+import { FundPactSheet } from "../dynamic/fund-pact-sheet";
 import { PactStatePill } from "../state-pills";
 import { formatUsdc } from "../../lib/chain/format";
 import type { PactState } from "../../lib/chain/types";
@@ -121,13 +121,18 @@ export function PactCard({ pact }: { pact: FunderCardData }) {
         </ul>
       </div>
 
-      <ActionButton
-        audience="ops"
-        variant="accent"
-        action={{ type: "fund-and-escrow", pactRef: pact.pactRef }}
-      >
-        Fondear Pact por {formatUsdc(pact.amountBaseUnits)}
-      </ActionButton>
+      <FundPactSheet
+        pactRef={pact.pactRef}
+        borrowerLabel={pact.borrowerLabel}
+        level={pact.level}
+        supplierLabel={pact.supplierLabel}
+        supplierKyb={pact.supplierKyb}
+        sku={pact.sku}
+        itemTitle={pact.itemTitle}
+        qty={pact.qty}
+        unitPriceBaseUnits={pact.unitPriceBaseUnits}
+        amountBaseUnits={pact.amountBaseUnits}
+      />
       <p className="tiny muted" style={{ margin: 0 }}>
         <Link href={`/pact/${pact.pactRef}`}>Ver el detalle y el rastro del dinero</Link>
       </p>

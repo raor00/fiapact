@@ -13,6 +13,7 @@
 import { useState } from "react";
 import styles from "../../../components/borrower/borrower.module.css";
 import { ActionButton } from "../../../components/action-button";
+import { ConfirmActionDialog } from "../../../components/dynamic/confirm-action-dialog";
 import { AGENT_OFF_STATE, RESERVE_LABEL, TEST_CURRENCY } from "../../../lib/borrower-copy";
 import {
   formatCaracasDateTime,
@@ -32,7 +33,6 @@ export function RestockPanel({ policy, activity, subtitle }: Props) {
   const [maxPerOrder, setMaxPerOrder] = useState(policy.maxPerOrderQty);
   // Carmen types dollars; the conversion to base units happens once, here.
   const [reserveInput, setReserveInput] = useState("20");
-  const [confirmingOff, setConfirmingOff] = useState(false);
   const reserveBaseUnits = parseMajorUnitsToBaseUnits(reserveInput) ?? "0";
 
   const aboveReorderPoint = policy.onHandQty > reorderPoint;
@@ -263,29 +263,21 @@ export function RestockPanel({ policy, activity, subtitle }: Props) {
           <p className="notice notice-warn" style={{ margin: 0 }}>
             {AGENT_OFF_STATE}
           </p>
-        ) : confirmingOff ? (
-          <div className="stack" role="group" aria-labelledby="confirmar-apagado">
-            <p className="notice notice-alert" style={{ margin: 0 }} id="confirmar-apagado">
-              <strong>¿Segura?</strong> Después de apagarla, el agente no vuelve a pedir nada hasta
-              que la enciendas de nuevo. Tu Pact y tu reserva no se tocan.
-            </p>
-            <div className="row">
-              <ActionButton
-                audience="borrower"
-                variant="danger"
-                action={{ type: "revoke-restock-policy" }}
-              >
-                Sí, apagar la reposición
-              </ActionButton>
-              <button type="button" className="ghost" onClick={() => setConfirmingOff(false)}>
-                Dejarla encendida
-              </button>
-            </div>
-          </div>
         ) : (
-          <button type="button" className="danger" onClick={() => setConfirmingOff(true)}>
-            Apagar reposición automática
-          </button>
+          <ConfirmActionDialog
+            audience="borrower"
+            variant="danger"
+            label="Apagar reposición automática"
+            title="¿Apagar la reposición automática?"
+            consequence={
+              <>
+                <strong>Después de apagarla</strong>, el agente no vuelve a pedir nada hasta que la
+                enciendas de nuevo. Tu Pact y tu reserva no se tocan.
+              </>
+            }
+            confirmLine="No se hará ningún pedido nuevo."
+            action={{ type: "revoke-restock-policy" }}
+          />
         )}
 
         {policy.agentPaused ? (

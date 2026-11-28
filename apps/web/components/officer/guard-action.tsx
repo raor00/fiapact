@@ -1,20 +1,20 @@
 "use client";
 
 /**
- * Two-step guard for every officer action (spec 004 §3.2 W5, §4.5).
+ * Two-step guard for every officer action (spec 004 §3.2 W5, §4.5; spec 009 §3 M5).
  *
  * Compliance moves are irreversible in the pilot: a freeze, a write-off, a
  * supplier offboarding or a global agent pause must never be one stray click
- * away. The trigger opens a review card that states the consequence in plain
- * Spanish and only then offers the real submit.
+ * away. The trigger opens the shared confirmation modal, which states the
+ * consequence in plain Spanish and only then offers the real submit.
  *
  * The result block is the honest one: `simulated` and `unsigned` both say the
  * action did not reach the program, and only `submitted` reads as sent.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
-import { ActionButton } from "../action-button";
+import { ConfirmActionDialog } from "../dynamic/confirm-action-dialog";
 import type { ActionResult, ChainAction } from "../../lib/chain/types";
 
 type Props = {
@@ -44,98 +44,24 @@ export function GuardAction({
   disabled = false,
   disabledReason,
 }: Props) {
-  const [phase, setPhase] = useState<"idle" | "review" | "done">("idle");
   const [result, setResult] = useState<ActionResult | null>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const reviewRef = useRef<HTMLDivElement>(null);
-  const resultRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (phase === "review") reviewRef.current?.focus();
-    if (phase === "done") resultRef.current?.focus();
-  }, [phase]);
-
-  const triggerClass =
-    variant === "ghost"
-      ? "ghost"
-      : variant === "danger"
-        ? "danger"
-        : variant === "accent"
-          ? "accent"
-          : undefined;
-
-  function reopen() {
-    setResult(null);
-    setPhase("review");
-  }
-
-  function cancel() {
-    setPhase("idle");
-    window.requestAnimationFrame(() => triggerRef.current?.focus());
-  }
 
   return (
     <div className="stack" style={{ gap: "var(--space-2)" }}>
-      {phase === "idle" ? (
-        <div>
-          <button
-            ref={triggerRef}
-            type="button"
-            className={triggerClass}
-            onClick={() => setPhase("review")}
-            disabled={disabled}
-            aria-disabled={disabled}
-            aria-expanded={false}
-            title={disabled ? disabledReason : undefined}
-          >
-            {label}
-          </button>
-          {disabled && disabledReason ? (
-            <p className="tiny muted" style={{ margin: "var(--space-1) 0 0" }}>
-              {disabledReason}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      <ConfirmActionDialog
+        action={action}
+        label={label}
+        title={`Confirmar: ${label}`}
+        consequence={consequence}
+        reviewLabel={reviewLabel}
+        variant={variant}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onResult={setResult}
+      />
 
-      {phase === "review" ? (
-        <div
-          ref={reviewRef}
-          tabIndex={-1}
-          className="notice notice-accent"
-          role="group"
-          aria-label={`Confirmar: ${label}`}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.stopPropagation();
-              cancel();
-            }
-          }}
-        >
-          <p className="tiny" style={{ margin: 0 }}>
-            <strong>Antes de aplicar:</strong> {consequence}
-          </p>
-          <div className="row" style={{ marginTop: "var(--space-3)" }}>
-            <ActionButton
-              audience="ops"
-              variant={variant}
-              action={action}
-              onResult={(next) => {
-                setResult(next);
-                setPhase("done");
-              }}
-            >
-              {reviewLabel ?? label}
-            </ActionButton>
-            <button type="button" className="ghost" onClick={cancel}>
-              Cancelar
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {phase === "done" && result ? (
-        <div ref={resultRef} tabIndex={-1} aria-live="polite" className="stack" style={{ gap: "var(--space-2)" }}>
+      {result ? (
+        <div aria-live="polite" className="stack" style={{ gap: "var(--space-2)" }}>
           <div className={RESULT_BADGE[result.status].tone} style={{ padding: "var(--space-3)" }}>
             <p style={{ margin: 0 }}>
               <strong>{RESULT_BADGE[result.status].title}</strong> · {result.message}
@@ -158,10 +84,7 @@ export function GuardAction({
             </ul>
           ) : null}
           <div className="row">
-            <button type="button" className="ghost" onClick={reopen}>
-              Aplicar de nuevo
-            </button>
-            <button type="button" className="ghost" onClick={cancel}>
+            <button type="button" className="ghost" onClick={() => setResult(null)}>
               Cerrar
             </button>
           </div>

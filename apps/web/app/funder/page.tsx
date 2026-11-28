@@ -11,6 +11,7 @@
  */
 
 import Link from "next/link";
+import { MoneyTrailDock } from "../../components/dynamic/money-trail-dock";
 import { Dynamics, FunderBoard } from "../../components/funder/funder-board";
 import { PactCard, type FunderCardData } from "../../components/funder/pact-card";
 import { OpsShell } from "../../components/site-shell";
@@ -19,7 +20,7 @@ import { explorerAddressUrl } from "../../lib/chain/explorer";
 import { getConfig } from "../../lib/chain/cluster";
 import { formatUsdc } from "../../lib/chain/format";
 import { CATALOG_SUBTITLE } from "../../lib/borrower-copy";
-import s from "../../components/audit/observatory.module.css";
+import type { PactDetail } from "../../lib/chain/types";import s from "../../components/audit/observatory.module.css";
 
 export const metadata = {
   title: "Pacts disponibles — Fiapact",
@@ -35,6 +36,18 @@ function sumBaseUnits(values: string[]): string {
       }
     }, 0n)
     .toString();
+}
+
+/** Dock stage label from the facts the page already read (spec 009 D3). */
+function dockStage(detail: PactDetail): string {
+  const order = detail.order;
+  if (order?.state === "Released") return "Liberado";
+  if (order?.state === "Refunded") return "Reembolsado";
+  if (order?.state === "Disputed") return "En disputa";
+  if (order?.state === "Shipped") return "Enviado";
+  if (order?.state === "Escrowed") return "En custodia";
+  if (detail.fundedAtUnix) return "Fondeado";
+  return "Sin fondear";
 }
 
 export default async function FunderPage() {
@@ -87,6 +100,15 @@ export default async function FunderPage() {
       : Math.min(...levels) === Math.max(...levels)
         ? `nivel ${levels[0]}`
         : `niveles ${Math.min(...levels)}–${Math.max(...levels)}`;
+
+  const dockDetail: PactDetail | null = details.find((detail) => detail !== null) ?? null;
+  const dockStops =
+    dockDetail?.trail.map((leg) => ({
+      stage: leg.stage,
+      move: `${leg.from} → ${leg.to}`,
+      amount: leg.amountBaseUnits ? formatUsdc(leg.amountBaseUnits) : null,
+      detail: leg.detail,
+    })) ?? [];
 
   return (
     <OpsShell subtitle="Fondeador · Pacts disponibles">
@@ -177,6 +199,19 @@ export default async function FunderPage() {
           </div>
         </div>
       </section>
+
+      {dockDetail ? (
+        <MoneyTrailDock
+          variant="ops"
+          stageLabel={dockStage(dockDetail)}
+          amountBaseUnits={dockDetail.summary.amountBaseUnits}
+          repaidBaseUnits={dockDetail.repaidBaseUnits}
+          outstandingBaseUnits={dockDetail.outstandingBaseUnits}
+          stops={dockStops}
+          simulated={config.mode === "fixture"}
+          openOn="PactFunded"
+        />
+      ) : null}
 
       <div className="disclosure">
         {config.mode === "fixture"

@@ -12,6 +12,8 @@
 
 import Link from "next/link";
 import { ActionButton } from "../../../components/action-button";
+import { CustodyReleaseStrip } from "../../../components/dynamic/custody-release";
+import { MoneyTrailDock } from "../../../components/dynamic/money-trail-dock";
 import { Reveal } from "../../../components/motion/primitives";
 import { OpsShell } from "../../../components/site-shell";
 import { OrderStatePill, PactStatePill } from "../../../components/state-pills";
@@ -229,6 +231,19 @@ export default async function PactDetailPage({ params }: Props) {
   const custody = custodySteps(detail, nowUnix);
   const risk = settlementRisk(detail, nowUnix);
 
+  // Dock facts (spec 009 D3): the same legs the trail renders, plus the money
+  // that is still held. Nothing is derived that the page does not already show.
+  const currentStage =
+    custody.find((step) => step.state === "current")?.label ??
+    custody[custody.length - 1]?.label ??
+    "En custodia";
+  const dockStops = detail.trail.map((leg) => ({
+    stage: leg.stage,
+    move: `${leg.from} → ${leg.to}`,
+    amount: leg.amountBaseUnits ? formatUsdc(leg.amountBaseUnits) : null,
+    detail: leg.detail,
+  }));
+
   return (
     <OpsShell subtitle={`Pact #${detail.summary.pactRef}`}>
       <div className="page-head">
@@ -397,6 +412,9 @@ export default async function PactDetailPage({ params }: Props) {
                 ? "sin fondos"
                 : formatUsdc(detail.summary.amountBaseUnits)}
             </span>
+          </div>
+          <div style={{ marginBottom: "var(--space-4)" }}>
+            <CustodyReleaseStrip amountBaseUnits={detail.summary.amountBaseUnits} />
           </div>
           <ul className="stepper">
             {detail.trail.map((leg, index) => {
@@ -605,6 +623,16 @@ export default async function PactDetailPage({ params }: Props) {
           </div>
         </section>
       ) : null}
+
+      <MoneyTrailDock
+        variant="ops"
+        stageLabel={currentStage}
+        amountBaseUnits={detail.summary.amountBaseUnits}
+        repaidBaseUnits={detail.repaidBaseUnits}
+        outstandingBaseUnits={detail.outstandingBaseUnits}
+        stops={dockStops}
+        simulated={config.mode === "fixture"}
+      />
 
       <div className="disclosure">
         {config.mode === "fixture"

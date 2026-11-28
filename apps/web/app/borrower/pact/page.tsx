@@ -3,6 +3,7 @@
  */
 
 import Link from "next/link";
+import { MoneyTrailDock } from "../../../components/dynamic/money-trail-dock";
 import { getChainAdapter } from "../../../lib/chain/adapter";
 import { PactPanel } from "./pact-panel";
 
@@ -22,6 +23,27 @@ export default async function BorrowerPactPage() {
     pacts.find((pact) => ["Repaying", "SupplierPaid", "Funded", "Frozen"].includes(pact.state)) ??
     pacts[0];
   const detail = active ? await adapter.getPact(active.pactRef) : null;
+
+  // Borrower dock (spec 009 D3): three plain stops, never a reference or a link.
+  const orderState = detail?.order?.state;
+  const dockStep =
+    orderState === "Released" ? 2 : orderState === "Shipped" ? 1 : orderState ? 0 : -1;
+  const borrowerStops: { label: string; state: "done" | "current" | "pending" }[] = [
+    {
+      label: "Guardado para tu pedido",
+      state: dockStep > 0 ? "done" : dockStep === 0 ? "current" : "pending",
+    },
+    {
+      label: "Enviado",
+      state: dockStep > 1 ? "done" : dockStep === 1 ? "current" : "pending",
+    },
+    {
+      label: "Pagado al proveedor",
+      state: dockStep >= 2 ? "done" : "pending",
+    },
+  ];
+  const dockStageLabel =
+    dockStep >= 2 ? "Pagado al proveedor" : dockStep === 1 ? "Enviado" : "En custodia";
 
   if (!detail) {
     return (
@@ -61,6 +83,14 @@ export default async function BorrowerPactPage() {
           "unidades"
         }
         levelUp={profile.levelUp}
+      />
+
+      <MoneyTrailDock
+        variant="borrower"
+        stageLabel={dockStageLabel}
+        amountBaseUnits={detail.summary.amountBaseUnits}
+        borrowerStops={borrowerStops}
+        simulated={detail.fixture}
       />
     </>
   );
