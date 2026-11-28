@@ -11,6 +11,7 @@ import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { DynamicProvider } from "../components/dynamic/dynamic-provider";
+import { ServiceWorkerRegistration } from "../components/pwa/register-service-worker";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -22,6 +23,25 @@ export const metadata: Metadata = {
     "Piloto Fiapact: un Pact por comercio, dinero en custodia del programa hasta que confirmes, dólares digitales de prueba.",
   applicationName: "Fiapact",
   robots: { index: false, follow: false },
+  // Installable shell: the manifest route plus the icon set iOS and Android
+  // read from the document. Safari still takes its standalone metadata here,
+  // not from the manifest, so `appleWebApp` is not redundant.
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/pwa/icon.svg", type: "image/svg+xml" },
+      { url: "/pwa/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/pwa/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/pwa/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  appleWebApp: {
+    capable: true,
+    title: "Fiapact",
+    statusBarStyle: "black-translucent",
+  },
+  // A phone number in a pilot about pacts is always a false positive.
+  formatDetection: { telephone: false, address: false, email: false },
 };
 
 export const viewport: Viewport = {
@@ -38,6 +58,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Spec 009: the dynamic layer is one wrapper. `NEXT_PUBLIC_FIAPACT_DYNAMIC=off`
             renders the children only, which is the pre-009 behaviour. */}
         <DynamicProvider>{children}</DynamicProvider>
+        {/* Installable shell: production-only service worker registration,
+            rendered as nothing. */}
+        <ServiceWorkerRegistration />
       </body>
     </html>
   );
