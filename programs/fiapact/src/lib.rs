@@ -41,20 +41,6 @@ fn caracas_days(unix_timestamp: i64) -> i64 {
     unix_timestamp.saturating_sub(4 * 60 * 60).div_euclid(86_400)
 }
 
-/// Close-period date a rail-B entry belongs to (spec 002 section 3):
-/// `Daily` is today in Caracas, `Weekly` is the Monday that opens this week.
-fn caracas_period_date(unix_timestamp: i64, period: ClosePeriod) -> u32 {
-    let days = caracas_days(unix_timestamp);
-    match period {
-        ClosePeriod::Daily => civil_date_from_days(days),
-        ClosePeriod::Weekly => {
-            // 1970-01-01 was a Thursday: with 0 = Monday, Thursday is 3.
-            let monday_index = (days + 3).rem_euclid(7);
-            civil_date_from_days(days - monday_index)
-        }
-    }
-}
-
 /// Inverse of [`civil_date_from_days`]: day number for a `yyyymmdd` Caracas date.
 fn days_from_civil(yyyymmdd: u32) -> i64 {
     let y = (yyyymmdd / 10_000) as i64;
@@ -93,6 +79,18 @@ fn civil_date_from_days(days: i64) -> u32 {
     (year as u32) * 10_000 + (month as u32) * 100 + day as u32
 }
 
+/// Fill in the identity of a freshly created `InventoryPosition`. Anchor runs
+/// `init_if_needed` before the handler, so every path that loads the account —
+/// including a pure refund — must stamp its owner, listing and bump instead of
+/// leaving a zero-pubkey row behind (spec 005 F-06).
+fn stamp_inventory(inv: &mut InventoryPosition, borrower: Pubkey, listing: Pubkey, bump: u8) {
+    if inv.borrower == Pubkey::default() {
+        inv.borrower = borrower;
+        inv.listing = listing;
+        inv.bump = bump;
+    }
+}
+
 #[program]
 pub mod fiapact {
     use super::*;
@@ -120,6 +118,21 @@ pub mod fiapact {
             FiapactError::InvalidPubkey
         );
         require!(usdc_mint != Pubkey::default(), FiapactError::InvalidPubkey);
+        // A ladder that is not monotonic would silently lower a borrower's limit
+        // on a level-up (spec 005 F-11): level 0 has no limit, level 1 must be
+        // usable, and no level may cap below the previous one.
+        require!(
+            level_limits[0] == 0 && level_limits[1] > 0,
+            FiapactError::InvalidLevelLimits
+        );
+        let mut previous_limit = 0u64;
+        for limit in level_limits {
+            require!(
+                limit >= previous_limit,
+                FiapactError::InvalidLevelLimits
+            );
+            previous_limit = limit;
+        }
 
         let config = &mut ctx.accounts.config;
         config.authority = ctx.accounts.authority.key();
@@ -162,6 +175,12 @@ pub mod fiapact {
             max_order_lines >= 1 && max_order_lines <= MAX_ORDER_LINES,
             FiapactError::TooManyOrderLines
         );
+        // These windows are immutable after creation, so a zero or negative value
+        // would brick escrow, shipping and disputes forever (spec 005 F-11).
+        require!(
+            ship_window_secs > 0 && confirm_window_secs > 0 && dispute_window_secs > 0,
+            FiapactError::InvalidWindow
+        );
 
         let market = &mut ctx.accounts.market_config;
         market.ship_window_secs = ship_window_secs;
@@ -195,19 +214,19 @@ pub mod fiapact {
             args.supplier_owner != Pubkey::default(),
             FiapactError::InvalidPubkey
         );
-        require!(
-            args.settlement != Pubkey::default(),
-            FiapactError::InvalidPubkey
-        );
 
         let now = Clock::get()?.unix_timestamp;
         require!(args.expires_at > now, FiapactError::InvalidExpiry);
 
         let attestor = ctx.accounts.attestor.key();
+        // The settlement account is validated here, not taken on trust (spec
+        // review §3.6.4): it must be this supplier's token account on the
+        // platform mint, because every later release pays exactly this address.
+        let settlement = ctx.accounts.settlement.key();
 
         let supplier = &mut ctx.accounts.supplier_profile;
         supplier.owner = args.supplier_owner;
-        supplier.settlement = args.settlement;
+        supplier.settlement = settlement;
         supplier.attestor = attestor;
         supplier.verification_hash = args.verification_hash;
         supplier.screening_hash = args.screening_hash;
@@ -270,6 +289,14 @@ pub mod fiapact {
         require!(args.unit_price > 0, FiapactError::ZeroAmount);
         require!(args.qty_available > 0, FiapactError::ZeroAmount);
         require!(args.min_order_qty > 0, FiapactError::ZeroAmount);
+        // A listing must be orderable the moment it is published: a minimum above
+        // the available stock can never be met, and a zero lead time would put
+        // `ship_by` in the past by the time escrow lands (spec 005 F-11).
+        require!(
+            args.min_order_qty <= args.qty_available,
+            FiapactError::InsufficientListingQty
+        );
+        require!(args.lead_time_hours > 0, FiapactError::InvalidWindow);
 
         let now = Clock::get()?.unix_timestamp;
         let supplier = &ctx.accounts.supplier_profile;
@@ -1109,11 +1136,11 @@ pub mod fiapact {
             FiapactError::InvalidSaleMethod
         );
         require!(args.amount > 0, FiapactError::ZeroAmount);
-        // The entry lands in the borrower's open period: today for a daily close,
-        // the Monday that opens the week for a weekly one (spec 002 section 3).
+        // Rail B is daily-only on chain (spec review §3.2): the weekly close is
+        // UI copy, never a ledger rule, so an entry may only land in today's
+        // Caracas business date.
         require!(
-            args.close_date
-                == caracas_period_date(now, ctx.accounts.merchant_profile.close_period),
+            args.close_date == caracas_business_date(now),
             FiapactError::WrongCloseDate
         );
         require!(
@@ -1360,7 +1387,15 @@ pub mod fiapact {
         // Spec review §3.2: on-time is decided here, inside the close's own
         // Caracas day, with zero grace. `late_payments` and the freeze stay in
         // evaluate_pact so this account list does not change.
-        close.on_time = now <= caracas_day_end_unix(close.close_date);
+        let on_time = now <= caracas_day_end_unix(close.close_date);
+        close.on_time = on_time;
+
+        // A late settle is still late (spec review §3.2): the Pact keeps the
+        // mark forever, so `evaluate_pact` can never credit this close as
+        // on-time. The freeze and `late_payments` stay in `evaluate_pact`.
+        if !on_time {
+            contract.has_late_close = true;
+        }
 
         emit!(DayClosed {
             pact: pact_key,
@@ -1370,6 +1405,7 @@ pub mod fiapact {
             pending_fee_amount: fee,
             settled_amount,
             state: CloseState::Settled as u8,
+            on_time,
             at: now,
         });
 
@@ -1555,9 +1591,12 @@ pub mod fiapact {
     /// Move the funded Pact escrow into the order vault (spec 003 §5.4, spec
     /// review §3.5 item 5).
     ///
-    /// Signers: the Pact borrower. After this instruction the money is custody of
-    /// the `order-authority` PDA, and the only two ways out are the supplier's
-    /// settlement account or the refund path back through the Pact vault.
+    /// Signers: nobody. This is deliberately permissionless (spec 005 F-01): the
+    /// funder can bundle `fund_pact` and `escrow_order` in one transaction, and a
+    /// silent borrower can never park funder money in the Pact vault, because once
+    /// the money is in the order vault the ship window and the refund path apply.
+    /// The state machine alone decides, and only a Funded Pact for a Draft order
+    /// of that same Pact is accepted.
     pub fn escrow_order(ctx: Context<EscrowOrder>) -> Result<()> {
         let market = &ctx.accounts.market_config;
         let now = Clock::get()?.unix_timestamp;
@@ -1733,11 +1772,12 @@ pub mod fiapact {
             .ok_or(FiapactError::MathOverflow)?;
 
         let inventory = &mut ctx.accounts.inventory_position;
-        if inventory.borrower == Pubkey::default() {
-            inventory.borrower = merchant;
-            inventory.listing = listing_key;
-            inventory.bump = ctx.bumps.inventory_position;
-        }
+        stamp_inventory(
+            inventory,
+            merchant,
+            listing_key,
+            ctx.bumps.inventory_position,
+        );
         inventory.on_hand = inventory
             .on_hand
             .checked_add(qty)
@@ -1786,6 +1826,11 @@ pub mod fiapact {
         let order = &ctx.accounts.purchase_order;
         let pact_key = ctx.accounts.pact.key();
         require!(order.pact == Some(pact_key), FiapactError::InvalidPactState);
+        // Only a Funded Pact has money to move; any other state is a stale call.
+        require!(
+            ctx.accounts.pact.state == PactState::Funded,
+            FiapactError::InvalidPactState
+        );
         require!(
             ctx.accounts.pact_escrow.pact == pact_key,
             FiapactError::InvalidPactState
@@ -1860,6 +1905,14 @@ pub mod fiapact {
                 order.released_by_confirmation = false;
                 order.closed_at = now;
 
+                let inventory = &mut ctx.accounts.inventory_position;
+                stamp_inventory(
+                    inventory,
+                    merchant,
+                    listing_key,
+                    ctx.bumps.inventory_position,
+                );
+
                 let listing = &mut ctx.accounts.listing;
                 listing.qty_available = listing
                     .qty_available
@@ -1931,11 +1984,12 @@ pub mod fiapact {
                     .ok_or(FiapactError::MathOverflow)?;
 
                 let inventory = &mut ctx.accounts.inventory_position;
-                if inventory.borrower == Pubkey::default() {
-                    inventory.borrower = merchant;
-                    inventory.listing = listing_key;
-                    inventory.bump = ctx.bumps.inventory_position;
-                }
+                stamp_inventory(
+                    inventory,
+                    merchant,
+                    listing_key,
+                    ctx.bumps.inventory_position,
+                );
                 inventory.on_hand = inventory
                     .on_hand
                     .checked_add(qty)
@@ -2055,6 +2109,10 @@ pub mod fiapact {
         let pact_key = ctx.accounts.pact.key();
         require!(order.pact == Some(pact_key), FiapactError::InvalidPactState);
         require!(
+            ctx.accounts.pact.state == PactState::Funded,
+            FiapactError::InvalidPactState
+        );
+        require!(
             ctx.accounts.pact_escrow.pact == pact_key,
             FiapactError::InvalidPactState
         );
@@ -2111,11 +2169,12 @@ pub mod fiapact {
                 .ok_or(FiapactError::MathOverflow)?;
 
             let inventory = &mut ctx.accounts.inventory_position;
-            if inventory.borrower == Pubkey::default() {
-                inventory.borrower = merchant;
-                inventory.listing = listing_key;
-                inventory.bump = ctx.bumps.inventory_position;
-            }
+            stamp_inventory(
+                inventory,
+                merchant,
+                listing_key,
+                ctx.bumps.inventory_position,
+            );
             inventory.on_hand = inventory
                 .on_hand
                 .checked_add(qty)
@@ -2196,6 +2255,14 @@ pub mod fiapact {
             order.refunded_amount = amount;
             order.closed_at = now;
 
+            let inventory = &mut ctx.accounts.inventory_position;
+            stamp_inventory(
+                inventory,
+                merchant,
+                listing_key,
+                ctx.bumps.inventory_position,
+            );
+
             let listing = &mut ctx.accounts.listing;
             listing.qty_available = listing
                 .qty_available
@@ -2209,13 +2276,11 @@ pub mod fiapact {
             let escrow = &mut ctx.accounts.pact_escrow;
             escrow.outstanding = 0;
 
+            // Only the dispute counter moves: this order WAS shipped, so it must
+            // never be reported as a not-shipped refund (spec 005 F-07).
             let supplier_profile = &mut ctx.accounts.supplier_profile;
             supplier_profile.disputes_lost = supplier_profile
                 .disputes_lost
-                .checked_add(1)
-                .ok_or(FiapactError::MathOverflow)?;
-            supplier_profile.orders_refunded_not_shipped = supplier_profile
-                .orders_refunded_not_shipped
                 .checked_add(1)
                 .ok_or(FiapactError::MathOverflow)?;
 
@@ -2269,6 +2334,15 @@ pub mod fiapact {
         let now = Clock::get()?.unix_timestamp;
         let by = ctx.accounts.authority.key();
         let merchant = ctx.accounts.merchant_profile.owner;
+
+        // The profile and the Pact must belong to the same borrower, or the
+        // officer would mutate one borrower's Pact under another's event.
+        if let Some(pact) = ctx.accounts.pact.as_ref() {
+            require!(
+                pact.merchant == merchant,
+                FiapactError::NotThePactMerchant
+            );
+        }
 
         match action {
             FreezeAction::Freeze => {
@@ -2395,8 +2469,6 @@ pub struct RegisterMerchantArgs {
 pub struct RegisterSupplierArgs {
     /// Supplier's signing wallet and profile owner.
     pub supplier_owner: Pubkey,
-    /// Supplier's token account on `Config.usdc_mint`: the only release target.
-    pub settlement: Pubkey,
     /// SHA-256 of the KYB file, salted. No PII.
     pub verification_hash: [u8; 32],
     /// SHA-256 of the sanctions/PEP/wallet screening record.
@@ -2604,6 +2676,15 @@ pub struct RegisterSupplier<'info> {
     )]
     pub supplier_profile: Account<'info, SupplierProfile>,
 
+    /// The supplier's settlement token account: the only release destination,
+    /// proven here against the platform mint and the supplier owner.
+    #[account(
+        token::mint = config.usdc_mint,
+        token::authority = args.supplier_owner,
+    )]
+    pub settlement: Account<'info, TokenAccount>,
+
+    pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
 
@@ -3107,30 +3188,24 @@ pub struct EvaluatePact<'info> {
 
 #[derive(Accounts)]
 pub struct EscrowOrder<'info> {
-    #[account(mut)]
-    pub merchant: Signer<'info>,
-
     #[account(seeds = [b"config"], bump = config.bump)]
     pub config: Account<'info, Config>,
 
     #[account(seeds = [b"market-config"], bump = market_config.bump)]
     pub market_config: Account<'info, MarketConfig>,
 
-    #[account(
-        mut,
-        constraint = pact.merchant == merchant.key() @ FiapactError::NotThePactMerchant,
-    )]
+    #[account(constraint = pact.state == PactState::Funded @ FiapactError::InvalidPactState)]
     pub pact: Box<Account<'info, Pact>>,
 
     #[account(
         mut,
         seeds = [
             b"po",
-            merchant.key().as_ref(),
+            pact.merchant.as_ref(),
             &purchase_order.po_index.to_le_bytes(),
         ],
         bump = purchase_order.bump,
-        constraint = purchase_order.merchant == merchant.key() @ FiapactError::NotOrderBorrower,
+        constraint = purchase_order.pact == Some(pact.key()) @ FiapactError::InvalidPactState,
     )]
     pub purchase_order: Box<Account<'info, PurchaseOrder>>,
 
@@ -3366,15 +3441,12 @@ pub struct ExpireOrder<'info> {
     #[account(address = pact.funder)]
     pub funder: UncheckedAccount<'info>,
 
-    /// The refund destination: the canonical associated account of the funder.
+    /// The refund destination: any token account the Pact funder owns on this
+    /// mint, which is exactly as strict as funding itself (spec 005 F-05).
     #[account(
         mut,
-        address = anchor_spl::associated_token::get_associated_token_address(
-            &funder.key(),
-            &config.usdc_mint,
-        ) @ FiapactError::WrongRefundDestination,
-        token::mint = usdc_mint,
-        token::authority = funder,
+        constraint = funder_ata.mint == config.usdc_mint
+            && funder_ata.owner == funder.key() @ FiapactError::WrongRefundDestination,
     )]
     pub funder_ata: Box<Account<'info, TokenAccount>>,
 
@@ -3530,14 +3602,12 @@ pub struct ResolveDispute<'info> {
     #[account(address = pact.funder)]
     pub funder: UncheckedAccount<'info>,
 
+    /// The refund destination: any token account the Pact funder owns on this
+    /// mint, which is exactly as strict as funding itself (spec 005 F-05).
     #[account(
         mut,
-        address = anchor_spl::associated_token::get_associated_token_address(
-            &funder.key(),
-            &config.usdc_mint,
-        ) @ FiapactError::WrongRefundDestination,
-        token::mint = usdc_mint,
-        token::authority = funder,
+        constraint = funder_ata.mint == config.usdc_mint
+            && funder_ata.owner == funder.key() @ FiapactError::WrongRefundDestination,
     )]
     pub funder_ata: Box<Account<'info, TokenAccount>>,
 

@@ -134,6 +134,8 @@ pub struct DayClosed {
     /// `pending_funder_amount + pending_fee_amount`.
     pub settled_amount: u64,
     pub state: u8,
+    /// v4 (spec review §3.2): settled inside its own Caracas day, zero grace.
+    pub on_time: bool,
     pub at: i64,
 }
 
