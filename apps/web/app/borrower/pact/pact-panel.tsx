@@ -6,12 +6,18 @@
  * Delivery custody, the ship-by / confirm-by countdown in Caracas time, the
  * confirmation guardrail and the borrower-only dispute path. No addresses, no
  * signatures, no identifiers, and no points of any kind.
+ *
+ * The countdown ticks from the server clock after mount: the pilot windows are
+ * two minutes long, so "1 min" hides the interesting part.
  */
 
 import { useState } from "react";
+import styles from "../../../components/borrower/borrower.module.css";
+import { Countdown } from "../../../components/borrower/countdown";
+import { Meter } from "../../../components/borrower/ui";
 import { ActionButton } from "../../../components/action-button";
 import { CONFIRM_GUARDRAIL, CUSTODY } from "../../../lib/borrower-copy";
-import { formatCaracasTime, formatCountdown, formatUsdc } from "../../../lib/chain/format";
+import { amountAsRatio, formatCaracasTime, formatCountdown, formatUsdc } from "../../../lib/chain/format";
 import type { DisputeReason, PactDetail } from "../../../lib/chain/types";
 
 type Props = {
@@ -53,6 +59,23 @@ function stageIndex(detail: PactDetail): number {
   return 0;
 }
 
+function stageDetail(stage: (typeof STAGES)[number], supplierLabel: string): string {
+  switch (stage) {
+    case "Pagado y en custodia":
+      return "El dinero no pasa por tus manos: va directo al proveedor cuando confirmes.";
+    case "Enviado":
+      return `${supplierLabel} avisó que despachó tu pedido. Revísalo al recibirlo.`;
+    case "Entregado":
+      return "Llegó y lo confirmaste. El proveedor cobra y tú empiezas a devolver.";
+    case "Pagado completo":
+      return "Cuando termines de devolver, el programa te sube el nivel solo.";
+    case "Buscando fondeo":
+      return "Un fondeador pone el dinero y queda guardado en custodia del programa.";
+    default:
+      return "";
+  }
+}
+
 export function PactPanel({ detail, nowUnix, supplierLabel, itemNoun, levelUp }: Props) {
   const [reviewed, setReviewed] = useState(false);
   const [disputeOpen, setDisputeOpen] = useState(false);
@@ -70,15 +93,18 @@ export function PactPanel({ detail, nowUnix, supplierLabel, itemNoun, levelUp }:
   // once released or disputed the action is closed (spec 006 M2).
   const canConfirm = order?.state === "Shipped" || order?.state === "Escrowed";
 
+  const totalDebt = BigInt(outstanding) + BigInt(detail.repaidBaseUnits);
+  const repaidRatio = amountAsRatio(detail.repaidBaseUnits, String(totalDebt));
+
   return (
-    <div className="stack" style={{ gap: "var(--space-5)" }}>
-      <section className="card" aria-labelledby="estado">
+    <div className="stack" style={{ gap: "var(--space-4)" }}>
+      <section className={`card ${styles.enter}`} aria-labelledby="estado">
         <div className="card-head">
           <h2 id="estado">
             Tu Pact: {detail.summary.qty} {itemNoun}
           </h2>
-          <span className={released ? "pill pill-ok" : "pill pill-accent"}>
-            {released ? "Entregado" : "En curso"}
+          <span className={released ? "pill pill-ok" : disputed ? "pill pill-alert" : "pill pill-accent"}>
+            {released ? "Entregado" : disputed ? "En reclamo" : "En curso"}
           </span>
         </div>
 
@@ -102,118 +128,138 @@ export function PactPanel({ detail, nowUnix, supplierLabel, itemNoun, levelUp }:
           )}
         </p>
 
-        <ul className="stepper">
-          {STAGES.map((stage, index) => (
-            <li
-              key={stage}
-              data-state={
-                index < current
-                  ? "done"
-                  : index === current
-                    ? disputed
-                      ? "blocked"
-                      : "current"
-                    : "todo"
-              }
-            >
-              <span className="mark" aria-hidden="true">
-                {index < current ? "✓" : index + 1}
-              </span>
-              <div>
-                <div className="stage">
-                  {stage}
-                  {index === current ? <span className="tiny muted"> · aquí estás</span> : null}
+        <ol className={styles.timeline} style={{ marginTop: "var(--space-4)" }}>
+          {STAGES.map((stage, index) => {
+            const state =
+              index < current ? "done" : index === current ? (disputed ? "blocked" : "current") : "todo";
+            const detailText = stageDetail(stage, supplierLabel);
+            return (
+              <li
+                key={stage}
+                className={styles.timelineItem}
+                data-state={state}
+                aria-current={index === current ? "step" : undefined}
+              >
+                <span className={styles.dot} aria-hidden="true">
+                  {index < current ? "✓" : index + 1}
+                  {state === "current" ? <span className={styles.pulse} /> : null}
+                </span>
+                <div>
+                  <div className={styles.stageTitle}>
+                    {stage}
+                    {index === current ? (
+                      <span className="tiny muted"> · aquí estás</span>
+                    ) : null}
+                  </div>
+                  {detailText ? <div className={styles.stageDetail}>{detailText}</div> : null}
                 </div>
-                <div className="detail">
-                  {stage === "Pagado y en custodia"
-                    ? `El dinero no pasa por tus manos: va directo al proveedor cuando confirmes.`
-                    : stage === "Enviado"
-                      ? `${supplierLabel} avisó que despachó tu pedido. Revísalo al recibirlo.`
-                      : stage === "Entregado"
-                        ? "Llegó y lo confirmaste. El proveedor cobra y tú empiezas a devolver."
-                        : stage === "Pagado completo"
-                          ? "Cuando termines de devolver, el programa te sube el nivel solo."
-                          : ""}
-                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
+      <div className="grid grid-2">
+        <div>
+          <section className="card" aria-labelledby="cuentas">
+            <div className="card-head">
+              <h2 id="cuentas">Tus cuentas claras</h2>
+              <span className="pill">Dólares digitales de prueba</span>
+            </div>
+
+            <Meter
+              value={repaidRatio}
+              tone={repaidRatio >= 1 ? "ok" : "signal"}
+              label="Cuánto de este Pact llevas devuelto"
+              meta={`Devuelto ${formatUsdc(detail.repaidBaseUnits)}`}
+              hint={`Falta ${formatUsdc(outstanding)}`}
+            />
+
+            <div className="grid grid-3" style={{ marginTop: "var(--space-4)" }}>
+              <div className="stat">
+                <span className="label">Te queda por devolver</span>
+                <span className="value">{formatUsdc(outstanding)}</span>
               </div>
-            </li>
-          ))}
-        </ul>
-      </section>
+              <div className="stat">
+                <span className="label">Ya devolviste</span>
+                <span className="value">{formatUsdc(detail.repaidBaseUnits)}</span>
+              </div>
+              <div className="stat">
+                <span className="label">En tu estante</span>
+                <span className="value">
+                  {detail.inventory.onHandQty} {itemNoun}
+                </span>
+              </div>
+            </div>
 
-      <section className="card" aria-labelledby="cuentas">
-        <div className="card-head">
-          <h2 id="cuentas">Tus cuentas claras</h2>
-          <span className="pill">Dólares digitales de prueba</span>
+            <dl className="kv" style={{ marginTop: "var(--space-4)" }}>
+              <dt>Producto</dt>
+              <dd>
+                {qty} × {itemNoun} ({detail.inventory.sku})
+              </dd>
+              <dt>Proveedor</dt>
+              <dd>{supplierLabel}</dd>
+              <dt>Total del pedido</dt>
+              <dd>{formatUsdc(detail.summary.amountBaseUnits)}</dd>
+              <dt>Envío</dt>
+              <dd>
+                {shipped ? (
+                  "Despachado"
+                ) : order?.shipByUnix ? (
+                  <>
+                    Vence en <Countdown deadlineUnix={order.shipByUnix} nowUnix={nowUnix} /> ·{" "}
+                    {formatCaracasTime(order.shipByUnix)}
+                  </>
+                ) : (
+                  `Vence en ${formatCountdown(order?.shipByUnix ?? null, nowUnix)}`
+                )}
+              </dd>
+              <dt>Confirmación</dt>
+              <dd>
+                {released ? (
+                  "Confirmada"
+                ) : order?.confirmByUnix ? (
+                  <>
+                    Tienes{" "}
+                    <Countdown deadlineUnix={order.confirmByUnix} nowUnix={nowUnix} /> para confirmar
+                  </>
+                ) : (
+                  "Sin plazo todavía"
+                )}
+              </dd>
+            </dl>
+            <p className="tiny muted" style={{ marginBottom: 0 }}>
+              Hora de referencia: {formatCaracasTime(nowUnix)} (Caracas). Los plazos del piloto son
+              cortos para poder demostrar los avisos.
+            </p>
+          </section>
         </div>
-        <div className="grid grid-3">
-          <div className="stat">
-            <span className="label">Te queda por devolver</span>
-            <span className="value">{formatUsdc(outstanding)}</span>
-          </div>
-          <div className="stat">
-            <span className="label">Ya devolviste</span>
-            <span className="value">{formatUsdc(detail.repaidBaseUnits)}</span>
-          </div>
-          <div className="stat">
-            <span className="label">En tu estante</span>
-            <span className="value">
-              {detail.inventory.onHandQty} {itemNoun}
-            </span>
-          </div>
-        </div>
-        <dl className="kv" style={{ marginTop: "var(--space-3)" }}>
-          <dt>Producto</dt>
-          <dd>
-            {qty} × {itemNoun} ({detail.inventory.sku})
-          </dd>
-          <dt>Proveedor</dt>
-          <dd>{supplierLabel}</dd>
-          <dt>Total del pedido</dt>
-          <dd>{formatUsdc(detail.summary.amountBaseUnits)}</dd>
-          <dt>Envío</dt>
-          <dd>
-            {shipped
-              ? "Despachado"
-              : `Vence en ${formatCountdown(order?.shipByUnix ?? null, nowUnix)}`}
-          </dd>
-          <dt>Confirmación</dt>
-          <dd>
-            {released
-              ? "Confirmada"
-              : order?.confirmByUnix
-                ? `Tienes ${formatCountdown(order.confirmByUnix, nowUnix)} para confirmar`
-                : "Sin plazo todavía"}
-          </dd>
-        </dl>
-        <p className="tiny muted">
-          Hora de referencia: {formatCaracasTime(nowUnix)} (Caracas). Los plazos del piloto son
-          cortos para poder demostrar los avisos.
-        </p>
-      </section>
 
-      <section className="card" aria-labelledby="nivel">
-        <div className="card-head">
-          <h2 id="nivel">Tu nivel</h2>
-          <span className="pill pill-ok">Nivel {detail.summary.level}</span>
+        <div>
+          <section className="card" aria-labelledby="nivel">
+            <div className="card-head">
+              <h2 id="nivel">Tu nivel</h2>
+              <span className="pill pill-ok">Nivel {detail.summary.level}</span>
+            </div>
+            {levelUp && levelUp.toLevel > levelUp.fromLevel ? (
+              <p>
+                Empezaste en el Nivel {levelUp.fromLevel} y ahora estás en el{" "}
+                <strong>Nivel {levelUp.toLevel}</strong> con un tope de{" "}
+                {formatUsdc(detail.summary.limitBaseUnits)} por Pact.
+              </p>
+            ) : (
+              <p>
+                Estás en el <strong>Nivel {detail.summary.level}</strong> con un tope de{" "}
+                {formatUsdc(detail.summary.limitBaseUnits)} por Pact.
+              </p>
+            )}
+            <p className="tiny muted" style={{ marginBottom: 0 }}>
+              El nivel no se compra ni se negocia: lo calcula el programa cuando devuelves a tiempo y
+              confirmas que la mercancía llegó bien.
+            </p>
+          </section>
         </div>
-        {levelUp && levelUp.toLevel > levelUp.fromLevel ? (
-          <p>
-            Empezaste en el Nivel {levelUp.fromLevel} y ahora estás en el{" "}
-            <strong>Nivel {levelUp.toLevel}</strong> con un tope de{" "}
-            {formatUsdc(detail.summary.limitBaseUnits)} por Pact.
-          </p>
-        ) : (
-          <p>
-            Estás en el <strong>Nivel {detail.summary.level}</strong> con un tope de{" "}
-            {formatUsdc(detail.summary.limitBaseUnits)} por Pact.
-          </p>
-        )}
-        <p className="tiny muted">
-          El nivel no se compra ni se negocia: lo calcula el programa cuando devuelves a tiempo y
-          confirmas que la mercancía llegó bien.
-        </p>
-      </section>
+      </div>
 
       <section className="card" aria-labelledby="confirmar">
         <div className="card-head">
@@ -229,53 +275,55 @@ export function PactPanel({ detail, nowUnix, supplierLabel, itemNoun, levelUp }:
           </p>
         ) : null}
 
-        <p className="notice notice-warn">
-          <strong>{CONFIRM_GUARDRAIL}</strong> Al confirmar, el dinero guardado
-          se le paga al proveedor y no se puede deshacer desde esta pantalla.
-        </p>
+        <div className={styles.decisionCard}>
+          <p className="notice notice-warn" style={{ margin: 0 }}>
+            <strong>{CONFIRM_GUARDRAIL}</strong> Al confirmar, el dinero guardado se le paga al
+            proveedor y no se puede deshacer desde esta pantalla.
+          </p>
 
-        <label className="row" style={{ gap: "var(--space-2)", marginBottom: "var(--space-3)" }}>
-          <input
-            type="checkbox"
-            checked={reviewed}
-            onChange={(event) => setReviewed(event.target.checked)}
-            style={{ width: "auto", maxWidth: "none" }}
-          />
-          <span>Sí, revisé la mercancía y está como la pedí.</span>
-        </label>
+          <label className={styles.checkboxRow}>
+            <input
+              type="checkbox"
+              checked={reviewed}
+              onChange={(event) => setReviewed(event.target.checked)}
+              disabled={!canConfirm}
+            />
+            <span>Sí, revisé la mercancía y está como la pedí.</span>
+          </label>
 
-        <div className="row">
-          <ActionButton
-            audience="borrower"
-            action={{ type: "confirm-delivery", pactRef: detail.summary.pactRef }}
-            disabled={!reviewed || !canConfirm}
-            disabledReason={
-              released
-                ? "Esta entrega ya está confirmada."
-                : disputed
-                  ? "Esta entrega está en reclamo; decide el oficial."
-                  : order?.state === "Draft"
-                    ? "Todavía no hay un pedido pagado que confirmar."
-                    : "Marca la casilla después de revisar la mercancía."
-            }
-          >
-            Llegó bien, es lo que pedí
-          </ActionButton>
+          <div className="row">
+            <ActionButton
+              audience="borrower"
+              action={{ type: "confirm-delivery", pactRef: detail.summary.pactRef }}
+              disabled={!reviewed || !canConfirm}
+              disabledReason={
+                released
+                  ? "Esta entrega ya está confirmada."
+                  : disputed
+                    ? "Esta entrega está en reclamo; decide el oficial."
+                    : order?.state === "Draft"
+                      ? "Todavía no hay un pedido pagado que confirmar."
+                      : "Marca la casilla después de revisar la mercancía."
+              }
+            >
+              Llegó bien, es lo que pedí
+            </ActionButton>
 
-          <button
-            type="button"
-            className="ghost"
-            disabled={!canConfirm}
-            onClick={() => setDisputeOpen((value) => !value)}
-            aria-expanded={disputeOpen}
-            aria-controls="disputa"
-          >
-            Hay un problema
-          </button>
+            <button
+              type="button"
+              className="ghost"
+              disabled={!canConfirm}
+              onClick={() => setDisputeOpen((value) => !value)}
+              aria-expanded={disputeOpen}
+              aria-controls="disputa"
+            >
+              Hay un problema
+            </button>
+          </div>
         </div>
 
         {disputeOpen ? (
-          <div id="disputa" className="card" style={{ marginTop: "var(--space-4)" }}>
+          <div id="disputa" className={`card ${styles.enter}`} style={{ marginTop: "var(--space-4)" }}>
             <h3>Cuéntanos qué pasó</h3>
             <p className="tiny muted">
               El dinero se queda guardado hasta que el oficial de cumplimiento revise. Puedes
