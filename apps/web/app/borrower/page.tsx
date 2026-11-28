@@ -7,8 +7,8 @@
  * screen-only roadmap card is product copy, explicitly not an account.
  */
 
-import { getChainAdapter } from "../../lib/chain/adapter";
 import { ProfileTabs } from "./profile-tabs";
+import { getChainAdapter } from "../../lib/chain/adapter";
 
 export const metadata = {
   title: "Mi perfil — Fiapact",
@@ -28,9 +28,10 @@ export default async function BorrowerProfilePage() {
           <h1>Hola, {profile.label}</h1>
           <p>
             Este es tu nivel, tu tope y lo que te queda por devolver. Todo se mueve solo con tus
-            ventas.
+            ventas: tú sigues atendiendo tu negocio.
           </p>
         </div>
+        <span className="pill">Datos de prueba</span>
       </div>
 
       <ProfileTabs profile={profile} screenOnly={screenOnly} />
