@@ -1941,6 +1941,290 @@ pub mod fiapact {
         Ok(())
     }
 
+    /// The borrower opens a dispute on a shipped order (spec 003 §5.4).
+    ///
+    /// Signers: `PurchaseOrder.merchant`. Supplier-opened disputes are cut
+    /// (spec review §3.5), so only the borrower side exists here. Opening a
+    /// dispute freezes the release: only the officer can resolve it now.
+    pub fn open_dispute(
+        ctx: Context<OpenDispute>,
+        reason: DisputeReason,
+        evidence_hash: [u8; 32],
+    ) -> Result<()> {
+        let market = &ctx.accounts.market_config;
+        let now = Clock::get()?.unix_timestamp;
+
+        let order = &ctx.accounts.purchase_order;
+        require!(order.state == OrderState::Shipped, FiapactError::DisputeNotAllowed);
+        require!(market.dispute_window_secs > 0, FiapactError::InvalidWindow);
+        let dispute_deadline = order
+            .shipped_at
+            .checked_add(market.dispute_window_secs)
+            .ok_or(FiapactError::MathOverflow)?;
+        require!(
+            now <= core::cmp::min(order.confirm_by, dispute_deadline),
+            FiapactError::DisputeNotAllowed
+        );
+
+        let order_key = order.key();
+        let merchant = order.merchant;
+
+        let order = &mut ctx.accounts.purchase_order;
+        order.state = OrderState::Disputed;
+        order.dispute = DisputeRecord {
+            opened_by: 1,
+            reason,
+            evidence_hash,
+            opened_at: now,
+            resolution: DisputeResolution::None,
+            supplier_bps: 0,
+            resolver: Pubkey::default(),
+            resolution_hash: [0u8; 32],
+        };
+
+        let profile = &mut ctx.accounts.merchant_profile;
+        profile.disputes_opened = profile
+            .disputes_opened
+            .checked_add(1)
+            .ok_or(FiapactError::MathOverflow)?;
+
+        let supplier_profile = &mut ctx.accounts.supplier_profile;
+        supplier_profile.disputes_against = supplier_profile
+            .disputes_against
+            .checked_add(1)
+            .ok_or(FiapactError::MathOverflow)?;
+
+        emit!(DisputeOpened {
+            order: order_key,
+            merchant,
+            reason: reason as u8,
+            evidence_hash,
+            at: now,
+        });
+
+        Ok(())
+    }
+
+    /// Resolve a dispute all-or-nothing (spec review §3.5 item 8).
+    ///
+    /// Signers: `Config.compliance_authority`. `supplier_bps` is `0` (the whole
+    /// order goes back to the funder) or `10000` (the whole order goes to the
+    /// supplier settlement account); partial splits are cut and rejected with
+    /// `InvalidAward`. A supplier loss blocks the level-up, because only a
+    /// confirmation release ever levels a borrower up.
+    pub fn resolve_dispute(
+        ctx: Context<ResolveDispute>,
+        supplier_bps: u16,
+        resolution_hash: [u8; 32],
+    ) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        require!(
+            supplier_bps == 0 || supplier_bps == 10_000,
+            FiapactError::InvalidAward
+        );
+
+        let order = &ctx.accounts.purchase_order;
+        require!(order.state == OrderState::Disputed, FiapactError::WrongOrderState);
+        require!(order.dispute.opened_by != 0, FiapactError::DisputeNotAllowed);
+
+        let pact_key = ctx.accounts.pact.key();
+        require!(order.pact == Some(pact_key), FiapactError::InvalidPactState);
+        require!(
+            ctx.accounts.pact_escrow.pact == pact_key,
+            FiapactError::InvalidPactState
+        );
+
+        let order_key = order.key();
+        let merchant = order.merchant;
+        let supplier = order.supplier;
+        let listing_key = order.listing;
+        let qty = order.qty;
+        let amount = order.total;
+        require!(
+            ctx.accounts.order_vault.amount >= amount,
+            FiapactError::InsufficientEscrow
+        );
+
+        let decimals = ctx.accounts.usdc_mint.decimals;
+        let by = ctx.accounts.authority.key();
+
+        if supplier_bps == 10_000 {
+            let order_bump = [ctx.bumps.order_authority];
+            let order_seeds: &[&[u8]] = &[
+                b"order-authority".as_ref(),
+                order_key.as_ref(),
+                &order_bump[..],
+            ];
+            token::transfer_checked(
+                CpiContext::new_with_signer(
+                    ctx.accounts.token_program.key(),
+                    TransferChecked {
+                        from: ctx.accounts.order_vault.to_account_info(),
+                        mint: ctx.accounts.usdc_mint.to_account_info(),
+                        to: ctx.accounts.supplier_settlement.to_account_info(),
+                        authority: ctx.accounts.order_authority.to_account_info(),
+                    },
+                    &[order_seeds],
+                ),
+                amount,
+                decimals,
+            )?;
+
+            let order = &mut ctx.accounts.purchase_order;
+            order.state = OrderState::Released;
+            order.released_amount = amount;
+            order.released_by_confirmation = false;
+            order.closed_at = now;
+
+            let pact = &mut ctx.accounts.pact;
+            pact.state = PactState::SupplierPaid;
+
+            let escrow = &mut ctx.accounts.pact_escrow;
+            escrow.released_to_supplier = escrow
+                .released_to_supplier
+                .checked_add(amount)
+                .ok_or(FiapactError::MathOverflow)?;
+
+            let inventory = &mut ctx.accounts.inventory_position;
+            if inventory.borrower == Pubkey::default() {
+                inventory.borrower = merchant;
+                inventory.listing = listing_key;
+                inventory.bump = ctx.bumps.inventory_position;
+            }
+            inventory.on_hand = inventory
+                .on_hand
+                .checked_add(qty)
+                .ok_or(FiapactError::MathOverflow)?;
+            inventory.delivered_total = inventory
+                .delivered_total
+                .checked_add(qty as u64)
+                .ok_or(FiapactError::MathOverflow)?;
+
+            let supplier_profile = &mut ctx.accounts.supplier_profile;
+            supplier_profile.orders_released = supplier_profile
+                .orders_released
+                .checked_add(1)
+                .ok_or(FiapactError::MathOverflow)?;
+
+            // The borrower opened a dispute and lost it.
+            let profile = &mut ctx.accounts.merchant_profile;
+            profile.disputes_lost = profile
+                .disputes_lost
+                .checked_add(1)
+                .ok_or(FiapactError::MathOverflow)?;
+
+            emit!(EscrowReleased {
+                order: order_key,
+                pact: Some(pact_key),
+                supplier,
+                amount,
+                by_confirmation: false,
+                at: now,
+            });
+        } else {
+            // Leg 1: order vault -> Pact vault, signed by the order authority.
+            let order_bump = [ctx.bumps.order_authority];
+            let order_seeds: &[&[u8]] = &[
+                b"order-authority".as_ref(),
+                order_key.as_ref(),
+                &order_bump[..],
+            ];
+            token::transfer_checked(
+                CpiContext::new_with_signer(
+                    ctx.accounts.token_program.key(),
+                    TransferChecked {
+                        from: ctx.accounts.order_vault.to_account_info(),
+                        mint: ctx.accounts.usdc_mint.to_account_info(),
+                        to: ctx.accounts.pact_vault.to_account_info(),
+                        authority: ctx.accounts.order_authority.to_account_info(),
+                    },
+                    &[order_seeds],
+                ),
+                amount,
+                decimals,
+            )?;
+
+            // Leg 2: Pact vault -> funder, signed by the Pact authority.
+            let pact_bump = [ctx.bumps.pact_vault_authority];
+            let pact_seeds: &[&[u8]] = &[
+                b"pact-authority".as_ref(),
+                pact_key.as_ref(),
+                &pact_bump[..],
+            ];
+            token::transfer_checked(
+                CpiContext::new_with_signer(
+                    ctx.accounts.token_program.key(),
+                    TransferChecked {
+                        from: ctx.accounts.pact_vault.to_account_info(),
+                        mint: ctx.accounts.usdc_mint.to_account_info(),
+                        to: ctx.accounts.funder_ata.to_account_info(),
+                        authority: ctx.accounts.pact_vault_authority.to_account_info(),
+                    },
+                    &[pact_seeds],
+                ),
+                amount,
+                decimals,
+            )?;
+
+            let order = &mut ctx.accounts.purchase_order;
+            order.state = OrderState::Refunded;
+            order.refunded_amount = amount;
+            order.closed_at = now;
+
+            let listing = &mut ctx.accounts.listing;
+            listing.qty_available = listing
+                .qty_available
+                .checked_add(qty)
+                .ok_or(FiapactError::MathOverflow)?;
+
+            let pact = &mut ctx.accounts.pact;
+            pact.state = PactState::Cancelled;
+            pact.closed_at = now;
+
+            let escrow = &mut ctx.accounts.pact_escrow;
+            escrow.outstanding = 0;
+
+            let supplier_profile = &mut ctx.accounts.supplier_profile;
+            supplier_profile.disputes_lost = supplier_profile
+                .disputes_lost
+                .checked_add(1)
+                .ok_or(FiapactError::MathOverflow)?;
+            supplier_profile.orders_refunded_not_shipped = supplier_profile
+                .orders_refunded_not_shipped
+                .checked_add(1)
+                .ok_or(FiapactError::MathOverflow)?;
+
+            emit!(OrderRefunded {
+                order: order_key,
+                pact: Some(pact_key),
+                funder: ctx.accounts.funder.key(),
+                amount,
+                at: now,
+            });
+        }
+
+        let order = &mut ctx.accounts.purchase_order;
+        order.dispute.resolution = if supplier_bps == 10_000 {
+            DisputeResolution::Released
+        } else {
+            DisputeResolution::Refunded
+        };
+        order.dispute.supplier_bps = supplier_bps;
+        order.dispute.resolver = by;
+        order.dispute.resolution_hash = resolution_hash;
+
+        emit!(DisputeResolved {
+            order: order_key,
+            merchant,
+            supplier_bps,
+            resolution_hash,
+            by,
+            at: now,
+        });
+
+        Ok(())
+    }
+
     /// Freeze a merchant line, and optionally one of its active Pacts.
     ///
     /// Signers: `Config.compliance_authority` — an officer, verified
@@ -3067,6 +3351,169 @@ pub struct ExpireOrder<'info> {
     #[account(
         init_if_needed,
         payer = caller,
+        space = 8 + InventoryPosition::INIT_SPACE,
+        seeds = [
+            b"inventory",
+            purchase_order.merchant.as_ref(),
+            purchase_order.listing.as_ref(),
+        ],
+        bump,
+    )]
+    pub inventory_position: Box<Account<'info, InventoryPosition>>,
+
+    #[account(address = config.usdc_mint)]
+    pub usdc_mint: Account<'info, Mint>,
+
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct OpenDispute<'info> {
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    #[account(seeds = [b"market-config"], bump = market_config.bump)]
+    pub market_config: Account<'info, MarketConfig>,
+
+    /// Only the borrower may dispute: supplier-opened disputes are cut.
+    #[account(
+        mut,
+        constraint = merchant.key() == purchase_order.merchant @ FiapactError::NotOrderBorrower,
+    )]
+    pub merchant: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [
+            b"po",
+            purchase_order.merchant.as_ref(),
+            &purchase_order.po_index.to_le_bytes(),
+        ],
+        bump = purchase_order.bump,
+    )]
+    pub purchase_order: Box<Account<'info, PurchaseOrder>>,
+
+    #[account(
+        mut,
+        seeds = [b"merchant", merchant.key().as_ref()],
+        bump = merchant_profile.bump,
+    )]
+    pub merchant_profile: Box<Account<'info, MerchantProfile>>,
+
+    #[account(
+        mut,
+        seeds = [b"supplier", purchase_order.supplier.as_ref()],
+        bump = supplier_profile.bump,
+    )]
+    pub supplier_profile: Box<Account<'info, SupplierProfile>>,
+}
+
+#[derive(Accounts)]
+pub struct ResolveDispute<'info> {
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    /// The officer. A dispute is never settled by a party to it.
+    #[account(
+        mut,
+        constraint = authority.key() == config.compliance_authority @ FiapactError::UnauthorizedCompliance,
+    )]
+    pub authority: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [
+            b"po",
+            purchase_order.merchant.as_ref(),
+            &purchase_order.po_index.to_le_bytes(),
+        ],
+        bump = purchase_order.bump,
+    )]
+    pub purchase_order: Box<Account<'info, PurchaseOrder>>,
+
+    #[account(
+        mut,
+        seeds = [b"merchant", purchase_order.merchant.as_ref()],
+        bump = merchant_profile.bump,
+    )]
+    pub merchant_profile: Box<Account<'info, MerchantProfile>>,
+
+    #[account(
+        mut,
+        seeds = [b"supplier", purchase_order.supplier.as_ref()],
+        bump = supplier_profile.bump,
+    )]
+    pub supplier_profile: Box<Account<'info, SupplierProfile>>,
+
+    #[account(mut, address = purchase_order.listing)]
+    pub listing: Box<Account<'info, Listing>>,
+
+    #[account(
+        mut,
+        constraint = pact.key() == purchase_order.pact.unwrap_or_default() @ FiapactError::InvalidPactState,
+    )]
+    pub pact: Box<Account<'info, Pact>>,
+
+    #[account(
+        mut,
+        seeds = [b"pact-escrow", pact.key().as_ref()],
+        bump = pact_escrow.bump,
+    )]
+    pub pact_escrow: Box<Account<'info, PactEscrow>>,
+
+    #[account(
+        mut,
+        seeds = [b"order-vault", purchase_order.key().as_ref()],
+        bump = purchase_order.vault_bump,
+        token::mint = usdc_mint,
+        token::authority = order_authority,
+    )]
+    pub order_vault: Box<Account<'info, TokenAccount>>,
+
+    /// CHECK: PDA that signs the order-side transfer. Validated by its seeds.
+    #[account(seeds = [b"order-authority", purchase_order.key().as_ref()], bump)]
+    pub order_authority: UncheckedAccount<'info>,
+
+    #[account(
+        mut,
+        seeds = [b"pact-vault", pact.key().as_ref()],
+        bump,
+        token::mint = usdc_mint,
+        token::authority = pact_vault_authority,
+    )]
+    pub pact_vault: Box<Account<'info, TokenAccount>>,
+
+    /// CHECK: PDA that signs the Pact-side refund. Validated by its seeds.
+    #[account(seeds = [b"pact-authority", pact.key().as_ref()], bump)]
+    pub pact_vault_authority: UncheckedAccount<'info>,
+
+    #[account(
+        mut,
+        address = purchase_order.supplier_settlement @ FiapactError::WrongReleaseDestination,
+        token::mint = usdc_mint,
+        token::authority = supplier_profile.owner,
+    )]
+    pub supplier_settlement: Box<Account<'info, TokenAccount>>,
+
+    /// CHECK: the Pact funder wallet. Enforced by `address`.
+    #[account(address = pact.funder)]
+    pub funder: UncheckedAccount<'info>,
+
+    #[account(
+        mut,
+        address = anchor_spl::associated_token::get_associated_token_address(
+            &funder.key(),
+            &config.usdc_mint,
+        ) @ FiapactError::WrongRefundDestination,
+        token::mint = usdc_mint,
+        token::authority = funder,
+    )]
+    pub funder_ata: Box<Account<'info, TokenAccount>>,
+
+    #[account(
+        init_if_needed,
+        payer = authority,
         space = 8 + InventoryPosition::INIT_SPACE,
         seeds = [
             b"inventory",
