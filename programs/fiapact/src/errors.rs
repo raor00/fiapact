@@ -95,6 +95,10 @@ pub enum FiapactError {
     #[msg("Off-chain sales accept only Pago Movil or cash")]
     InvalidSaleMethod = 6045,
 
+    // --- v4 levels (spec 002 §7.2) ------------------------------------------
+    #[msg("Line is locked after a default; an officer must unlock it")]
+    LineLocked = 6046,
+
     // --- tests / placeholders ---------------------------------------------
     #[msg("Not implemented yet (pre-hackathon skeleton)")]
     NotImplemented = 6099,

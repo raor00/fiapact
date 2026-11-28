@@ -25,6 +25,7 @@ import {
   Keypair,
   LAMPORTS_PER_SOL,
   PublicKey,
+  SystemProgram,
   Transaction,
   TransactionInstruction,
 } from "@solana/web3.js";
@@ -36,6 +37,110 @@ import {
 } from "@solana/spl-token";
 
 import * as sdk from "../packages/sdk/src";
+import { createHash } from "node:crypto";
+
+// The v4 argument layout of these two instructions is ahead of the SDK builders
+// (packages/sdk is another lane). Encoding them here keeps the suite executable and
+// is the only duplication: remove it when the SDK mirrors the new args.
+const disc = (name: string) =>
+  createHash("sha256").update(`global:${name}`).digest().subarray(0, 8);
+const u64le = (v: bigint) => {
+  const b = Buffer.alloc(8);
+  b.writeBigUInt64LE(v);
+  return b;
+};
+const u16le = (v: number) => {
+  const b = Buffer.alloc(2);
+  b.writeUInt16LE(v);
+  return b;
+};
+const i64le = (v: bigint) => {
+  const b = Buffer.alloc(8);
+  b.writeBigInt64LE(v);
+  return b;
+};
+
+/** Variant indexes of the v4 enums (append-only, mirrors state.rs). */
+const KIND = { merchant: 0, entrepreneur: 1, individual: 2 } as const;
+const VERIFICATION = { kyb: 0, kyc: 1 } as const;
+const INCOME = {
+  posHistory: 0,
+  paymentLinkHistory: 1,
+  salesRecords: 2,
+  paymentStatements: 3,
+  payroll: 4,
+  recurringTransfers: 5,
+} as const;
+const REPAY = { percentOfIncoming: 0, fixedInstallments: 1 } as const;
+const CLOSE = { daily: 0, weekly: 1 } as const;
+
+const initializePlatformIx = (
+  authority: PublicKey,
+  complianceAuthority: PublicKey,
+  usdcMint: PublicKey,
+  globalPactCap: bigint,
+  platformFeeBps: number,
+  levelLimits: bigint[],
+) =>
+  new TransactionInstruction({
+    programId: PROGRAM_ID,
+    keys: [
+      { pubkey: authority, isSigner: true, isWritable: true },
+      { pubkey: sdk.configPda(PROGRAM_ID)[0], isSigner: false, isWritable: true },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.concat([
+      disc("initialize_platform"),
+      complianceAuthority.toBuffer(),
+      usdcMint.toBuffer(),
+      u64le(globalPactCap),
+      u16le(platformFeeBps),
+      ...levelLimits.map(u64le),
+    ]),
+  });
+
+interface RegisterMerchantV4 {
+  attestor: PublicKey;
+  merchantOwner: PublicKey;
+  kind: keyof typeof KIND;
+  verification: keyof typeof VERIFICATION;
+  incomeSource: keyof typeof INCOME;
+  repayMode: keyof typeof REPAY;
+  closePeriod: keyof typeof CLOSE;
+  verificationHash: Uint8Array;
+  attestedIncome: bigint;
+  tier: number;
+  expiresAt: bigint;
+}
+
+const registerMerchantIx = (args: RegisterMerchantV4) =>
+  new TransactionInstruction({
+    programId: PROGRAM_ID,
+    keys: [
+      { pubkey: sdk.configPda(PROGRAM_ID)[0], isSigner: false, isWritable: false },
+      { pubkey: args.attestor, isSigner: true, isWritable: true },
+      {
+        pubkey: sdk.merchantProfilePda(PROGRAM_ID, args.merchantOwner)[0],
+        isSigner: false,
+        isWritable: true,
+      },
+      { pubkey: sdk.scorePda(PROGRAM_ID, args.merchantOwner)[0], isSigner: false, isWritable: true },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.concat([
+      disc("register_merchant"),
+      args.merchantOwner.toBuffer(),
+      Buffer.from([KIND[args.kind]]),
+      Buffer.from([VERIFICATION[args.verification]]),
+      Buffer.from([INCOME[args.incomeSource]]),
+      Buffer.from([REPAY[args.repayMode]]),
+      Buffer.from([CLOSE[args.closePeriod]]),
+      Buffer.from(args.verificationHash),
+      u64le(args.attestedIncome),
+      Buffer.from([args.tier]),
+      i64le(args.expiresAt),
+    ]),
+  });
 
 // Must equal `declare_id!` in programs/fiapact/src/lib.rs and the address in
 // Anchor.toml. It is the address of the build keypair Anchor generated under
@@ -46,7 +151,16 @@ const PROGRAM_ID = new PublicKey("2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G")
 const USDC = 1_000_000; // 6 decimals
 const PACT_AMOUNT = BigInt(100 * USDC);
 const GLOBAL_CAP = BigInt(1_000 * USDC);
-const MERCHANT_CAP = BigInt(200 * USDC);
+// Level ladder fixture. The prompt's example ladder is L1 100 / L2 250 / L3 500
+// USDC (design values, L4-L5 TBD); here it is test data passed to the program.
+const LEVEL_LIMITS = [
+  0n,
+  BigInt(100 * USDC),
+  BigInt(250 * USDC),
+  BigInt(500 * USDC),
+  0n,
+  0n,
+];
 const FUNDER_LIMIT = BigInt(500 * USDC);
 const PLATFORM_FEE_BPS = 500; // 5 %, a test value, not a design fact
 const DISCOUNT_BPS = 500; // 5 % fixed factoring cost
@@ -66,6 +180,98 @@ describe("fiapact", () => {
   });
   anchor.setProvider(provider);
   const connection = provider.connection;
+
+/** Raw read + minimal decode of Config (layout changed in Phase 1.2). */
+const readConfigRaw = async () => {
+  const [pda] = sdk.configPda(PROGRAM_ID);
+  const info = await connection.getAccountInfo(pda, "confirmed");
+  if (!info) return null;
+  const d = info.data.subarray(8);
+  let o = 0;
+  const key = () => new PublicKey(d.subarray((o += 32) - 32, o)).toBase58();
+  const u64at = (off: number) => {
+    const b = Buffer.from(d.subarray(off, off + 8));
+    return b.readBigUInt64LE(0);
+  };
+  const authority = key();
+  const complianceAuthority = key();
+  const usdcMint = key();
+  const paused = d[o] === 1;
+  o += 1;
+  const globalPactCap = u64at(o);
+  o += 8;
+  const platformFeeBps = Buffer.from(d.subarray(o, o + 2)).readUInt16LE(0);
+  o += 2;
+  const levelLimits: bigint[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    levelLimits.push(u64at(o));
+    o += 8;
+  }
+  const bump = d[o];
+  return { authority, complianceAuthority, usdcMint, paused, globalPactCap, platformFeeBps, levelLimits, bump };
+};
+
+/** Raw read + minimal decode of MerchantProfile (layout changed in Phase 1.2). */
+const readProfileRaw = async (owner: PublicKey) => {
+  const [pda] = sdk.merchantProfilePda(PROGRAM_ID, owner);
+  const info = await connection.getAccountInfo(pda, "confirmed");
+  if (!info) return null;
+  const d = info.data.subarray(8);
+  let o = 0;
+  const pkAt = () => {
+    const v = new Uint8Array(d.subarray(o, o + 32));
+    o += 32;
+    return v;
+  };
+  const u8 = () => d[o++];
+  const bool = () => d[o++] === 1;
+  const u64v = () => {
+    const v = Buffer.from(d.subarray(o, o + 8)).readBigUInt64LE(0);
+    o += 8;
+    return v;
+  };
+  const i64v = () => {
+    const v = Buffer.from(d.subarray(o, o + 8)).readBigInt64LE(0);
+    o += 8;
+    return v;
+  };
+  const owner_ = new PublicKey(pkAt()).toBase58();
+  const attestor = new PublicKey(pkAt()).toBase58();
+  const kybHash = pkAt();
+  const tier = u8();
+  const level = u8();
+  const frozen = bool();
+  const attestedGmv = u64v();
+  const capPerPact = u64v();
+  const expiresAt = i64v();
+  const kind = u8();
+  const verification = u8();
+  const verificationHash = pkAt();
+  const kycAttested = bool();
+  const incomeSource = u8();
+  const attestedIncome = u64v();
+  const repayMode = u8();
+  const closePeriod = u8();
+  const limit = u64v();
+  const onTimePayments = Buffer.from(d.subarray(o, o + 4)).readUInt32LE(0);
+  o += 4;
+  const latePayments = Buffer.from(d.subarray(o, o + 4)).readUInt32LE(0);
+  o += 4;
+  const closedPacts = Buffer.from(d.subarray(o, o + 4)).readUInt32LE(0);
+  o += 4;
+  const defaults = Buffer.from(d.subarray(o, o + 4)).readUInt32LE(0);
+  o += 4;
+  const locked = bool();
+  const historyHash = pkAt();
+  const bump = d[o];
+  return {
+    owner: owner_, attestor, kybHash, tier, level, frozen, attestedGmv, capPerPact,
+    expiresAt, kind, verification, verificationHash, kycAttested, incomeSource,
+    attestedIncome, repayMode, closePeriod, limit, onTimePayments, latePayments,
+    closedPacts, defaults, locked, historyHash, bump,
+  };
+};
+
 
   const ctx: sdk.ProgramContext = { programId: PROGRAM_ID };
   const reader: sdk.ReaderContext = { connection, programId: PROGRAM_ID };
@@ -151,35 +357,39 @@ describe("fiapact", () => {
 
     configPda = sdk.configPda(PROGRAM_ID)[0];
     await send(
-      await sdk.initializePlatform(ctx, {
-        authority: governance.publicKey,
-        complianceAuthority: compliance.publicKey,
+      initializePlatformIx(
+        governance.publicKey,
+        compliance.publicKey,
         usdcMint,
-        globalPactCap: GLOBAL_CAP,
-        platformFeeBps: PLATFORM_FEE_BPS,
-      }),
+        GLOBAL_CAP,
+        PLATFORM_FEE_BPS,
+        LEVEL_LIMITS,
+      ),
       governance,
     );
   });
 
   /** Register Carmen (fictional merchant) if she is not registered yet. */
   const ensureMerchant = async () => {
-    const existing = await sdk.fetchMerchantProfile(reader, merchant.publicKey);
+    const existing = await readProfileRaw(merchant.publicKey);
     if (existing) return existing;
     await send(
-      await sdk.registerMerchant(ctx, {
+      registerMerchantIx({
         attestor: compliance.publicKey,
         merchantOwner: merchant.publicKey,
-        kybHash,
+        kind: "merchant",
+        verification: "kyb",
+        incomeSource: "posHistory",
+        repayMode: "percentOfIncoming",
+        closePeriod: "daily",
+        verificationHash: kybHash,
+        attestedIncome: BigInt(50 * USDC),
         tier: 1,
-        initialLevel: 1,
-        attestedGmv: BigInt(50 * USDC),
-        capPerPact: MERCHANT_CAP,
         expiresAt: BigInt(Math.floor(Date.now() / 1000) + 86_400 * 30),
       }),
       compliance,
     );
-    const created = await sdk.fetchMerchantProfile(reader, merchant.publicKey);
+    const created = await readProfileRaw(merchant.publicKey);
     assert.isNotNull(created);
     return created!;
   };
@@ -268,7 +478,7 @@ describe("fiapact", () => {
   // -------------------------------------------------------------------------
 
   it("initialize_platform creates Config with the deployed parameters", async () => {
-    const config = await sdk.fetchConfig(reader);
+    const config = await readConfigRaw();
     assert.isNotNull(config);
     assert.equal(config!.authority, governance.publicKey.toBase58());
     assert.equal(config!.complianceAuthority, compliance.publicKey.toBase58());
@@ -276,6 +486,7 @@ describe("fiapact", () => {
     assert.isFalse(config!.paused);
     assert.equal(config!.globalPactCap, GLOBAL_CAP);
     assert.equal(config!.platformFeeBps, PLATFORM_FEE_BPS);
+    assert.deepEqual(config!.levelLimits, LEVEL_LIMITS);
   });
 
   it("initialize_platform refuses a second initialization", async () => {
@@ -286,13 +497,14 @@ describe("fiapact", () => {
     // not; they stay covered by the negative cases documented in the spec.
     await expectFailure(
       send(
-        await sdk.initializePlatform(ctx, {
-          authority: governance.publicKey,
-          complianceAuthority: compliance.publicKey,
+        initializePlatformIx(
+          governance.publicKey,
+          compliance.publicKey,
           usdcMint,
-          globalPactCap: GLOBAL_CAP,
-          platformFeeBps: 10_001,
-        }),
+          GLOBAL_CAP,
+          10_001,
+          LEVEL_LIMITS,
+        ),
         governance,
       ),
       "already in use",
@@ -309,10 +521,10 @@ describe("fiapact", () => {
     assert.isNotNull(score);
     assert.equal(profile.owner, merchant.publicKey.toBase58());
     assert.equal(profile.attestor, compliance.publicKey.toBase58());
-    assert.deepEqual(Buffer.from(profile.kybHash), kybHash);
+    assert.deepEqual(Buffer.from(profile.verificationHash), kybHash);
     assert.equal(profile.level, 1);
     assert.isFalse(profile.frozen);
-    assert.equal(profile.capPerPact, MERCHANT_CAP);
+    assert.equal(profile.limit, LEVEL_LIMITS[1]);
     assert.equal(score!.level, 1);
     assert.equal(score!.onTimePayments, 0);
     assert.equal(score!.closedPacts, 0);
@@ -320,52 +532,66 @@ describe("fiapact", () => {
 
   it("register_merchant only accepts the compliance authority and valid ranges", async () => {
     const owner = Keypair.generate();
-    const valid = {
+    const valid: RegisterMerchantV4 = {
       attestor: compliance.publicKey,
       merchantOwner: owner.publicKey,
-      kybHash,
+      kind: "entrepreneur",
+      verification: "kyc",
+      incomeSource: "paymentLinkHistory",
+      repayMode: "percentOfIncoming",
+      closePeriod: "weekly",
+      verificationHash: Buffer.alloc(32, 21),
+      attestedIncome: 0n,
       tier: 1,
-      initialLevel: 1,
-      attestedGmv: 0n,
-      capPerPact: MERCHANT_CAP,
       expiresAt: BigInt(Math.floor(Date.now() / 1000) + 86_400),
     };
 
     await expectFailure(
-      send(
-        await sdk.registerMerchant(ctx, { ...valid, attestor: merchant.publicKey }),
-        merchant,
-      ),
+      send(registerMerchantIx({ ...valid, attestor: merchant.publicKey }), merchant),
       "UnauthorizedCompliance",
     );
     await expectFailure(
-      send(
-        await sdk.registerMerchant(ctx, { ...valid, tier: 3 }),
-        compliance,
-      ),
+      send(registerMerchantIx({ ...valid, tier: 3 }), compliance),
       "InvalidTier",
     );
     await expectFailure(
-      send(
-        await sdk.registerMerchant(ctx, { ...valid, initialLevel: 6 }),
-        compliance,
-      ),
-      "InvalidLevel",
-    );
-    await expectFailure(
-      send(
-        await sdk.registerMerchant(ctx, { ...valid, capPerPact: 0n }),
-        compliance,
-      ),
-      "InvalidCap",
-    );
-    await expectFailure(
-      send(
-        await sdk.registerMerchant(ctx, { ...valid, expiresAt: 1n }),
-        compliance,
-      ),
+      send(registerMerchantIx({ ...valid, expiresAt: 1n }), compliance),
       "InvalidExpiry",
     );
+
+    // A second registration for the same owner fails on the init PDA.
+    await send(registerMerchantIx(valid), compliance);
+    await expectFailure(
+      send(registerMerchantIx(valid), compliance),
+      "already in use",
+    );
+  });
+
+  it("register_merchant starts a new borrower at level 1 with the Config limit", async () => {
+    const owner = Keypair.generate();
+    await send(
+      registerMerchantIx({
+        attestor: compliance.publicKey,
+        merchantOwner: owner.publicKey,
+        kind: "individual",
+        verification: "kyc",
+        incomeSource: "payroll",
+        repayMode: "fixedInstallments",
+        closePeriod: "daily",
+        verificationHash: Buffer.alloc(32, 22),
+        attestedIncome: BigInt(80 * USDC),
+        tier: 1,
+        expiresAt: BigInt(Math.floor(Date.now() / 1000) + 86_400),
+      }),
+      compliance,
+    );
+    const profile = await readProfileRaw(owner.publicKey);
+    assert.isNotNull(profile);
+    assert.equal(profile!.level, 1);
+    // Level 1 limit comes from Config.level_limits[1], not from the attestor.
+    assert.equal(profile!.limit, LEVEL_LIMITS[1]);
+    assert.isTrue(profile!.kycAttested);
+    assert.deepEqual(Buffer.from(profile!.verificationHash), Buffer.alloc(32, 22));
   });
 
   it("register_funder records the verdict and rejects zero limit or past expiry", async () => {
@@ -451,7 +677,7 @@ describe("fiapact", () => {
     };
 
     await expectFailure(
-      send(await sdk.createPact(ctx, { ...base, pactId: 900n, amount: MERCHANT_CAP + 1n }), merchant),
+      send(await sdk.createPact(ctx, { ...base, pactId: 900n, amount: LEVEL_LIMITS[1] + 1n }), merchant),
       "CapExceeded",
     );
     await expectFailure(
@@ -1025,7 +1251,7 @@ describe("fiapact", () => {
       vaultBefore.amount,
       "freezing never moves tokens",
     );
-    assert.isTrue((await sdk.fetchMerchantProfile(reader, merchant.publicKey))!.frozen);
+    assert.isTrue((await readProfileRaw(merchant.publicKey))!.frozen);
     assert.equal((await sdk.fetchPactByAddress(reader, pact))!.state, "frozen");
 
     // New draws are blocked.
@@ -1089,7 +1315,7 @@ describe("fiapact", () => {
 
     // Self-sufficient: freeze the line here instead of depending on the order of
     // the tests above.
-    if (!(await sdk.fetchMerchantProfile(reader, merchant.publicKey))!.frozen) {
+    if (!(await readProfileRaw(merchant.publicKey))!.frozen) {
       await send(
         await sdk.freezeLine(ctx, {
           authority: compliance.publicKey,
@@ -1099,7 +1325,7 @@ describe("fiapact", () => {
         compliance,
       );
     }
-    assert.isTrue((await sdk.fetchMerchantProfile(reader, merchant.publicKey))!.frozen);
+    assert.isTrue((await readProfileRaw(merchant.publicKey))!.frozen);
 
     const before = await sdk.fetchScore(reader, merchant.publicKey);
     assert.isNotNull(before);
@@ -1141,7 +1367,7 @@ describe("fiapact", () => {
       (await sdk.fetchMerchantProfile(reader, merchant.publicKey))!.level,
       after!.level,
     );
-    assert.isTrue((await sdk.fetchMerchantProfile(reader, merchant.publicKey))!.frozen);
+    assert.isTrue((await readProfileRaw(merchant.publicKey))!.frozen);
 
     await expectFailure(
       send(

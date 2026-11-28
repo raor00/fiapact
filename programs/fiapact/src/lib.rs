@@ -70,6 +70,7 @@ pub mod fiapact {
         usdc_mint: Pubkey,
         global_pact_cap: u64,
         platform_fee_bps: u16,
+        level_limits: [u64; 6],
     ) -> Result<()> {
         require!(platform_fee_bps <= 10_000, FiapactError::InvalidFeeBps);
         require!(
@@ -85,6 +86,9 @@ pub mod fiapact {
         config.paused = false;
         config.global_pact_cap = global_pact_cap;
         config.platform_fee_bps = platform_fee_bps;
+        // Per-Pact limits per level (spec 002 §7.2). The ladder is an argument, the
+        // program keeps no hardcoded money value.
+        config.level_limits = level_limits;
         config.bump = ctx.bumps.config;
 
         emit!(ConfigInitialized {
@@ -117,29 +121,39 @@ pub mod fiapact {
             FiapactError::InvalidPubkey
         );
         require!(args.tier <= MAX_TIER, FiapactError::InvalidTier);
-        require!(args.initial_level <= MAX_LEVEL, FiapactError::InvalidLevel);
-        require!(args.cap_per_pact > 0, FiapactError::InvalidCap);
 
         let now = Clock::get()?.unix_timestamp;
         require!(args.expires_at > now, FiapactError::InvalidExpiry);
 
         let attestor = ctx.accounts.attestor.key();
+        // A fresh borrower starts at level 1, and the limit comes from Config
+        // (spec 002 §7.2), never from the attestor's opinion.
+        let level: u8 = 1;
+        let limit = ctx.accounts.config.level_limits[level as usize];
 
         let profile = &mut ctx.accounts.merchant_profile;
         profile.owner = args.merchant_owner;
         profile.attestor = attestor;
-        profile.kyb_hash = args.kyb_hash;
+        profile.kind = args.kind;
+        profile.verification = args.verification;
+        profile.verification_hash = args.verification_hash;
+        profile.kyc_attested = true;
+        profile.income_source = args.income_source;
+        profile.attested_income = args.attested_income;
+        profile.repay_mode = args.repay_mode;
+        profile.close_period = args.close_period;
         profile.tier = args.tier;
-        profile.level = args.initial_level;
+        profile.level = level;
+        profile.limit = limit;
         profile.frozen = false;
-        profile.attested_gmv = args.attested_gmv;
-        profile.cap_per_pact = args.cap_per_pact;
+        profile.locked = false;
         profile.expires_at = args.expires_at;
+        profile.history_hash = [0u8; 32];
         profile.bump = ctx.bumps.merchant_profile;
 
         let score = &mut ctx.accounts.score;
         score.merchant = args.merchant_owner;
-        score.level = args.initial_level;
+        score.level = level;
         score.on_time_payments = 0;
         score.closed_pacts = 0;
         score.history_hash = [0u8; 32];
@@ -150,11 +164,11 @@ pub mod fiapact {
             subject: args.merchant_owner,
             role: ROLE_MERCHANT,
             tier: args.tier,
-            file_hash: args.kyb_hash,
+            file_hash: args.verification_hash,
             expires_at: args.expires_at,
             attestor,
-            cap_amount: args.cap_per_pact,
-            level: args.initial_level,
+            cap_amount: limit,
+            level,
             sanctioned: false,
             at: now,
         });
@@ -232,12 +246,15 @@ pub mod fiapact {
         require!(!config.paused, FiapactError::PlatformPaused);
         require!(profile.expires_at > now, FiapactError::MerchantNotVerified);
         require!(!profile.frozen, FiapactError::LineFrozen);
+        require!(!profile.locked, FiapactError::LineLocked);
+        // Only an attested borrower may draw (spec 002 §7.2).
+        require!(profile.kyc_attested, FiapactError::MerchantNotVerified);
         require!(args.amount > 0, FiapactError::ZeroAmount);
         require!(args.supplier != merchant, FiapactError::WrongSupplier);
 
-        // Per-Pact cap: the attested merchant cap bounded by the global cap.
-        // There is no tier table on chain.
-        let cap = core::cmp::min(profile.cap_per_pact, config.global_pact_cap);
+        // Per-Pact cap: this borrower's current level limit, bounded by the global
+        // cap (spec 002 §7.2). `level_limits` is the single source of truth.
+        let cap = core::cmp::min(profile.limit, config.global_pact_cap);
         require!(args.amount <= cap, FiapactError::CapExceeded);
 
         // Level is a proposal: never above the attested level (no self-upgrade)
@@ -1057,18 +1074,24 @@ pub mod fiapact {
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct RegisterMerchantArgs {
-    /// Merchant wallet that will own the profile and sign `create_pact`.
+    /// Borrower wallet that will own the profile and sign `create_pact`.
     pub merchant_owner: Pubkey,
-    /// SHA-256 of the KYB file. No PII, no business ID in the clear.
-    pub kyb_hash: [u8; 32],
+    /// Who the borrower is (spec 002 §2).
+    pub kind: BorrowerKind,
+    /// Which attestation was issued: KYB for a registered business, KYC otherwise.
+    pub verification: VerificationKind,
+    /// Primary income proof used for the level.
+    pub income_source: IncomeSource,
+    /// How this borrower repays.
+    pub repay_mode: RepayMode,
+    /// Rail-B settlement period; ignored when `repay_mode = FixedInstallments`.
+    pub close_period: ClosePeriod,
+    /// SHA-256 of the KYC **or** KYB file, salted. No PII, no ID in the clear.
+    pub verification_hash: [u8; 32],
+    /// Attested incoming volume over the review window, USDC base units.
+    pub attested_income: u64,
     /// Verification tier (0..=MAX_TIER).
     pub tier: u8,
-    /// Confidence level granted at onboarding (0..=MAX_LEVEL).
-    pub initial_level: u8,
-    /// Attested sales volume, USDC base units.
-    pub attested_gmv: u64,
-    /// Per-Pact cap granted by the attestor, USDC base units. Must be > 0.
-    pub cap_per_pact: u64,
     /// Attestation expiry, unix seconds. Must be in the future.
     pub expires_at: i64,
 }
