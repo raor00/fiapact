@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Fiapact">
+  <!--
+    Provisional app mark, not a brand decision. The logo is still open (see
+    docs/brand.md §2), so this is the neutral placeholder the install prompt
+    needs: an "F" wordmark next to the custody rail — money stopped at a known
+    station — on the near-black ground of the product. Palette is the documented
+    one: near-black neutral, warm paper ink, Solana purple as a small mark only.
+  -->
+  <rect width="512" height="512" fill="#0a0a0a"/>
+  <g fill="#9945ff">
+    <rect x="104" y="114" width="44" height="44" rx="4"/>
+    <rect x="104" y="234" width="44" height="44" rx="4"/>
+    <rect x="104" y="336" width="44" height="44" rx="4"/>
+  </g>
+  <path fill="#f2efe9" d="M192 114h216v56H248v50h120v56H248v122h-56z"/>
+</svg>
