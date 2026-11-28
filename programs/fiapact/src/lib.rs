@@ -1527,6 +1527,111 @@ pub mod fiapact {
         Ok(())
     }
 
+    /// Move the funded Pact escrow into the order vault (spec 003 §5.4, spec
+    /// review §3.5 item 5).
+    ///
+    /// Signers: the Pact borrower. After this instruction the money is custody of
+    /// the `order-authority` PDA, and the only two ways out are the supplier's
+    /// settlement account or the refund path back through the Pact vault.
+    pub fn escrow_order(ctx: Context<EscrowOrder>) -> Result<()> {
+        let market = &ctx.accounts.market_config;
+        let now = Clock::get()?.unix_timestamp;
+
+        let pact = &ctx.accounts.pact;
+        require!(pact.state == PactState::Funded, FiapactError::InvalidPactState);
+
+        let order = &ctx.accounts.purchase_order;
+        require!(order.state == OrderState::Draft, FiapactError::WrongOrderState);
+        require!(
+            order.pact == Some(pact.key()),
+            FiapactError::InvalidPactState
+        );
+        require!(order.total > 0, FiapactError::ZeroAmount);
+        require!(market.ship_window_secs > 0, FiapactError::InvalidWindow);
+
+        let listing = &ctx.accounts.listing;
+        // The ship deadline is the shorter of what the supplier promised and what
+        // the market allows: a long lead time never extends the window.
+        let lead_secs = (listing.lead_time_hours as i64)
+            .checked_mul(3_600)
+            .ok_or(FiapactError::MathOverflow)?;
+        let ship_by = now
+            .checked_add(core::cmp::min(lead_secs, market.ship_window_secs))
+            .ok_or(FiapactError::MathOverflow)?;
+
+        let order_key = order.key();
+        let pact_key = pact.key();
+        let amount = order.total;
+
+        let bump = [ctx.bumps.pact_vault_authority];
+        let seeds: &[&[u8]] = &[b"pact-authority".as_ref(), pact_key.as_ref(), &bump[..]];
+        token::transfer_checked(
+            CpiContext::new_with_signer(
+                ctx.accounts.token_program.key(),
+                TransferChecked {
+                    from: ctx.accounts.pact_vault.to_account_info(),
+                    mint: ctx.accounts.usdc_mint.to_account_info(),
+                    to: ctx.accounts.order_vault.to_account_info(),
+                    authority: ctx.accounts.pact_vault_authority.to_account_info(),
+                },
+                &[seeds],
+            ),
+            amount,
+            ctx.accounts.usdc_mint.decimals,
+        )?;
+
+        let order = &mut ctx.accounts.purchase_order;
+        order.state = OrderState::Escrowed;
+        order.escrowed_at = now;
+        order.ship_by = ship_by;
+
+        emit!(OrderEscrowed {
+            order: order_key,
+            pact: Some(pact_key),
+            amount,
+            ship_by,
+            at: now,
+        });
+
+        Ok(())
+    }
+
+    /// The supplier marks the order shipped inside its ship window.
+    ///
+    /// Signers: `PurchaseOrder.supplier`. The hash is the only evidence stored;
+    /// the receipt photo never reaches the chain.
+    pub fn mark_shipped(ctx: Context<MarkShipped>, shipment_hash: [u8; 32]) -> Result<()> {
+        let market = &ctx.accounts.market_config;
+        let now = Clock::get()?.unix_timestamp;
+
+        let order = &ctx.accounts.purchase_order;
+        require!(order.state == OrderState::Escrowed, FiapactError::WrongOrderState);
+        require!(now <= order.ship_by, FiapactError::ShipWindowClosed);
+        require!(market.confirm_window_secs > 0, FiapactError::InvalidWindow);
+
+        let confirm_by = now
+            .checked_add(market.confirm_window_secs)
+            .ok_or(FiapactError::MathOverflow)?;
+        let order_key = order.key();
+        let supplier = order.supplier;
+
+        let order = &mut ctx.accounts.purchase_order;
+        order.state = OrderState::Shipped;
+        order.shipped_at = now;
+        order.confirm_by = confirm_by;
+        order.shipment_hash = shipment_hash;
+
+        emit!(OrderShipped {
+            order: order_key,
+            supplier,
+            shipment_hash,
+            confirm_by,
+            at: now,
+        });
+
+        Ok(())
+    }
+
     /// Freeze a merchant line, and optionally one of its active Pacts.
     ///
     /// Signers: `Config.compliance_authority` — an officer, verified
@@ -2375,6 +2480,98 @@ pub struct EvaluatePact<'info> {
     /// The open close to audit, when the caller has one.
     #[account(mut)]
     pub daily_close: Option<Account<'info, DailyClose>>,
+}
+
+#[derive(Accounts)]
+pub struct EscrowOrder<'info> {
+    #[account(mut)]
+    pub merchant: Signer<'info>,
+
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    #[account(seeds = [b"market-config"], bump = market_config.bump)]
+    pub market_config: Account<'info, MarketConfig>,
+
+    #[account(
+        mut,
+        constraint = pact.merchant == merchant.key() @ FiapactError::NotThePactMerchant,
+    )]
+    pub pact: Box<Account<'info, Pact>>,
+
+    #[account(
+        mut,
+        seeds = [
+            b"po",
+            merchant.key().as_ref(),
+            &purchase_order.po_index.to_le_bytes(),
+        ],
+        bump = purchase_order.bump,
+        constraint = purchase_order.merchant == merchant.key() @ FiapactError::NotOrderBorrower,
+    )]
+    pub purchase_order: Box<Account<'info, PurchaseOrder>>,
+
+    /// The listing this order was priced at: its lead time caps `ship_by`.
+    #[account(address = purchase_order.listing)]
+    pub listing: Box<Account<'info, Listing>>,
+
+    /// The Pact vault the money comes from. Only the Pact authority can sign it.
+    #[account(
+        mut,
+        seeds = [b"pact-vault", pact.key().as_ref()],
+        bump,
+        token::mint = usdc_mint,
+        token::authority = pact_vault_authority,
+    )]
+    pub pact_vault: Box<Account<'info, TokenAccount>>,
+
+    /// CHECK: PDA that signs the Pact vault transfer. Validated by its seeds.
+    #[account(seeds = [b"pact-authority", pact.key().as_ref()], bump)]
+    pub pact_vault_authority: UncheckedAccount<'info>,
+
+    #[account(
+        mut,
+        seeds = [b"order-vault", purchase_order.key().as_ref()],
+        bump = purchase_order.vault_bump,
+        token::mint = usdc_mint,
+        token::authority = order_authority,
+    )]
+    pub order_vault: Box<Account<'info, TokenAccount>>,
+
+    /// CHECK: PDA that owns the order vault. Validated by its seeds.
+    #[account(seeds = [b"order-authority", purchase_order.key().as_ref()], bump)]
+    pub order_authority: UncheckedAccount<'info>,
+
+    #[account(address = config.usdc_mint)]
+    pub usdc_mint: Account<'info, Mint>,
+
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct MarkShipped<'info> {
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    #[account(seeds = [b"market-config"], bump = market_config.bump)]
+    pub market_config: Account<'info, MarketConfig>,
+
+    /// The supplier that fulfils the order: the only account that may ship it.
+    #[account(
+        constraint = supplier.key() == purchase_order.supplier @ FiapactError::NotOrderSupplier,
+    )]
+    pub supplier: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [
+            b"po",
+            purchase_order.merchant.as_ref(),
+            &purchase_order.po_index.to_le_bytes(),
+        ],
+        bump = purchase_order.bump,
+    )]
+    pub purchase_order: Box<Account<'info, PurchaseOrder>>,
 }
 
 #[derive(Accounts)]
