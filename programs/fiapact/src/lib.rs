@@ -288,14 +288,13 @@ pub mod fiapact {
     }
 
     /// Issue the merchant KYB attestation: creates `MerchantProfile` and the
-    /// portable `Score` in one instruction.
+    /// attestation in one instruction.
     ///
     /// Signers: `attestor`, restricted to `Config.compliance_authority` for the
-    /// pilot. No documents are stored: `kyb_hash` is a SHA-256 of the KYB file.
+    /// pilot. No documents are stored: `verification_hash` is a salted SHA-256.
     ///
-    /// `cap_per_pact` is the per-merchant cap the attestor grants from the
-    /// off-chain review. It can never exceed `Config.global_pact_cap` at draw
-    /// time: `create_pact` enforces `amount <= min(cap_per_pact, global_pact_cap)`.
+    /// The limit comes from `Config.level_limits[level]`, never from the attestor
+    /// (spec review §3.1); `create_pact` enforces it together with the global cap.
     pub fn register_merchant(
         ctx: Context<RegisterMerchant>,
         args: RegisterMerchantArgs,
@@ -334,15 +333,6 @@ pub mod fiapact {
         profile.expires_at = args.expires_at;
         profile.history_hash = [0u8; 32];
         profile.bump = ctx.bumps.merchant_profile;
-
-        let score = &mut ctx.accounts.score;
-        score.merchant = args.merchant_owner;
-        score.level = level;
-        score.on_time_payments = 0;
-        score.closed_pacts = 0;
-        score.history_hash = [0u8; 32];
-        score.updated_at = now;
-        score.bump = ctx.bumps.score;
 
         emit!(AttestationIssued {
             subject: args.merchant_owner,
@@ -1213,50 +1203,7 @@ pub mod fiapact {
         Ok(())
     }
 
-    /// Update the portable score and the merchant level from a new attestation.
-    ///
-    /// Signers: `MerchantProfile.attestor`, verified cryptographically.
-    /// `history_hash` points to the off-chain export; the export itself never
-    /// reaches the chain.
-    ///
-    /// A frozen line cannot be **upgraded**: a level increase is exactly what a
-    /// freeze must stop. Lowering or repeating the level is still allowed, so a
-    /// bad result can be recorded honestly while the line is frozen.
-    pub fn update_score(ctx: Context<UpdateScore>, args: UpdateScoreArgs) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
-        let profile = &ctx.accounts.merchant_profile;
 
-        require!(args.new_level <= MAX_LEVEL, FiapactError::InvalidLevel);
-
-        let previous_level = profile.level;
-        if args.new_level > previous_level {
-            require!(!profile.frozen, FiapactError::LineFrozen);
-        }
-        let merchant = profile.owner;
-
-        let profile = &mut ctx.accounts.merchant_profile;
-        profile.level = args.new_level;
-
-        let score = &mut ctx.accounts.score;
-        score.merchant = merchant;
-        score.level = args.new_level;
-        score.on_time_payments = args.on_time_payments;
-        score.closed_pacts = args.closed_pacts;
-        score.history_hash = args.history_hash;
-        score.updated_at = now;
-
-        emit!(LevelUpdated {
-            merchant,
-            previous_level,
-            new_level: args.new_level,
-            on_time_payments: args.on_time_payments,
-            closed_pacts: args.closed_pacts,
-            history_hash: args.history_hash,
-            at: now,
-        });
-
-        Ok(())
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1377,15 +1324,6 @@ pub struct RepaySplitArgs {
     pub amount: u64,
 }
 
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
-pub struct UpdateScoreArgs {
-    pub new_level: u8,
-    pub on_time_payments: u32,
-    pub closed_pacts: u32,
-    /// SHA-256 of the off-chain history export.
-    pub history_hash: [u8; 32],
-}
-
 // ---------------------------------------------------------------------------
 // Account contexts
 // ---------------------------------------------------------------------------
@@ -1452,15 +1390,6 @@ pub struct RegisterMerchant<'info> {
         bump,
     )]
     pub merchant_profile: Account<'info, MerchantProfile>,
-
-    #[account(
-        init,
-        payer = attestor,
-        space = 8 + Score::INIT_SPACE,
-        seeds = [b"score", args.merchant_owner.as_ref()],
-        bump,
-    )]
-    pub score: Account<'info, Score>,
 
     pub system_program: Program<'info, System>,
 }
@@ -1930,30 +1859,3 @@ pub struct FreezeLine<'info> {
     pub pact: Option<Account<'info, Pact>>,
 }
 
-#[derive(Accounts)]
-#[instruction(args: UpdateScoreArgs)]
-pub struct UpdateScore<'info> {
-    #[account(seeds = [b"config"], bump = config.bump)]
-    pub config: Account<'info, Config>,
-
-    #[account(mut)]
-    pub merchant_profile: Account<'info, MerchantProfile>,
-
-    /// Only the attested merchant attestor may write the score.
-    #[account(
-        constraint = attestor.key() == merchant_profile.attestor @ FiapactError::UnauthorizedAuthority,
-    )]
-    pub attestor: Signer<'info>,
-
-    #[account(
-        mut,
-        seeds = [b"score", merchant_profile.owner.as_ref()],
-        bump = score.bump,
-        has_one = merchant,
-    )]
-    pub score: Account<'info, Score>,
-
-    /// CHECK: must equal `MerchantProfile.owner`. Enforced by `address`.
-    #[account(address = merchant_profile.owner)]
-    pub merchant: UncheckedAccount<'info>,
-}

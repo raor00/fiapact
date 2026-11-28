@@ -166,19 +166,12 @@ pub struct MerchantProfile {
     pub owner: Pubkey,
     /// Attestor that signed the KYB attestation.
     pub attestor: Pubkey,
-    /// SHA-256 of the KYB file (RIF + salt, never the RIF in the clear).
-    pub kyb_hash: [u8; 32],
     /// Verification tier (0..=2). Tier caps are design values.
     pub tier: u8,
     /// Current confidence level (0..=MAX_LEVEL).
     pub level: u8,
     /// Set by `freeze_line`. Blocks new Pacts and level upgrades.
     pub frozen: bool,
-    /// Attested cumulative attested sales volume, USDC base units.
-    pub attested_gmv: u64,
-    /// Per-Pact cap granted by the attestor, USDC base units. Set from the
-    /// off-chain review; enforced as `amount <= min(cap_per_pact, Config.global_pact_cap)`.
-    pub cap_per_pact: u64,
     /// Attestation expiry, unix seconds.
     pub expires_at: i64,
     // ---- v4 fields (spec 002 §3 / §7.1) ----
@@ -208,26 +201,18 @@ pub struct MerchantProfile {
     pub closed_pacts: u32,
     /// Pacts written off.
     pub defaults: u32,
+    /// Pacts whose delivery the borrower confirmed (v5, spec review §3.1).
+    pub confirmed_deliveries: u32,
+    /// Disputes this borrower opened.
+    pub disputes_opened: u32,
+    /// Disputes this borrower lost.
+    pub disputes_lost: u32,
+    /// Purchase orders opened, used as the PO index seed.
+    pub po_count: u32,
     /// Set on default; blocks new Pacts until an officer review.
     pub locked: bool,
     /// SHA-256 of the off-chain history export (moved from the retired `Score`).
     pub history_hash: [u8; 32],
-    pub bump: u8,
-}
-
-/// Portable merchant score, readable by any future integration.
-///
-/// Seeds: `["score", merchant_owner]`
-#[account]
-#[derive(InitSpace)]
-pub struct Score {
-    pub merchant: Pubkey,
-    pub level: u8,
-    pub on_time_payments: u32,
-    pub closed_pacts: u32,
-    /// SHA-256 of the off-chain history export.
-    pub history_hash: [u8; 32],
-    pub updated_at: i64,
     pub bump: u8,
 }
 
@@ -289,6 +274,13 @@ pub struct Pact {
     pub installment_every_days: u16,
     /// Next installment due, unix seconds; 0 unless `FixedInstallments`.
     pub next_due_at: i64,
+    /// The purchase order this catalog Pact funds, set by `create_order`
+    /// (v5, spec review §3.1). `None` for every non-catalog Pact.
+    pub order: Option<Pubkey>,
+    /// True once any close or installment was settled past its deadline.
+    pub has_late_close: bool,
+    /// Terminal evaluation already applied by `evaluate_pact`.
+    pub evaluated: bool,
     /// Attestor signature over the proposed terms.
     pub terms_attestor: Pubkey,
     /// Next sale nonce for this Pact. Starts at 1 and increments on every
@@ -346,6 +338,8 @@ pub struct DailyClose {
     /// cash already reached it off chain.
     pub settled_amount: u64,
     pub state: CloseState,
+    /// True when the close settled inside its Caracas day (spec review §3.2).
+    pub on_time: bool,
     /// Number of rail-B receipts aggregated into this close.
     pub sale_count: u32,
     pub opened_at: i64,
@@ -369,6 +363,9 @@ pub struct SaleReceipt {
     /// Amount kept by the platform as fee.
     pub fee_amount: u64,
     pub recorded_at: i64,
+    /// True once this receipt was consumed as the verified proof of a SKU sale
+    /// (v5, spec review §3.6.2). A receipt can tag one SKU sale, ever.
+    pub sku_tagged: bool,
     pub bump: u8,
 }
 

@@ -318,7 +318,6 @@ const registerMerchantIx = (args: RegisterMerchantV4) =>
         isSigner: false,
         isWritable: true,
       },
-      { pubkey: sdk.scorePda(PROGRAM_ID, args.merchantOwner)[0], isSigner: false, isWritable: true },
       { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
     ],
     data: Buffer.concat([
@@ -958,17 +957,12 @@ const readProfileRaw = async (owner: PublicKey) => {
 
   it("register_merchant stores the profile, the score and the cap", async () => {
     const profile = await ensureMerchant();
-    const score = await sdk.fetchScore(reader, merchant.publicKey);
-    assert.isNotNull(score);
     assert.equal(profile.owner, merchant.publicKey.toBase58());
     assert.equal(profile.attestor, compliance.publicKey.toBase58());
     assert.deepEqual(Buffer.from(profile.verificationHash), kybHash);
     assert.equal(profile.level, 1);
     assert.isFalse(profile.frozen);
     assert.equal(profile.limit, LEVEL_LIMITS[1]);
-    assert.equal(score!.level, 1);
-    assert.equal(score!.onTimePayments, 0);
-    assert.equal(score!.closedPacts, 0);
   });
 
   it("register_merchant only accepts the compliance authority and valid ranges", async () => {
