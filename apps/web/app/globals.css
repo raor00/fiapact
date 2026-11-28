@@ -123,7 +123,7 @@ body::before {
   z-index: 0;
   background: radial-gradient(
     60% 60% at 50% 0%,
-    rgba(224, 169, 91, 0.14) 0%,
+    rgba(224, 169, 91, 0.18) 0%,
     rgba(224, 169, 91, 0.05) 38%,
     transparent 72%
   );
@@ -1191,9 +1191,53 @@ legend {
   height: 120px;
 }
 
-/* Motion-safe reveal primitive (JS drives the transform, CSS handles resting). */
-.reveal {
-  will-change: transform, opacity;
+/* ------------------------------------------------------- entrance motion --- */
+/*
+ * CSS-only entrances: no client JavaScript, no "invisible until hydrated" state.
+ * `both` fill keeps the final frame; the global reduced-motion rule collapses the
+ * duration, so the same markup renders instantly for anyone who asked for that.
+ */
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise {
+  animation: rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--rise-delay, 0ms);
+}
+
+.stagger > .stagger-item {
+  animation-delay: var(--rise-delay, 0ms);
+}
+
+.stagger > .stagger-item:nth-child(1) {
+  animation-delay: calc(var(--stagger-step, 70ms) * 0);
+}
+.stagger > .stagger-item:nth-child(2) {
+  animation-delay: calc(var(--stagger-step, 70ms) * 1);
+}
+.stagger > .stagger-item:nth-child(3) {
+  animation-delay: calc(var(--stagger-step, 70ms) * 2);
+}
+.stagger > .stagger-item:nth-child(4) {
+  animation-delay: calc(var(--stagger-step, 70ms) * 3);
+}
+.stagger > .stagger-item:nth-child(5) {
+  animation-delay: calc(var(--stagger-step, 70ms) * 4);
+}
+.stagger > .stagger-item:nth-child(6) {
+  animation-delay: calc(var(--stagger-step, 70ms) * 5);
+}
+.stagger > .stagger-item:nth-child(n + 7) {
+  animation-delay: calc(var(--stagger-step, 70ms) * 6);
 }
 
 /* Reduced motion: kill every non-essential animation. */
@@ -1224,26 +1268,22 @@ legend {
 /* ------------------------------------------------------------- landing --- */
 
 .hero {
-  position: relative;
   display: grid;
-  gap: var(--space-6);
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: var(--space-6) var(--space-7);
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
   align-items: center;
   padding: var(--space-7) 0 var(--space-6);
 }
 
-@media (max-width: 900px) {
-  .hero {
-    grid-template-columns: 1fr;
-    padding-top: var(--space-5);
-  }
+.hero-copy {
+  max-width: 60ch;
 }
 
 .hero-title {
-  font-size: var(--step-5);
+  font-size: clamp(2.7rem, 1.4rem + 5.6vw, 5.6rem);
   font-weight: 600;
-  letter-spacing: -0.04em;
-  line-height: 0.98;
+  letter-spacing: -0.045em;
+  line-height: 0.94;
   margin: 0 0 var(--space-4);
   text-wrap: balance;
 }
@@ -1251,12 +1291,15 @@ legend {
 .hero-title em {
   font-style: normal;
   color: var(--signal);
+  position: relative;
+  white-space: nowrap;
 }
 
 .hero-lede {
   font-size: var(--step-1);
+  line-height: 1.55;
   color: var(--fg-muted);
-  max-width: 46ch;
+  max-width: 48ch;
   margin-bottom: var(--space-5);
 }
 
@@ -1267,88 +1310,386 @@ legend {
   align-items: center;
 }
 
-.hero-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  margin-top: var(--space-5);
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--fg-faint);
+.hero-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-6) 0 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
 }
 
-/* The money-trail schematic: pure CSS/HTML, no images, no WebGL. */
-.trail {
+.hero-facts dt {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--signal);
+  margin-bottom: 2px;
+}
+
+.hero-facts dd {
+  margin: 0;
+  font-size: var(--step--1);
+  color: var(--fg-muted);
+  line-height: 1.4;
+}
+
+.hero-visual {
+  position: relative;
+}
+
+/* Light instead of a drop shadow: hairline highlight + soft ambient wash. */
+.depth {
   position: relative;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   padding: var(--space-4);
-  background: var(--bg-elevated);
+  background:
+    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--signal) 9%, transparent) 0%, transparent 60%),
+    linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%);
 }
 
-.trail-list {
+.depth::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fg) 22%, transparent), transparent);
+  pointer-events: none;
+}
+
+.depth::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+  pointer-events: none;
+  box-shadow: inset 0 0 60px -30px rgba(0, 0, 0, 0.9);
+}
+
+/* ---- the custody rail (vertical) ------------------------------------- */
+
+.rail {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  padding-left: 22px;
+}
+
+.rail-svg {
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 18px;
+  width: 8px;
+  height: auto;
+  overflow: visible;
+}
+
+.rail-track {
+  stroke: var(--line);
+  stroke-width: 0.4;
+}
+
+.rail-packet {
+  fill: var(--signal);
+  will-change: transform;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--signal) 55%, transparent));
+}
+
+.rail-packet-static {
+  opacity: 0.55;
+  filter: none;
+}
+
+.rail-stops {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0;
+  gap: 2px;
 }
 
-.trail-list li {
+.rail-stop {
   position: relative;
+}
+
+.rail-stop-button {
   display: grid;
-  grid-template-columns: 18px 1fr auto;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  min-width: 0;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3) 0;
+  width: 100%;
+  min-height: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.trail-list li::before {
-  content: "";
-  grid-column: 1;
-  width: 9px;
-  height: 9px;
+.rail-stop-button:hover {
+  background: var(--surface-2);
+  transform: none;
+}
+
+.rail-stop[data-active="true"] .rail-stop-button {
+  border-color: color-mix(in srgb, var(--signal) 40%, var(--line));
+  background: color-mix(in srgb, var(--signal) 8%, var(--bg));
+}
+
+.rail-gutter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rail-dot {
+  width: 7px;
+  height: 7px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--line-strong);
   background: var(--bg);
-  justify-self: center;
+  flex: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.trail-list li[data-done="true"]::before {
-  background: var(--state-ok);
-  border-color: var(--state-ok);
+.rail-stop[data-active="true"] .rail-dot {
+  background: var(--signal);
+  border-color: var(--signal);
 }
 
-.trail-list li:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  left: 8px;
-  top: 60%;
-  bottom: -40%;
-  width: 1px;
-  background: var(--line);
-}
-
-.trail-stage {
-  font-weight: 600;
-  font-size: var(--step--1);
-}
-
-.trail-move {
+.rail-index {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
   color: var(--fg-faint);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
-.trail-amount {
-  font-variant-numeric: tabular-nums;
+.rail-text {
+  display: grid;
+  min-width: 0;
+}
+
+@media (max-width: 420px) {
+  .rail-stop-button {
+    grid-template-columns: 22px minmax(0, 1fr);
+    row-gap: 2px;
+  }
+
+  .rail-amount {
+    grid-column: 2;
+    font-size: 0.78rem;
+  }
+}
+
+.rail-stage {
   font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--fg);
+  line-height: 1.25;
+}
+
+.rail-move {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.05em;
+  color: var(--fg-faint);
+  line-height: 1.3;
+}
+
+.rail-amount {
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
   color: var(--fg-muted);
   white-space: nowrap;
+}
+
+.rail-stop[data-active="true"] .rail-amount {
+  color: var(--signal);
+}
+
+.rail-caption {
+  margin: var(--space-2) 0 0;
+  font-size: var(--step--1);
+  color: var(--fg-faint);
+  max-width: 52ch;
+}
+
+/* ---- section headers -------------------------------------------------- */
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  align-items: flex-end;
+  justify-content: space-between;
+  margin: var(--space-7) 0 var(--space-5);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: var(--step-3);
+  letter-spacing: -0.03em;
+}
+
+.section-lede {
+  margin: var(--space-2) 0 0;
+  color: var(--fg-muted);
+  font-size: var(--step-0);
+  max-width: 62ch;
+}
+
+.section-aside {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.role-grid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(232px, 1fr));
+}
+
+.role-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--fg-muted);
+}
+
+.role-index {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.16em;
+  color: var(--signal);
+}
+
+.arrow-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--signal);
+  text-decoration: none;
+}
+
+.arrow-link svg {
+  transition: transform 150ms ease;
+}
+
+.arrow-link:hover svg,
+.arrow-link:focus-visible svg {
+  transform: translate(2px, -2px);
+}
+
+.arrow-link:hover {
+  text-decoration: none;
+  color: var(--signal-strong);
+}
+
+.split {
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+.proof-strip {
+  display: grid;
+  gap: 1px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.proof-strip div {
+  background: var(--bg-elevated);
+  padding: var(--space-4);
+}
+
+/* Inside the landing's two-column block the strip reads better as a 2x2. */
+.split .proof-strip {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.proof-strip .label {
+  margin-bottom: var(--space-1);
+}
+
+.proof-strip .value {
+  font-size: var(--step-2);
+  letter-spacing: -0.02em;
+}
+
+.note-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.note-list li {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: var(--space-3);
+  align-items: start;
+  font-size: var(--step--1);
+  color: var(--fg-muted);
+}
+
+.note-list svg {
+  color: var(--signal);
+  margin-top: 2px;
+}
+
+.closing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-7);
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--signal);
+  border-radius: var(--radius-md);
+  background:
+    radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--signal) 8%, transparent) 0%, transparent 65%),
+    var(--bg-elevated);
+}
+
+.closing h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--step-2);
+  letter-spacing: -0.02em;
+}
+
+.closing p {
+  margin: 0;
+  max-width: 56ch;
+}
+
+.landing-note {
+  margin: var(--space-6) 0 0;
+  max-width: 78ch;
 }
 
 .section-rule {
@@ -1370,62 +1711,61 @@ legend {
   background: var(--line);
 }
 
-.proof-strip {
-  display: grid;
-  gap: 1px;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  background: var(--line);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.proof-strip div {
-  background: var(--bg-elevated);
-  padding: var(--space-4);
-}
-
-.proof-strip .label {
-  margin-bottom: var(--space-2);
-}
-
-.proof-strip .value {
-  font-size: var(--step-1);
-}
-
-/* Small helper for the landing honesty block. */
-.note-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: var(--space-3);
-}
-
-.note-list li {
-  display: grid;
-  grid-template-columns: 22px 1fr;
-  gap: var(--space-3);
-  align-items: start;
-  font-size: var(--step--1);
-  color: var(--fg-muted);
-}
-
-.note-list svg {
-  color: var(--signal);
-}
-
-@media (max-width: 640px) {
-  .page {
-    padding-top: var(--space-5);
+@media (max-width: 1000px) {
+  .hero {
+    grid-template-columns: 1fr;
+    gap: var(--space-5);
+    padding-top: var(--space-6);
   }
 
-  .kv {
+  .split {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .hero-facts {
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
   }
 
   .hero-actions .button,
   .hero-actions button {
     width: 100%;
+  }
+
+  .section-head {
+    align-items: flex-start;
+  }
+}
+
+/* ------------------------------------------------- mobile refinements --- */
+
+@media (max-width: 820px) {
+  /* Machine identifiers (RPC, program id) stay on desktop: on a phone they are
+     unreadable noise, and the demo bar must stay honest but compact. */
+  .demo-bar .mono {
+    display: none;
+  }
+
+  .demo-bar {
+    font-size: 0.66rem;
+    letter-spacing: 0.1em;
+    padding: 5px var(--space-3);
+  }
+}
+
+@media (max-width: 520px) {
+  .hero-title {
+    font-size: clamp(2.4rem, 1.2rem + 8vw, 3.4rem);
+  }
+
+  .section-head h2,
+  .closing h2 {
+    font-size: var(--step-2);
+  }
+
+  .site-header-inner {
+    padding: var(--space-2) var(--space-3);
   }
 }

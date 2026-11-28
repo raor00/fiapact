@@ -1,24 +1,51 @@
 /**
- * Landing — the demo launcher (spec 004 §3.2) with the shared design foundation.
+ * Landing — the demo launcher (spec 004 §3.2) on the shared foundation.
  *
- * Concept skeleton, not a finished marketing page: one hero, one honest money
- * trail schematic, the five role entries and the "what is real / what is not"
- * block. Every number here is a fixed product fact from the specs (29
- * instructions, 32 events, 5 roles, 0 backend services), never a market figure.
+ * The signature visual is the custody rail: one order's money moving stop by
+ * stop, because the whole product claim is "your money is somewhere specific,
+ * and you can check it". Every number here is a fixed product fact from the
+ * specs (29 instructions, 32 events, 5 roles, 0 backend services), never a
+ * market figure.
  */
 
 import Link from "next/link";
-import { Reveal, Stagger, StaggerItem } from "../components/motion/primitives";
+import { Reveal, RevealOnScroll, Stagger, StaggerItem } from "../components/motion/entrance";
+import { CapitalRail } from "../components/motion/primitives";
 import { OpsShell } from "../components/site-shell";
 import { Icon } from "../components/ui/icons";
-import { Eyebrow, Proof, SectionRule } from "../components/ui/layout";
+import { Depth, Eyebrow, Proof, SectionHead } from "../components/ui/layout";
 
-const TRAIL = [
-  { stage: "Fondeado", move: "Luis → custodia", amount: "US$80,00" },
-  { stage: "En custodia", move: "custodia → pedido", amount: "US$80,00" },
-  { stage: "Enviado", move: "nota de despacho", amount: "—" },
-  { stage: "Liberado", move: "custodia → proveedor", amount: "US$80,00" },
-  { stage: "Cobros", move: "ventas → devolución", amount: "US$33,60" },
+const RAIL_STOPS = [
+  {
+    stage: "Fondeado",
+    move: "Luis → custodia",
+    amount: "US$80,00",
+    detail: "El fondeador entrega el monto del Pact, no la persona que pide.",
+  },
+  {
+    stage: "En custodia",
+    move: "custodia → pedido",
+    amount: "US$80,00",
+    detail: "El dinero queda en una cuenta del programa, atada a ese pedido.",
+  },
+  {
+    stage: "Enviado",
+    move: "nota de despacho",
+    amount: null,
+    detail: "El proveedor avisa que despachó; aquí no se mueve dinero.",
+  },
+  {
+    stage: "Liberado",
+    move: "custodia → proveedor",
+    amount: "US$80,00",
+    detail: "Se paga al proveedor solo cuando la persona confirma la entrega.",
+  },
+  {
+    stage: "Cobros",
+    move: "ventas → devolución",
+    amount: "US$33,60",
+    detail: "Cada venta devuelve un porcentaje, sin que haya que acordarse.",
+  },
 ];
 
 const ROLES = [
@@ -26,7 +53,7 @@ const ROLES = [
     href: "/audit",
     icon: "search" as const,
     title: "Auditoría pública",
-    body: "El rastro del dinero reconstruido desde los eventos del programa. Sin base de datos y sin confiar en esta interfaz.",
+    body: "El rastro completo, reconstruido desde los eventos del programa. Sin base de datos y sin confiar en esta interfaz.",
     action: "Verificar",
   },
   {
@@ -62,11 +89,11 @@ const ROLES = [
 const NOTES = [
   {
     icon: "lock" as const,
-    text: "Cuentas y movimientos del programa, con enlaces verificables al explorador según el clúster configurado.",
+    text: "Las cuentas y los movimientos se leen del programa, con enlace al explorador según el clúster configurado.",
   },
   {
     icon: "fingerprint" as const,
-    text: "Verificación de identidad y sanciones simulada y rotulada como tal; el contenido real es una referencia salteada.",
+    text: "La verificación de identidad y sanciones es simulada y está rotulada: lo que se guarda es una referencia salteada, nunca el documento.",
   },
   {
     icon: "sparkle" as const,
@@ -74,18 +101,20 @@ const NOTES = [
   },
   {
     icon: "warning" as const,
-    text: "Nada de esto es dinero real. Son dólares digitales de prueba en un clúster de prueba.",
+    text: "Nada de esto es dinero real: son dólares digitales de prueba en un clúster de prueba.",
   },
 ];
 
 export default function HomePage() {
   return (
-    <OpsShell subtitle="El fiado que se paga solo">
+    <OpsShell subtitle="El fiado que se paga solo" showProvenance={false}>
       <section className="hero" aria-labelledby="hero-title">
-        <div>
+        <div className="hero-copy">
           <Eyebrow>Piloto localnet · datos de prueba</Eyebrow>
           <h1 className="hero-title" id="hero-title">
-            El fiado que <em>se paga solo</em>.
+            El fiado que
+            <br />
+            <em>se paga solo</em>.
           </h1>
           <p className="hero-lede">
             Cada comercio pide la mercancía que necesita para vender. El dinero se le paga directo
@@ -101,46 +130,51 @@ export default function HomePage() {
               Entrar como Carmen
             </Link>
           </div>
-          <p className="hero-meta">
-            <span>Un Pact por comercio</span>
-            <span>Sin datos personales en cadena</span>
-            <span>Auditoría sin backend</span>
-          </p>
+          <dl className="hero-facts">
+            <div>
+              <dt>Un Pact</dt>
+              <dd>por comercio, nunca una bolsa común</dd>
+            </div>
+            <div>
+              <dt>0 datos personales</dt>
+              <dd>en cadena: solo indicadores</dd>
+            </div>
+            <div>
+              <dt>Sin backend</dt>
+              <dd>la auditoría se reconstruye desde las firmas</dd>
+            </div>
+          </dl>
         </div>
 
-        <Reveal delay={0.1}>
-          <div className="trail" aria-labelledby="trail-title">
-            <div className="card-head">
-              <h2 id="trail-title" style={{ fontSize: "var(--step-0)" }}>
-                Trazado del dinero
-              </h2>
-              <span className="pill">Ejemplo</span>
-            </div>
-            <ol className="trail-list">
-              {TRAIL.map((leg) => (
-                <li key={leg.stage} data-done="true">
-                  <span className="trail-stage">{leg.stage}</span>
-                  <span className="trail-move">{leg.move}</span>
-                  <span className="trail-amount">{leg.amount}</span>
-                </li>
-              ))}
-            </ol>
-            <p className="tiny muted" style={{ margin: "var(--space-3) 0 0" }}>
-              Cada tramo tiene su comprobante; los montos son de un pedido de prueba.
-            </p>
-          </div>
+        <Reveal className="hero-visual" delay={0.14}>
+          <Depth>
+            <CapitalRail
+              stops={RAIL_STOPS}
+              caption="Trazado de un pedido de prueba. Cada tramo tiene su comprobante y los montos son de prueba."
+            />
+          </Depth>
         </Reveal>
       </section>
 
-      <SectionRule>Recorrido de la demostración</SectionRule>
-      <Stagger className="role-cards">
-        {ROLES.map((role) => (
+      <SectionHead
+        id="recorrido"
+        eyebrow="Cinco roles, un mismo pedido"
+        title="El mismo dinero visto desde cada lado"
+        lede="Carmen pide, el programa paga al proveedor, Aurora despacha, el oficial arbitra y cualquiera puede verificarlo."
+        aside={<span className="pill">Datos de prueba</span>}
+      />
+
+      <Stagger className="role-grid" stagger={0.06}>
+        {ROLES.map((role, index) => (
           <StaggerItem key={role.href}>
             <article className="role-card">
-              <Icon name={role.icon} size={22} />
+              <div className="role-card-top">
+                <span className="role-index">{String(index + 1).padStart(2, "0")}</span>
+                <Icon name={role.icon} size={20} />
+              </div>
               <h3>{role.title}</h3>
               <p>{role.body}</p>
-              <Link href={role.href}>
+              <Link className="arrow-link" href={role.href}>
                 {role.action}
                 <Icon name="arrow-up-right" size={14} weight="bold" />
               </Link>
@@ -149,9 +183,15 @@ export default function HomePage() {
         ))}
       </Stagger>
 
-      <SectionRule>Qué es real y qué no</SectionRule>
-      <div className="grid grid-2" style={{ alignItems: "start" }}>
-        <Reveal>
+      <SectionHead
+        id="verdad"
+        eyebrow="Honestidad del piloto"
+        title="Qué es real y qué no"
+        lede="La misma regla en todas las pantallas: si un dato viene de prueba, lo dice; si una acción no se envía, lo dice."
+      />
+
+      <div className="split">
+        <RevealOnScroll>
           <ul className="note-list">
             {NOTES.map((note) => (
               <li key={note.text}>
@@ -160,9 +200,9 @@ export default function HomePage() {
               </li>
             ))}
           </ul>
-        </Reveal>
+        </RevealOnScroll>
 
-        <Reveal delay={0.08}>
+        <RevealOnScroll delay={0.08}>
           <div className="proof-strip">
             <Proof label="Instrucciones" value="29" />
             <Proof label="Eventos" value="32" />
@@ -173,8 +213,27 @@ export default function HomePage() {
             La auditoría se reconstruye desde las firmas del programa: si esta interfaz desaparece,
             la cadena sigue contando lo mismo.
           </p>
-        </Reveal>
+        </RevealOnScroll>
       </div>
+
+      <section className="closing" aria-labelledby="cerrar">
+        <div>
+          <h2 id="cerrar">Empezá por el registro, no por la promesa.</h2>
+          <p className="muted">
+            Abrí la auditoría y pulsá Verificar: se recalcula la huella del pedido y se reconstruye
+            el nivel desde los eventos.
+          </p>
+        </div>
+        <Link className="button accent" href="/audit">
+          Abrir la auditoría
+          <Icon name="arrow-right" size={16} weight="bold" />
+        </Link>
+      </section>
+
+      <p className="tiny muted landing-note">
+        Procedencia: en este piloto las pantallas muestran el fixture etiquetado y ninguna acción se
+        envía. Con el modo en vivo, cada bloque indica si leyó el clúster o si cayó al fixture.
+      </p>
 
       <div className="disclosure">
         Piloto Fiapact · personas y comercios ficticios · montos en dólares digitales de prueba.

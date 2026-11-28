@@ -90,9 +90,12 @@ export function SiteFooter({ mode }: { mode: "fixture" | "live" }) {
 export function OpsShell({
   children,
   subtitle,
+  showProvenance = true,
 }: {
   children: React.ReactNode;
   subtitle: string;
+  /** The landing puts the provenance note near the footer instead. */
+  showProvenance?: boolean;
 }) {
   const config = getConfig();
   return (
@@ -108,7 +111,7 @@ export function OpsShell({
       />
       <OpsHeader subtitle={subtitle} />
       <main id="contenido" className="page">
-        <ProvenanceBar />
+        {showProvenance ? <ProvenanceBar /> : null}
         {children}
       </main>
       <SiteFooter mode={config.mode} />
