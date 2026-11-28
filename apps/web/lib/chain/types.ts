@@ -292,6 +292,78 @@ export type BorrowerProfileView = {
   levelUp: { fromLevel: number; toLevel: number; limitBaseUnits: string } | null;
   /** Personas are fictional labels in the pilot; live mode says so explicitly. */
   personaNote: string;
+  /**
+   * Raw `MerchantProfile` counters (spec 011 §7). Additive and optional: the
+   * level ladder renders them, and a surface that does not have them says so
+   * instead of showing a zero it cannot prove.
+   */
+  counters?: MerchantProfileCounters | null;
+  /** `MerchantProfile` account key; used only for Explorer links. */
+  accountRef?: string | null;
+  /** Owner key the profile belongs to; the verifier derives the PDA from it. */
+  ownerRef?: string | null;
+};
+
+/**
+ * The `MerchantProfile` counters, exactly as the account carries them. No PII:
+ * numbers, booleans and salted hashes only.
+ */
+export type MerchantProfileCounters = {
+  onTimePayments: number;
+  latePayments: number;
+  closedPacts: number;
+  defaults: number;
+  confirmedDeliveries: number;
+  disputesOpened: number;
+  disputesLost: number;
+  poCount: number;
+  frozen: boolean;
+  locked: boolean;
+  kycAttested: boolean;
+  tier: number;
+  /** `MerchantProfile.verification`: `kyb` for a business, `kyc` for a person. */
+  verification: "kyb" | "kyc";
+  verificationHashHex: string;
+  historyHashHex: string;
+  expiresAtUnix: number;
+  incomeSourceLabel: string;
+  attestedIncomeBaseUnits: string;
+  kind: BorrowerKind;
+};
+
+/** One underwriting input row on `/profile`: value, effect and its proof. */
+export type ProfileAnalysisFactor = {
+  id: string;
+  label: string;
+  value: string;
+  effect: string;
+  /** Text of the proof link, or of the honest "no proof" note. */
+  proofLabel: string;
+  proofHref: string | null;
+  proofNote: string | null;
+  tone: "neutral" | "ok" | "warn" | "alert";
+};
+
+/**
+ * Everything `/profile` renders above the verifier (spec 011 §4 B). Built by the
+ * server from the adapter, so the client component never guesses a number.
+ */
+export type ProfileAnalysisView = {
+  borrowerLabel: string;
+  personaNote: string;
+  kindLabel: string;
+  level: number;
+  limitBaseUnits: string;
+  lineState: "activa" | "congelada" | "bloqueada";
+  counters: MerchantProfileCounters | null;
+  factors: ProfileAnalysisFactor[];
+  /** `Config.level_limits`, index = level; `null` when Config was not read. */
+  levelLimitsBaseUnits: string[] | null;
+  configHref: string | null;
+  profileHref: string | null;
+  /** Owner key for the browser verifier; `null` when the mode cannot know it. */
+  ownerRef: string | null;
+  screeningLabel: string;
 };
 
 export type FunderProfileView = {

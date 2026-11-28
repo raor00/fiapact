@@ -24,6 +24,7 @@ import type {
   DailyCloseView,
   InventoryRow,
   Listing,
+  MerchantProfileCounters,
   MoneyTrailLeg,
   OrderState,
   PactDetail,
@@ -341,6 +342,53 @@ export function toRestockPolicy(account: RestockPolicyAccount, reserveBaseUnits:
   };
 }
 
+export function incomeSourceLabel(incomeSource: MerchantProfileAccount["incomeSource"]): string {
+  return {
+    posHistory: "Historial de ventas del punto de venta",
+    paymentLinkHistory: "Historial de enlaces de cobro",
+    salesRecords: "Registros de ventas del negocio",
+    paymentStatements: "Estados de cuenta de cobro",
+    payroll: "Ingreso por nómina",
+    recurringTransfers: "Transferencias recurrentes",
+  }[incomeSource];
+}
+
+/**
+ * `MerchantProfile` -> the counters the level ladder and `/profile` render
+ * (spec 011 §7). Pure mapping: no RPC and no extra reads, everything comes from
+ * the account the adapter already fetched.
+ */
+export function toMerchantProfileCounters(
+  account: MerchantProfileAccount,
+): MerchantProfileCounters {
+  return {
+    onTimePayments: account.onTimePayments,
+    latePayments: account.latePayments,
+    closedPacts: account.closedPacts,
+    defaults: account.defaults,
+    confirmedDeliveries: account.confirmedDeliveries,
+    disputesOpened: account.disputesOpened,
+    disputesLost: account.disputesLost,
+    poCount: account.poCount,
+    frozen: account.frozen,
+    locked: account.locked,
+    kycAttested: account.kycAttested,
+    tier: account.tier,
+    verification: account.verification === "kyc" ? "kyc" : "kyb",
+    verificationHashHex: BYTES(account.verificationHash),
+    historyHashHex: BYTES(account.historyHash),
+    expiresAtUnix: account.expiresAt,
+    incomeSourceLabel: incomeSourceLabel(account.incomeSource),
+    attestedIncomeBaseUnits: account.attestedIncome.toString(),
+    kind:
+      account.kind === "entrepreneur"
+        ? "Entrepreneur"
+        : account.kind === "individual"
+          ? "Individual"
+          : "Merchant",
+  };
+}
+
 export function toBorrowerProfile(input: {
   merchant: MerchantProfileAccount | null;
   address: string | null;
@@ -358,20 +406,16 @@ export function toBorrowerProfile(input: {
     limitBaseUnits:
       input.merchant?.limit.toString() ?? input.levelUp?.limitBaseUnits ?? "0",
     incomeSource: input.merchant
-      ? {
-          posHistory: "Historial de ventas del punto de venta",
-          paymentLinkHistory: "Historial de enlaces de cobro",
-          salesRecords: "Registros de ventas del negocio",
-          paymentStatements: "Estados de cuenta de cobro",
-          payroll: "Ingreso por nómina",
-          recurringTransfers: "Transferencias recurrentes",
-        }[input.merchant.incomeSource]
+      ? incomeSourceLabel(input.merchant.incomeSource)
       : "Sin perfil atestiguado todavía",
     onHandQty: input.onHandQty,
     repaidBaseUnits: input.repaidBaseUnits,
     outstandingBaseUnits: input.outstandingBaseUnits,
     levelUp: input.levelUp,
     personaNote: "Cuenta del clúster: sin datos personales, solo indicadores.",
+    counters: input.merchant ? toMerchantProfileCounters(input.merchant) : null,
+    accountRef: input.address,
+    ownerRef: input.merchant?.owner ?? input.address,
   };
 }
 

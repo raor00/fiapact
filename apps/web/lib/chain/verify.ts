@@ -27,6 +27,7 @@ import type {
   IntegrityReport,
   PurchaseOrderView,
 } from "./types";
+import { base58ToHex } from "../profile-level/base58";
 
 /* ---------------------------------------------------------------- hashing --- */
 
@@ -96,8 +97,15 @@ const FIXTURE_LISTING_KEYS: Record<string, string> = {
 export function listingKeyHexFor(listingRef: string): string {
   const known = FIXTURE_LISTING_KEYS[listingRef];
   if (known) return known;
-  // Unknown listings fail closed rather than producing a false COINCIDE.
-  throw new Error(`no listing key for ${listingRef}`);
+  // Live mode passes the on-chain `Listing` key (base58), which the fixture
+  // table cannot know. Decode it to the 32 raw bytes the preimage needs; a slug
+  // that is neither a fixture nor a valid 32-byte key still fails closed rather
+  // than producing a false COINCIDE (spec 011 §7).
+  try {
+    return base58ToHex(listingRef);
+  } catch {
+    throw new Error(`no listing key for ${listingRef}`);
+  }
 }
 
 export async function computeLinesHash(
@@ -126,9 +134,12 @@ export type LevelReplay = {
   transitions: { fromLevel: number; toLevel: number }[];
   tracedEvents: number;
   /**
-   * Checks the ledger could not evidence. Today the committed `DayClosed` event
-   * carries no `on_time`, so a live late-close check cannot be proven from events
-   * alone; the proof says so instead of assuming the good case.
+   * Checks the ledger could not evidence on its own. Two honest entries exist:
+   *  - `PactEvaluated` carries no `eligible` field, so eligibility is *derived*
+   *    from the corroborating events instead of being read from it;
+   *  - a `DayClosed` payload without `on_time` cannot classify that close.
+   * Since 722ef75 the committed event does publish `on_time`, so the second
+   * entry only appears for a payload decoded from an older layout.
    */
   unobservableChecks: string[];
 };
@@ -178,8 +189,13 @@ export function replayLevel(events: AuditEvent[], initialLevel = 1, maxLevel = 5
       }
       case "DayClosed": {
         traced += 1;
+        // 722ef75: `DayClosed` publishes `on_time`, so a late close IS observable
+        // from the event. The account counters below stay as the second, fully
+        // independent source; neither one overrides the other.
         if (facts.onTime === undefined) {
-          unobservable.add("cierre atrasado: el evento DayClosed no publica on_time");
+          unobservable.add(
+            "cierre del día: el evento leído no trae on_time, así que ese cierre no se puede clasificar",
+          );
         } else if (pactRef && facts.onTime === false) {
           lateCloses.add(pactRef);
         }
@@ -199,6 +215,11 @@ export function replayLevel(events: AuditEvent[], initialLevel = 1, maxLevel = 5
           if (lostDisputes.has(pactRef)) reasons.push("disputa perdida");
         }
         const derived = reasons.length === 0;
+        // The committed event has no `eligible` field: eligibility is derived, and
+        // the disclosure below says so instead of pretending the event proves it.
+        unobservable.add(
+          "evaluación: el evento PactEvaluated no publica eligible; la elegibilidad se reconstruye desde la liberación por confirmación, el cierre a tiempo y las disputas",
+        );
         const allowed = facts.eligible === undefined ? derived : facts.eligible && derived;
         if (allowed) {
           eligible += 1;

@@ -909,6 +909,34 @@ export const BORROWER_PROFILE: BorrowerProfileView = {
     limitBaseUnits: CAST.borrower.limitBaseUnits,
   },
   personaNote: "Negocio ficticio del piloto; datos de prueba.",
+  /**
+   * Fixture counters (spec 011 §7): the same fields `MerchantProfile` carries,
+   * shaped so the level ladder and the underwriting table render in fixture mode
+   * without pretending they came from an account.
+   */
+  counters: {
+    onTimePayments: 1,
+    latePayments: 0,
+    closedPacts: 1,
+    defaults: 0,
+    confirmedDeliveries: 1,
+    disputesOpened: 0,
+    disputesLost: 0,
+    poCount: 2,
+    frozen: false,
+    locked: false,
+    kycAttested: true,
+    tier: 1,
+    verification: "kyb",
+    verificationHashHex: "5c1e7a04b9d3f6812c4a05e7f9b1d3c6a8e204f7b5d9c1e3a7f04b6d8c2e1a95",
+    historyHashHex: "b7d04e6a1c3f58192e0a7c4b6d8f1a35c9e7b0d2f4681a3c5e7b9d0f2a4c6815",
+    expiresAtUnix: 0,
+    incomeSourceLabel: CAST.borrower.incomeSource,
+    attestedIncomeBaseUnits: "0",
+    kind: "Merchant",
+  },
+  accountRef: CAST.borrower.accountRef,
+  ownerRef: CAST.borrower.accountRef,
 };
 
 export const FUNDER_PROFILE: FunderProfileView = {
