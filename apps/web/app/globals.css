@@ -503,7 +503,7 @@ hr {
 }
 
 .grid-2 {
-  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
 }
 
 .grid-3 {
@@ -518,6 +518,9 @@ hr {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  /* Flex/grid children default to min-width:auto, which lets wide nowrap
+     content push the whole page past a 320px viewport. */
+  min-width: 0;
 }
 
 .row {
@@ -579,6 +582,14 @@ hr {
   background: var(--fg);
   color: var(--bg);
   font-weight: 700;
+}
+
+/* A long nowrap label is wider than a narrow phone's content box, so it must
+   wrap instead of forcing horizontal scroll. Disclosures stay fully visible. */
+@media (max-width: 420px) {
+  .pill {
+    white-space: normal;
+  }
 }
 
 .notice {
