@@ -1,0 +1,500 @@
+/*
+ * Coco WebView lane, scoped styles (spec 008 §4, §8).
+ *
+ * Mobile-first by construction: the single-column reading order is the only
+ * layout below 720px, and the wider view only adds a second column — it never
+ * changes what the screen says. Built from the shared tokens in app/globals.css
+ * (warm ink, hairline rules, one brass signal, green strictly as a state), with
+ * transform/opacity motion and a `prefers-reduced-motion` opt-out.
+ *
+ * Touch targets are 44px minimum everywhere; nothing here is smaller than a
+ * fingertip. Nothing is wider than its container at 390px: no fixed widths, no
+ * horizontal scrollers, `min-width: 0` on every grid child that holds text.
+ */
+
+.shell {
+  --coco-max: 560px;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px) saturate(120%);
+  border-bottom: 1px solid var(--line);
+}
+
+.headerInner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  width: 100%;
+  max-width: var(--coco-max);
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+
+.wordmark {
+  font-size: var(--step-0);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.wordmark:hover {
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.wordmarkSub {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.navDesktop {
+  display: none;
+}
+
+.pilotBar {
+  display: block;
+  margin: 0;
+  padding: 8px var(--space-4);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  line-height: 1.5;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--signal);
+  background: #060606;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+}
+
+.main {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: var(--coco-max);
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-4) calc(var(--space-8) + 76px);
+  min-width: 0;
+}
+
+/* --------------------------------------------------------------- pieces --- */
+
+.stack {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.intro {
+  margin: 0 0 var(--space-1);
+  color: var(--fg-muted);
+  font-size: var(--step--1);
+  max-width: 60ch;
+}
+
+.title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--step-2);
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--step--1);
+}
+
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: var(--space-4);
+  min-width: 0;
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+  min-width: 0;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: var(--step-0);
+  font-weight: 650;
+  min-width: 0;
+}
+
+.amount {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--step-2);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  margin: var(--space-1) 0;
+}
+
+.amountSmall {
+  font-family: var(--font-mono);
+  font-size: var(--step-0);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+  word-break: break-word;
+}
+
+.fieldLabel {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+  margin-bottom: 2px;
+}
+
+.noteText {
+  margin: 0;
+  font-size: var(--step--1);
+  color: var(--fg-muted);
+}
+
+/* ---------------------------------------------------------- beneficiary --- */
+
+.beneficiary {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  padding: var(--space-3);
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.beneficiaryRow {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.beneficiaryValue {
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  color: var(--fg);
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+/* -------------------------------------------------------------- actions --- */
+
+.actions {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.cta {
+  min-height: 44px;
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  white-space: normal;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.ctaLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--fg);
+  font-size: var(--step--1);
+  text-decoration: none;
+}
+
+.ctaLink:hover {
+  background: var(--surface-2);
+  color: var(--fg);
+  text-decoration: none;
+  border-color: var(--fg-muted);
+}
+
+.blocked {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line));
+  border-left: 2px solid var(--warn);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--warn-bg);
+  color: var(--fg);
+  font-size: var(--step--1);
+}
+
+/* -------------------------------------------------------------- receipt --- */
+
+.receipt {
+  margin-top: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--state-ok) 40%, var(--line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--state-ok) 6%, var(--surface));
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+  animation: settleIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  min-width: 0;
+}
+
+.receiptHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.receiptTitle {
+  margin: 0;
+  font-size: var(--step-0);
+  font-weight: 650;
+}
+
+.receiptRows {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.receiptRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-3);
+  justify-content: space-between;
+  align-items: baseline;
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-2);
+  min-width: 0;
+}
+
+.receiptRow dt {
+  color: var(--fg-muted);
+  font-size: var(--step--1);
+}
+
+.receiptRow dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  color: var(--fg);
+  word-break: break-word;
+  min-width: 0;
+}
+
+@keyframes settleIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* -------------------------------------------------------------- surfaces --- */
+
+.tiles {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+@media (min-width: 420px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tile {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  padding: var(--space-3);
+  min-height: 44px;
+  min-width: 0;
+  color: var(--fg);
+  text-decoration: none;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.tile:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.tileLabel {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+}
+
+.tileTitle {
+  font-size: var(--step-0);
+  font-weight: 650;
+}
+
+.tileNote {
+  font-size: var(--step--1);
+  color: var(--fg-muted);
+}
+
+.empty {
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  padding: var(--space-5) var(--space-4);
+  text-align: center;
+  color: var(--fg-muted);
+  font-size: var(--step--1);
+}
+
+.emptyTitle {
+  display: block;
+  margin-bottom: var(--space-2);
+  color: var(--fg);
+  font-size: var(--step-0);
+  font-weight: 650;
+}
+
+.rows {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-3);
+  justify-content: space-between;
+  align-items: baseline;
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-2);
+  min-width: 0;
+}
+
+.row dt {
+  color: var(--fg-muted);
+  font-size: var(--step--1);
+  min-width: 0;
+}
+
+.row dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------- bottom nav --- */
+
+.bottomNav {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  padding: 4px var(--space-2) calc(4px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  backdrop-filter: blur(10px) saturate(120%);
+  border-top: 1px solid var(--line);
+}
+
+.bottomLink {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  color: var(--fg-muted);
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  text-align: center;
+  min-width: 0;
+}
+
+.bottomLink:hover {
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.bottomLink[aria-current="page"] {
+  color: var(--fg);
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+@media (min-width: 720px) {
+  .navDesktop {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+  }
+
+  .bottomNav {
+    display: none;
+  }
+
+  .main {
+    padding-bottom: var(--space-8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .receipt {
+    animation: none;
+  }
+
+  .tile,
+  .ctaLink {
+    transition: none;
+  }
+}
