@@ -470,6 +470,38 @@ pub struct MarketConfig {
 /// Maximum order lines the MVP accepts (spec 003 §5.1).
 pub const MAX_ORDER_LINES: u8 = 4;
 
+/// KYB record for a supplier in the catalog (spec 003 §5.2). Hashes only, no PII.
+///
+/// Seeds: `["supplier", owner]`
+#[account]
+#[derive(InitSpace)]
+pub struct SupplierProfile {
+    /// Supplier's signing wallet.
+    pub owner: Pubkey,
+    /// Supplier's token account on `Config.usdc_mint`: the only release target.
+    pub settlement: Pubkey,
+    /// Compliance authority that attested this supplier.
+    pub attestor: Pubkey,
+    /// SHA-256 of the KYB file, salted.
+    pub verification_hash: [u8; 32],
+    /// SHA-256 of the sanctions/PEP/wallet screening record.
+    pub screening_hash: [u8; 32],
+    /// Flag only: true after the off-chain KYB passed.
+    pub kyb_attested: bool,
+    pub category: SupplierCategory,
+    pub status: SupplierStatus,
+    pub orders_released: u32,
+    pub orders_refunded_not_shipped: u32,
+    pub cancellations: u32,
+    pub disputes_against: u32,
+    pub disputes_lost: u32,
+    /// Next listing index seed (spec 003 §5.3).
+    pub listing_count: u16,
+    /// KYB expiry, unix seconds.
+    pub expires_at: i64,
+    pub bump: u8,
+}
+
 #[cfg(test)]
 mod enum_index_tests {
     //! Enum indexes are append-only (spec 003 §5). These assertions are the guard:

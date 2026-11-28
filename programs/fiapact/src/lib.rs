@@ -153,6 +153,83 @@ pub mod fiapact {
         Ok(())
     }
 
+    /// Attest a supplier for the catalog (spec 003 §5.2 and §7 row 16, G12).
+    ///
+    /// Signers: `attestor`, restricted to `Config.compliance_authority`.
+    /// Hashes only: the KYB file and the screening record never reach the chain.
+    /// `settlement` is the account every later release may pay, so it is fixed here.
+    pub fn register_supplier(
+        ctx: Context<RegisterSupplier>,
+        args: RegisterSupplierArgs,
+    ) -> Result<()> {
+        require!(
+            args.supplier_owner != Pubkey::default(),
+            FiapactError::InvalidPubkey
+        );
+        require!(
+            args.settlement != Pubkey::default(),
+            FiapactError::InvalidPubkey
+        );
+
+        let now = Clock::get()?.unix_timestamp;
+        require!(args.expires_at > now, FiapactError::InvalidExpiry);
+
+        let attestor = ctx.accounts.attestor.key();
+
+        let supplier = &mut ctx.accounts.supplier_profile;
+        supplier.owner = args.supplier_owner;
+        supplier.settlement = args.settlement;
+        supplier.attestor = attestor;
+        supplier.verification_hash = args.verification_hash;
+        supplier.screening_hash = args.screening_hash;
+        supplier.kyb_attested = true;
+        supplier.category = args.category;
+        supplier.status = SupplierStatus::Active;
+        supplier.orders_released = 0;
+        supplier.orders_refunded_not_shipped = 0;
+        supplier.cancellations = 0;
+        supplier.disputes_against = 0;
+        supplier.disputes_lost = 0;
+        supplier.listing_count = 0;
+        supplier.expires_at = args.expires_at;
+        supplier.bump = ctx.bumps.supplier_profile;
+
+        emit!(SupplierRegistered {
+            supplier: args.supplier_owner,
+            category: args.category as u8,
+            verification_hash: args.verification_hash,
+            screening_hash: args.screening_hash,
+            expires_at: args.expires_at,
+            at: now,
+        });
+
+        Ok(())
+    }
+
+    /// Freeze, re-activate or offboard a supplier (spec 003 §7 row 17, G12).
+    ///
+    /// Signers: `Config.compliance_authority`. `Offboarded` is terminal for new
+    /// orders; existing orders keep their own state machine.
+    pub fn set_supplier_status(
+        ctx: Context<SetSupplierStatus>,
+        status: SupplierStatus,
+        reason_code: u8,
+    ) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let supplier = &mut ctx.accounts.supplier_profile;
+        supplier.status = status;
+
+        emit!(SupplierStatusChanged {
+            supplier: supplier.owner,
+            status: status as u8,
+            reason_code,
+            by: ctx.accounts.attestor.key(),
+            at: now,
+        });
+
+        Ok(())
+    }
+
     /// Issue the merchant KYB attestation: creates `MerchantProfile` and the
     /// portable `Score` in one instruction.
     ///
@@ -1154,6 +1231,21 @@ pub struct RegisterMerchantArgs {
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
+pub struct RegisterSupplierArgs {
+    /// Supplier's signing wallet and profile owner.
+    pub supplier_owner: Pubkey,
+    /// Supplier's token account on `Config.usdc_mint`: the only release target.
+    pub settlement: Pubkey,
+    /// SHA-256 of the KYB file, salted. No PII.
+    pub verification_hash: [u8; 32],
+    /// SHA-256 of the sanctions/PEP/wallet screening record.
+    pub screening_hash: [u8; 32],
+    pub category: SupplierCategory,
+    /// KYB expiry, unix seconds. Must be in the future.
+    pub expires_at: i64,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct RegisterFunderArgs {
     /// Funder wallet that will sign `fund_pact`.
     pub funder_owner: Pubkey,
@@ -1326,6 +1418,45 @@ pub struct RegisterFunder<'info> {
     pub funder_profile: Account<'info, FunderProfile>,
 
     pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+#[instruction(args: RegisterSupplierArgs)]
+pub struct RegisterSupplier<'info> {
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    /// Pilot rule: only the compliance authority may attest a supplier.
+    #[account(
+        mut,
+        constraint = attestor.key() == config.compliance_authority @ FiapactError::UnauthorizedCompliance,
+    )]
+    pub attestor: Signer<'info>,
+
+    #[account(
+        init,
+        payer = attestor,
+        space = 8 + SupplierProfile::INIT_SPACE,
+        seeds = [b"supplier", args.supplier_owner.as_ref()],
+        bump,
+    )]
+    pub supplier_profile: Account<'info, SupplierProfile>,
+
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct SetSupplierStatus<'info> {
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    #[account(
+        constraint = attestor.key() == config.compliance_authority @ FiapactError::UnauthorizedCompliance,
+    )]
+    pub attestor: Signer<'info>,
+
+    #[account(mut)]
+    pub supplier_profile: Account<'info, SupplierProfile>,
 }
 
 #[derive(Accounts)]

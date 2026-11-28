@@ -167,3 +167,24 @@ pub struct ScreeningRecorded {
     pub response_hash: [u8; 32],
     pub at: i64,
 }
+
+/// v5 (spec 003 §12, event 18): a supplier was attested. Hashes only, no PII.
+#[event]
+pub struct SupplierRegistered {
+    pub supplier: Pubkey,
+    pub category: u8,
+    pub verification_hash: [u8; 32],
+    pub screening_hash: [u8; 32],
+    pub expires_at: i64,
+    pub at: i64,
+}
+
+/// v5 (spec 003 §12, event 19): the officer changed a supplier status.
+#[event]
+pub struct SupplierStatusChanged {
+    pub supplier: Pubkey,
+    pub status: u8,
+    pub reason_code: u8,
+    pub by: Pubkey,
+    pub at: i64,
+}

@@ -132,6 +132,60 @@ const MAX_ORDER_LINES = 4;
 const marketConfigPda = () =>
   PublicKey.findProgramAddressSync([Buffer.from("market-config")], PROGRAM_ID)[0];
 
+const supplierPda = (owner: PublicKey) =>
+  PublicKey.findProgramAddressSync(
+    [Buffer.from("supplier"), owner.toBuffer()],
+    PROGRAM_ID,
+  )[0];
+
+const registerSupplierIx = (args: {
+  attestor: PublicKey;
+  supplierOwner: PublicKey;
+  settlement: PublicKey;
+  verificationHash: Uint8Array;
+  screeningHash: Uint8Array;
+  category: number;
+  expiresAt: bigint;
+}) =>
+  new TransactionInstruction({
+    programId: PROGRAM_ID,
+    keys: [
+      { pubkey: sdk.configPda(PROGRAM_ID)[0], isSigner: false, isWritable: false },
+      { pubkey: args.attestor, isSigner: true, isWritable: true },
+      { pubkey: supplierPda(args.supplierOwner), isSigner: false, isWritable: true },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.concat([
+      disc("register_supplier"),
+      args.supplierOwner.toBuffer(),
+      args.settlement.toBuffer(),
+      Buffer.from(args.verificationHash),
+      Buffer.from(args.screeningHash),
+      Buffer.from([args.category]),
+      i64le(args.expiresAt),
+    ]),
+  });
+
+const setSupplierStatusIx = (
+  attestor: PublicKey,
+  supplierOwner: PublicKey,
+  status: number,
+  reasonCode: number,
+) =>
+  new TransactionInstruction({
+    programId: PROGRAM_ID,
+    keys: [
+      { pubkey: sdk.configPda(PROGRAM_ID)[0], isSigner: false, isWritable: false },
+      { pubkey: attestor, isSigner: true, isWritable: false },
+      { pubkey: supplierPda(supplierOwner), isSigner: false, isWritable: true },
+    ],
+    data: Buffer.concat([
+      disc("set_supplier_status"),
+      Buffer.from([status]),
+      Buffer.from([reasonCode]),
+    ]),
+  });
+
 const initializeMarketIx = (
   authority: PublicKey,
   shipWindow: bigint,
@@ -262,6 +316,68 @@ describe("fiapact", () => {
   });
   anchor.setProvider(provider);
   const connection = provider.connection;
+
+/** Minimal raw decode of SupplierProfile (SDK lane has not mirrored it yet). */
+const readSupplierRaw = async (owner: PublicKey) => {
+  const info = await connection.getAccountInfo(supplierPda(owner), "confirmed");
+  if (!info) return null;
+  const d = info.data.subarray(8);
+  let o = 0;
+  const pkAt = () => {
+    const v = new Uint8Array(d.subarray(o, o + 32));
+    o += 32;
+    return v;
+  };
+  const u8 = () => d[o++];
+  const bool = () => d[o++] === 1;
+  const u32v = () => {
+    const v = Buffer.from(d.subarray(o, o + 4)).readUInt32LE(0);
+    o += 4;
+    return v;
+  };
+  const u16v = () => {
+    const v = Buffer.from(d.subarray(o, o + 2)).readUInt16LE(0);
+    o += 2;
+    return v;
+  };
+  const i64v = () => {
+    const v = Buffer.from(d.subarray(o, o + 8)).readBigInt64LE(0);
+    o += 8;
+    return v;
+  };
+  const owner_ = pkAt();
+  const settlement = pkAt();
+  pkAt(); // attestor
+  const verificationHash = pkAt();
+  const screeningHash = pkAt();
+  const kybAttested = bool();
+  const category = u8();
+  const status = u8();
+  const ordersReleased = u32v();
+  const ordersRefunded = u32v();
+  const cancellations = u32v();
+  const disputesAgainst = u32v();
+  const disputesLost = u32v();
+  const listingCount = u16v();
+  const expiresAt = i64v();
+  return {
+    owner: owner_,
+    settlement,
+    verificationHash,
+    screeningHash,
+    kybAttested,
+    category,
+    status,
+    ordersReleased,
+    ordersRefunded,
+    cancellations,
+    disputesAgainst,
+    disputesLost,
+    listingCount,
+    expiresAt,
+  };
+};
+
 
 /** Raw read + minimal decode of Config (layout changed in Phase 1.2). */
 const readConfigRaw = async () => {
@@ -655,6 +771,63 @@ const readProfileRaw = async (owner: PublicKey) => {
       ),
       "already in use",
     );
+  });
+
+  it("register_supplier attests a catalog supplier with hashes only", async () => {
+    const aurora = Keypair.generate();
+    await airdrop(aurora);
+    const auroraSettlement = await getOrCreateAssociatedTokenAccount(
+      connection,
+      governance,
+      usdcMint,
+      aurora.publicKey,
+    );
+    await send(
+      registerSupplierIx({
+        attestor: compliance.publicKey,
+        supplierOwner: aurora.publicKey,
+        settlement: auroraSettlement.address,
+        verificationHash: Buffer.alloc(32, 41),
+        screeningHash: Buffer.alloc(32, 42),
+        category: 0, // Accessories: Distribuidora Aurora, fictional
+        expiresAt: BigInt(Math.floor(Date.now() / 1000) + 86_400 * 30),
+      }),
+      compliance,
+    );
+
+    const profile = await readSupplierRaw(aurora.publicKey);
+    assert.isNotNull(profile);
+    assert.equal(new PublicKey(profile!.settlement).toBase58(), auroraSettlement.address.toBase58());
+    assert.isTrue(profile!.kybAttested);
+    assert.equal(profile!.status, 0, "Active");
+    assert.equal(profile!.listingCount, 0);
+    assert.deepEqual(Buffer.from(profile!.verificationHash), Buffer.alloc(32, 41));
+
+    // Only the compliance authority may attest.
+    const otra = Keypair.generate();
+    await expectFailure(
+      send(
+        registerSupplierIx({
+          attestor: merchant.publicKey,
+          supplierOwner: otra.publicKey,
+          settlement: auroraSettlement.address,
+          verificationHash: Buffer.alloc(32, 43),
+          screeningHash: Buffer.alloc(32, 44),
+          category: 2,
+          expiresAt: BigInt(Math.floor(Date.now() / 1000) + 86_400),
+        }),
+        merchant,
+      ),
+      "UnauthorizedCompliance",
+    );
+
+    // Freezing a supplier is the officer's call and is recorded.
+    await send(
+      setSupplierStatusIx(compliance.publicKey, aurora.publicKey, 1, 7),
+      compliance,
+    );
+    const frozen = await readSupplierRaw(aurora.publicKey);
+    assert.equal(frozen!.status, 1, "Frozen");
   });
 
   it("register_merchant stores the profile, the score and the cap", async () => {
