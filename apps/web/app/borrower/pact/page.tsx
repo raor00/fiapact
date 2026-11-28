@@ -2,6 +2,7 @@
  * /borrower/pact — delivery custody and confirmation (spec 004 §3.1 B3).
  */
 
+import Link from "next/link";
 import { getChainAdapter } from "../../../lib/chain/adapter";
 import { PactPanel } from "./pact-panel";
 
@@ -24,9 +25,18 @@ export default async function BorrowerPactPage() {
 
   if (!detail) {
     return (
-      <p className="notice notice-warn">
-        Todavía no tienes un Pact activo. Cuando pidas algo del catálogo aparece aquí.
-      </p>
+      <section className="card" aria-labelledby="sin-pact">
+        <h1 id="sin-pact" style={{ fontSize: "var(--step-2)" }}>
+          Todavía no tienes un Pact activo
+        </h1>
+        <p>
+          Cuando pidas algo del catálogo, el pedido aparece aquí con su estado, sus plazos y lo que
+          falta por devolver.
+        </p>
+        <Link className="button" href="/borrower/catalog">
+          Comprar para vender
+        </Link>
+      </section>
     );
   }
 

@@ -141,8 +141,6 @@ export function ProfileTabs({ profile, screenOnly }: Props) {
         <dl className="kv" style={{ marginTop: "var(--space-4)" }}>
           <dt>Cómo se comprobó tu ingreso</dt>
           <dd>{profile.incomeSource}</dd>
-          <dt>Unidades en tu estante</dt>
-          <dd>{profile.onHandQty} unidades disponibles para vender</dd>
         </dl>
       </section>
 
