@@ -1404,6 +1404,16 @@ legend {
   filter: none;
 }
 
+/*
+ * Belt and braces: the travelling packet is hidden by CSS whenever the OS asks
+ * for reduced motion, so it never depends on the client hook having hydrated.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .rail-packet-anim {
+    display: none;
+  }
+}
+
 .rail-stops {
   list-style: none;
   margin: 0;

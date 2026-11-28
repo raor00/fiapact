@@ -78,7 +78,7 @@ export function CapitalRail({ stops, caption }: { stops: RailStop[]; caption?: s
         <line x1="3" y1="0" x2="3" y2="100" className="rail-track" />
         {!reduced ? (
           <motion.rect
-            className="rail-packet"
+            className="rail-packet rail-packet-anim"
             x="1"
             width="4"
             height="10"
