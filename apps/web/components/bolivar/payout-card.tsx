@@ -1,19 +1,20 @@
 "use client";
 
 /**
- * The "Cobrar en bolívares" card (spec 014 §2, §4).
+ * The "Cobrar en bolívares" card (spec 014 §2, §4; corrected by 014a B-03/B-05/B-06).
  *
  * One released order, one payout, four honest steps: cotizar → enviar → esperar la
- * confirmación → liquidado. The card never invents a state: it renders exactly the
- * intent the route returned, and the green label exists only for `settled`.
+ * confirmación → liquidado. The card renders exactly the intent the route returned
+ * and nothing else, so it cannot invent an amount, a state or a settlement.
  *
- * Two behaviours worth naming:
- *  - in pilot mode (no key) the quote button is disabled and says why. The card is
- *    a real card with a real explanation, not a broken button;
- *  - while the intent is `submitted` the card re-reads the status on a slow poll,
- *    because the outcome arrives by webhook and this demo may have no public HTTPS
- *    receiver registered. The sandbox resolve button is the documented way to close
- *    it by hand.
+ * What this component deliberately does NOT send: an amount, an order state or a
+ * destination. The body is `{action, orderRef}`; the server reads the order and the
+ * supplier from the chain adapter (refutation B-05). The `usdBaseUnits` prop is a
+ * display hint for the pre-quote state only.
+ *
+ * `unknown` is parked, never retried: the card offers only "Ver el estado", because
+ * the network may already have paid. `reversed` and `failed` may be quoted again —
+ * those outcomes moved no bolívares to the supplier.
  *
  * All visible text comes from `lib/rails/bolivar/copy.ts`.
  */
@@ -37,6 +38,7 @@ import {
   beneficiaryLine,
   intentHeadline,
   intentTone,
+  settlementReferenceLine,
 } from "../../lib/rails/bolivar/copy";
 import { formatBsMinor } from "../../lib/rails/bolivar/amounts";
 import type { BolivarPayoutIntent } from "../../lib/rails/bolivar/types";
@@ -44,12 +46,12 @@ import type { BolivarPayoutIntent } from "../../lib/rails/bolivar/types";
 type Props = {
   /** Solana order code the released escrow belongs to. */
   orderRef: string;
-  /** Integer USDC base units released to the supplier. */
+  /** Display hint only: the server re-reads the released amount from the chain. */
   usdBaseUnits: string;
   /**
-   * Resolved on the server from `BOLIVAR_CONNECT_*`; never a key, only the mode.
-   * It is the starting value: the route's answer is authoritative and replaces it,
-   * so a page pre-rendered without the key cannot lie once the key exists.
+   * Resolved on the server from `BOLIVAR_CONNECT_*`; never a key, only the mode. It
+   * is the starting value: the route's answer is authoritative and replaces it, so a
+   * page pre-rendered without the key cannot lie once the key exists.
    */
   mode: "piloto" | "sandbox";
 };
@@ -90,16 +92,11 @@ export function BolivarPayoutCard({ orderRef, usdBaseUnits, mode: initialMode }:
         const response = await fetch("/api/bolivar/payout", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            action,
-            orderRef,
-            usdBaseUnits,
-            orderState: "Released",
-          }),
+          // Action and order only. The server owns the amount, the state and the
+          // destination; anything else sent here is ignored by construction.
+          body: JSON.stringify({ action, orderRef }),
         });
         const answer = (await response.json()) as RouteAnswer;
-        // The route knows the mode from the server environment; the prop may be a
-        // build-time snapshot. Trust the route, never the stale prop.
         if (answer.mode === "piloto" || answer.mode === "sandbox") setMode(answer.mode);
         if (answer.intent !== undefined && answer.intent !== null) setIntent(answer.intent);
         setNotes(Array.isArray(answer.notes) ? answer.notes : []);
@@ -110,13 +107,14 @@ export function BolivarPayoutCard({ orderRef, usdBaseUnits, mode: initialMode }:
         setBusy(false);
       }
     },
-    [orderRef, usdBaseUnits],
+    [orderRef],
   );
 
-  // The outcome is asynchronous by contract, so a submitted payout is re-read a few
-  // times. The poll stops on any terminal state and does not retry a failure.
+  // The outcome is asynchronous by contract, so a submitted or unknown payout is
+  // re-read a few times. The poll stops on any terminal state and never re-sends a
+  // payout: it only reads.
   useEffect(() => {
-    if (intent === null || intent.state !== "submitted") {
+    if (intent === null || (intent.state !== "submitted" && intent.state !== "unknown")) {
       pollAttempts.current = 0;
       return;
     }
@@ -133,12 +131,15 @@ export function BolivarPayoutCard({ orderRef, usdBaseUnits, mode: initialMode }:
   }, [intent, run]);
 
   const state = intent?.state ?? "draft";
-  // Quoting is free and, in pilot mode, answers on screen without leaving the app:
-  // the button stays usable so the card can explain itself instead of going dead.
-  const canQuote = state === "draft" || state === "failed" || state === "quoted";
+  // Quoting is free and, in pilot mode, answers on screen without leaving the app.
+  const canQuote = state === "draft" || state === "quoted" || state === "failed" || state === "reversed";
   const canPayout = mode === "sandbox" && state === "quoted";
-  const canRefresh = mode === "sandbox" && state === "submitted" && intent?.paymentId != null;
+  const canRefresh =
+    mode === "sandbox" &&
+    (state === "submitted" || state === "unknown") &&
+    intent?.paymentId != null;
   const canResolve = canRefresh;
+  const referenceLine = intent === null ? null : settlementReferenceLine(intent);
 
   return (
     <article className="card" aria-labelledby={`bolivar-${orderRef}`}>
@@ -164,9 +165,17 @@ export function BolivarPayoutCard({ orderRef, usdBaseUnits, mode: initialMode }:
       <dl className="kv">
         <dt>Monto liberado</dt>
         <dd>
-          {intent?.deliverBsMinor != null
-            ? formatBsMinor(intent.deliverBsMinor)
-            : "Se calcula al cotizar, con la tasa del momento."}
+          {intent?.deliverBsMinor != null ? (
+            formatBsMinor(intent.deliverBsMinor)
+          ) : (
+            <>
+              Se calcula al cotizar, con la tasa del momento.
+              <div className="tiny muted">
+                Verificado en la cadena para el pedido <span className="mono">{orderRef}</span>
+                {usdBaseUnits !== "" ? " · monto en dólares digitales de prueba" : ""}.
+              </div>
+            </>
+          )}
         </dd>
         <dt>{BENEFICIARY_LABEL}</dt>
         <dd>
@@ -176,7 +185,7 @@ export function BolivarPayoutCard({ orderRef, usdBaseUnits, mode: initialMode }:
               <div className="tiny muted">{BENEFICIARY_NOTE}</div>
             </>
           ) : (
-            "Se asigna al cotizar: el beneficiario de prueba del proveedor."
+            "Se asigna al cotizar: el destino de prueba del proveedor."
           )}
         </dd>
         <dt>Estado</dt>
@@ -184,6 +193,7 @@ export function BolivarPayoutCard({ orderRef, usdBaseUnits, mode: initialMode }:
           <span className={TONE_CLASS[intent === null ? "neutral" : intentTone(intent)]}>
             {intent === null ? "Sin cotizar todavía" : intentHeadline(intent)}
           </span>
+          {referenceLine !== null ? <div className="tiny muted mono">{referenceLine}</div> : null}
         </dd>
       </dl>
 
@@ -215,7 +225,7 @@ export function BolivarPayoutCard({ orderRef, usdBaseUnits, mode: initialMode }:
           disabled={busy || !canQuote}
           aria-disabled={busy || !canQuote}
         >
-          {state === "quoted" || state === "failed" ? RETRY_QUOTE_CTA : QUOTE_CTA}
+          {state === "quoted" || state === "failed" || state === "reversed" ? RETRY_QUOTE_CTA : QUOTE_CTA}
         </button>
         <button
           type="button"
