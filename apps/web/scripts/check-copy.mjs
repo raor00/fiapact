@@ -53,7 +53,12 @@ function walk(dir, out = []) {
 
 const files = [...walk(SCAN_ROOT), ...walk(COMPONENTS_ROOT), ...walk(LIB_ROOT)];
 
-const BORROWER_PREFIX = join("app", "borrower") + sep;
+/**
+ * Borrower-facing trees. `components/dynamic/**` renders the borrower variant of
+ * every spec 009 element (toasts, dock, dialogs, stepper), so the same jargon and
+ * address bans apply there (spec 009 §2 rule 3).
+ */
+const BORROWER_PREFIXES = [join("app", "borrower") + sep, join("components", "dynamic") + sep];
 
 /**
  * Coco WebView surface (spec 008 §8.1, §11 layer 4): the borrower jargon ban and
@@ -69,7 +74,11 @@ const COCO_SHELL_COPY_FILE = join("components", "coco", "copy.ts");
  * the shared action button both render text a borrower reads, so the jargon gate
  * has to cover them too (spec 006 M3).
  */
-const BORROWER_EXTRA_FILES = [join("lib", "borrower-copy.ts"), join("components", "action-button.tsx")];
+const BORROWER_EXTRA_FILES = [
+  join("lib", "borrower-copy.ts"),
+  join("components", "action-button.tsx"),
+  join("lib", "dynamic", "copy-borrower.ts"),
+];
 
 const BORROWER_JARGON = [
   /\bwallet\b/i,
@@ -149,7 +158,9 @@ for (const file of files) {
   const rel = relative(ROOT, file);
   const source = readFileSync(file, "utf8");
   const lines = source.split("\n");
-  const isBorrower = rel.startsWith(BORROWER_PREFIX) || BORROWER_EXTRA_FILES.includes(rel);
+  const isBorrower =
+    BORROWER_PREFIXES.some((prefix) => rel.startsWith(prefix)) ||
+    BORROWER_EXTRA_FILES.includes(rel);
   const isCoco =
     COCO_PREFIXES.some((prefix) => rel.startsWith(prefix)) || COCO_EXTRA_FILES.includes(rel);
 
