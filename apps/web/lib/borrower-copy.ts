@@ -53,3 +53,53 @@ export const RESERVE_LABEL =
 
 /** Agent off confirmation. */
 export const AGENT_OFF_STATE = "Reposición automática apagada. No se hará ningún pedido nuevo.";
+
+/*
+ * Level ladder (spec 011 §4 A). The borrower's own ladder, in plain Spanish:
+ * no network names, no keys, no proofs, no figures beyond the pilot's design
+ * values. It lives here because this file is covered by the jargon and address
+ * gates of `scripts/check-copy.mjs`.
+ */
+
+/** Ladder title, mounted inside Carmen's "negocio" tab only. */
+export const LEVEL_LADDER_TITLE = "Tu camino de niveles";
+
+export const LEVEL_LADDER_SUBTITLE =
+  "Tu nivel sube solo cuando confirmas tus entregas y devuelves a tiempo. Nadie lo negocia ni se compra.";
+
+/** Tag on every figure that is a pilot design value, not a market one. */
+export const LEVEL_DESIGN_TAG = "Valores de diseño";
+
+/** Rung states, in the borrower's words. */
+export const LEVEL_RUNG_ONE = "Inicio verificado";
+export const LEVEL_RUNG_TWO = "Al completar un Pact a tiempo con entrega confirmada";
+export const LEVEL_RUNG_THREE = "Historial constante sin atrasos ni disputas perdidas";
+export const LEVEL_RUNG_TOP = "Por definir (TBD)";
+export const LEVEL_RUNG_TOP_NOTE =
+  "En este piloto repite US$500; condiciones adicionales por definir.";
+
+/** The three rules, as approved. */
+export const LEVEL_RULE_UP =
+  "Cómo subes: confirma que tu mercancía llegó bien, cierra tus ventas a tiempo y devuelve tu Pact completo.";
+export const LEVEL_RULE_FREEZE =
+  "Qué te frena: un cierre atrasado pausa tu línea y detiene el avance hasta ponerte al día.";
+export const LEVEL_RULE_DROP =
+  "Qué te baja: un incumplimiento baja tu nivel en uno y bloquea la línea.";
+
+/** Line-state badges. Unsoftened on purpose. */
+export const LEVEL_BADGE_PAUSED = "Pausado por cierre pendiente";
+export const LEVEL_BADGE_LOCKED = "Línea bloqueada";
+
+/** Counters, in plain words. */
+export const LEVEL_COUNTER_CLOSED = "Pacts pagados completos";
+export const LEVEL_COUNTER_ON_TIME = "Pagos a tiempo";
+export const LEVEL_COUNTER_DELIVERIES = "Entregas confirmadas por ti";
+export const LEVEL_COUNTER_LATE = "Cierres atrasados";
+export const LEVEL_COUNTER_DISPUTES = "Disputas perdidas";
+export const LEVEL_COUNTERS_UNAVAILABLE =
+  "Todavía no pudimos leer tus contadores. Tu nivel es el que ves arriba.";
+
+/** Closing disclosure, exact wording. */
+export const LEVEL_DISCLOSURE =
+  "Los topes son valores de diseño del piloto en dólares digitales de prueba. Personas y negocios ficticios.";
+

@@ -13,6 +13,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { ArrowRightIcon, BagIcon, RouteIcon, ShieldIcon } from "../../components/borrower/icons";
+import { LevelLadder } from "../../components/borrower/level-ladder";
 import styles from "../../components/borrower/borrower.module.css";
 import { Meter, Panel } from "../../components/borrower/ui";
 import { amountAsRatio, formatUsdc } from "../../lib/chain/format";
@@ -189,6 +190,10 @@ export function ProfileTabs({ profile, screenOnly }: Props) {
         >
           {tab === "negocio" ? (
             <>
+              {/* Spec 011 §4 A: the ladder is mounted for Carmen only. Andreína's
+                  panel is a screen-only roadmap and must never show it. */}
+              <LevelLadder profile={profile} />
+
               <div className="row" role="group" aria-label="Atajos de tu cuenta">
                 <Link className={styles.actionTile} href="/borrower/catalog" style={{ flex: "1 1 240px" }}>
                   <span>
