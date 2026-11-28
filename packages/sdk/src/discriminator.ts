@@ -68,8 +68,13 @@ async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
       "fiapact: Web Crypto is unavailable in this runtime; discriminators cannot be derived",
     );
   }
-  // `BufferSource` is a DOM type and this package compiles with lib es2020 only;
-  // `ArrayBufferView` (lib.es5) is the same thing for a Uint8Array.
-  const digest = await subtle.digest("SHA-256", bytes as unknown as ArrayBufferView);
+  // TypeScript 5.7+ narrowed `BufferSource` to ArrayBuffer-backed views, so a
+  // `Uint8Array<ArrayBufferLike>` (which admits `SharedArrayBuffer`) is refused by
+  // `subtle.digest` under a DOM lib config — the SDK's own `lib: es2020` build never
+  // saw it, `apps/web`'s `next build` does. Copying into a fresh `Uint8Array` gives
+  // Web Crypto exactly the ArrayBuffer-backed view it declares, with no cast, in both
+  // configurations. Preimages are a few dozen bytes and every digest is memoised, so
+  // the copy is paid once per name.
+  const digest = await subtle.digest("SHA-256", new Uint8Array(bytes));
   return new Uint8Array(digest);
 }
