@@ -272,6 +272,11 @@ const REQUIRED_COCO_REFERENCES = [
   { file: join("app", "coco", "daily-close", "page.tsx"), token: "DAILY_CLOSE_CTA" },
   { file: join("app", "coco", "checkout", "page.tsx"), token: "CUSTOMER_CHECKOUT_CTA" },
   { file: join("app", "coco", "checkout", "page.tsx"), token: "CocoRailPanel" },
+  // Spec 008 §4.1 / WU-C6: the primary rail is embedded in the real borrower
+  // checkout, not reached through a redirect.
+  { file: join("app", "borrower", "checkout", "checkout-panel.tsx"), token: "CocoCheckoutEmbed" },
+  { file: join("components", "coco", "checkout-embed.tsx"), token: "CUSTOMER_CHECKOUT_PILL" },
+  { file: join("components", "coco", "checkout-embed.tsx"), token: "IN_APP_ONLY_NOTE" },
   { file: join("app", "coco", "daily-close", "page.tsx"), token: "CocoRailPanel" },
   { file: join("components", "coco", "simulated-action.tsx"), token: "SimulationBadge" },
 ];

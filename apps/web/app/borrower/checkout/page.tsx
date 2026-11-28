@@ -1,9 +1,13 @@
 /**
- * /borrower/checkout — charge a sale with QR or declare a Pago Móvil sale
- * (spec 004 §3.1 B4).
+ * /borrower/checkout — charge a sale with QR, declare a Pago Móvil sale, or take
+ * the primary Coco Pago Móvil rail in place (spec 004 §3.1 B4; spec 008 §4.1).
+ *
+ * The Coco case is embedded, never a redirect: the shopkeeper stays in Fiapact
+ * for the whole flow.
  */
 
 import { getChainAdapter } from "../../../lib/chain/adapter";
+import { caracasDateFor } from "../../../lib/rails/coco/simulated-adapter";
 import { CheckoutPanel } from "./checkout-panel";
 
 export const metadata = {
@@ -12,7 +16,11 @@ export const metadata = {
 
 export default async function BorrowerCheckoutPage() {
   const adapter = getChainAdapter();
-  const [listings, pacts] = await Promise.all([adapter.listListings(), adapter.listPacts()]);
+  const [listings, pacts, nowUnix] = await Promise.all([
+    adapter.listListings(),
+    adapter.listPacts(),
+    adapter.now(),
+  ]);
   const active = pacts.find((pact) => pact.pactRef === "1042") ?? pacts[0];
   const detail = active ? await adapter.getPact(active.pactRef) : null;
 
@@ -34,6 +42,7 @@ export default async function BorrowerCheckoutPage() {
         repaidBaseUnits={detail?.repaidBaseUnits ?? "0"}
         onHandQty={detail?.inventory.onHandQty ?? 0}
         pactRef={detail?.summary.pactRef ?? "—"}
+        caracasDate={caracasDateFor(nowUnix)}
       />
     </>
   );

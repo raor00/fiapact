@@ -3,14 +3,20 @@
 /**
  * /borrower/checkout — charge a sale (spec 004 §3.1 B4, §4.1 step 5).
  *
- * Tab A: QR charge. The customer "scan" is a screen simulation, explicitly
- * labelled, and the code is drawn from the sale itself so it is obviously a
- * demo, not something to point a real phone at. Tab B: declared Pago Móvil /
- * cash sale that the daily close settles.
+ * Three tabs, all of them inside Fiapact:
+ *
+ *  - A: QR charge. The customer "scan" is a screen simulation, explicitly
+ *    labelled, and the code is drawn from the sale itself so it is obviously a
+ *    demo, not something to point a real phone at.
+ *  - B: declared Pago Móvil / cash sale that the daily close settles.
+ *  - C: the primary Coco rail (spec 008 §4.1) — a Pago Móvil charge taken here,
+ *    in this screen, as a labelled pilot simulation. There is no redirect and no
+ *    second product surface: the receipt opens below the button.
  */
 
 import { useRef, useState } from "react";
 import styles from "../../../components/borrower/borrower.module.css";
+import { CocoCheckoutEmbed } from "../../../components/coco/checkout-embed";
 import { Meter, Panel, QuantityStepper, ValueSwap } from "../../../components/borrower/ui";
 import { ActionButton } from "../../../components/action-button";
 import { amountAsRatio, formatUsdc } from "../../../lib/chain/format";
@@ -22,11 +28,20 @@ type Props = {
   repaidBaseUnits: string;
   onHandQty: number;
   pactRef: string;
+  /** America/Caracas business date (yyyymmdd), resolved on the server. */
+  caracasDate: string;
 };
 
-type Mode = "qr" | "movil";
+type Mode = "qr" | "movil" | "coco";
 
-const MODES: Mode[] = ["qr", "movil"];
+const MODES: Mode[] = ["qr", "movil", "coco"];
+
+/** Tab order and labels, so the tablist and the panels cannot drift apart. */
+const TABS: readonly { mode: Mode; label: string }[] = [
+  { mode: "qr", label: "Cobro con QR" },
+  { mode: "movil", label: "Pago Móvil o efectivo" },
+  { mode: "coco", label: "Pago Móvil vía Coco" },
+];
 
 /**
  * An 11x11 plate that reads as a code without pretending to be a scannable QR:
@@ -61,6 +76,7 @@ export function CheckoutPanel({
   repaidBaseUnits,
   onHandQty,
   pactRef,
+  caracasDate,
 }: Props) {
   const [mode, setMode] = useState<Mode>("qr");
   const sellable = listings.filter((listing) => listing.category !== "Cursos");
@@ -71,10 +87,17 @@ export function CheckoutPanel({
   const [tagged, setTagged] = useState(true);
   const tabQr = useRef<HTMLButtonElement | null>(null);
   const tabMovil = useRef<HTMLButtonElement | null>(null);
+  const tabCoco = useRef<HTMLButtonElement | null>(null);
+
+  const tabRefs: Record<Mode, React.RefObject<HTMLButtonElement | null>> = {
+    qr: tabQr,
+    movil: tabMovil,
+    coco: tabCoco,
+  };
 
   function focusTab(next: Mode) {
     setMode(next);
-    (next === "qr" ? tabQr : tabMovil).current?.focus();
+    tabRefs[next].current?.focus();
   }
 
   function moveTab(delta: number) {
@@ -128,65 +151,45 @@ export function CheckoutPanel({
         </div>
 
         <div className="tabs" role="tablist" aria-label="Forma de cobro">
-          <button
-            ref={tabQr}
-            type="button"
-            role="tab"
-            id="tab-qr"
-            className={styles.tabButton}
-            aria-selected={mode === "qr"}
-            aria-controls="panel-qr"
-            tabIndex={mode === "qr" ? 0 : -1}
-            onClick={() => setMode("qr")}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowRight") {
-                event.preventDefault();
-                moveTab(1);
-              } else if (event.key === "ArrowLeft") {
-                event.preventDefault();
-                moveTab(-1);
-              } else if (event.key === "Home") {
-                event.preventDefault();
-                focusTab(MODES[0]);
-              } else if (event.key === "End") {
-                event.preventDefault();
-                focusTab(MODES[MODES.length - 1]);
-              }
-            }}
-          >
-            Cobro con QR
-          </button>
-          <button
-            ref={tabMovil}
-            type="button"
-            role="tab"
-            id="tab-movil"
-            className={styles.tabButton}
-            aria-selected={mode === "movil"}
-            aria-controls="panel-movil"
-            tabIndex={mode === "movil" ? 0 : -1}
-            onClick={() => setMode("movil")}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowRight") {
-                event.preventDefault();
-                moveTab(1);
-              } else if (event.key === "ArrowLeft") {
-                event.preventDefault();
-                moveTab(-1);
-              } else if (event.key === "Home") {
-                event.preventDefault();
-                focusTab(MODES[0]);
-              } else if (event.key === "End") {
-                event.preventDefault();
-                focusTab(MODES[MODES.length - 1]);
-              }
-            }}
-          >
-            Pago Móvil o efectivo
-          </button>
+          {TABS.map((tab) => (
+            <button
+              key={tab.mode}
+              ref={tabRefs[tab.mode]}
+              type="button"
+              role="tab"
+              id={`tab-${tab.mode}`}
+              className={styles.tabButton}
+              aria-selected={mode === tab.mode}
+              aria-controls={`panel-${tab.mode}`}
+              tabIndex={mode === tab.mode ? 0 : -1}
+              onClick={() => setMode(tab.mode)}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowRight") {
+                  event.preventDefault();
+                  moveTab(1);
+                } else if (event.key === "ArrowLeft") {
+                  event.preventDefault();
+                  moveTab(-1);
+                } else if (event.key === "Home") {
+                  event.preventDefault();
+                  focusTab(MODES[0]);
+                } else if (event.key === "End") {
+                  event.preventDefault();
+                  focusTab(MODES[MODES.length - 1]);
+                }
+              }}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        <Panel activeKey={mode} id={mode === "qr" ? "panel-qr" : "panel-movil"} labelledBy={mode === "qr" ? "tab-qr" : "tab-movil"} className="stack">
+        <Panel
+          activeKey={mode}
+          id={`panel-${mode}`}
+          labelledBy={`tab-${mode}`}
+          className="stack"
+        >
           {mode === "qr" ? (
             <>
               <p className="tiny muted" style={{ margin: 0 }}>
@@ -293,7 +296,7 @@ export function CheckoutPanel({
                 Cobrar y abonar a mi Pact
               </ActionButton>
             </>
-          ) : (
+          ) : mode === "movil" ? (
             <>
               <p className="tiny muted" style={{ margin: 0 }}>
                 Si cobraste por Pago Móvil o efectivo, anótalo aquí. Esa parte se abona en el cierre
@@ -345,6 +348,28 @@ export function CheckoutPanel({
               >
                 Anotar esta venta
               </ActionButton>
+            </>
+          ) : (
+            <>
+              <p className="tiny muted" style={{ margin: 0 }}>
+                Cobra esta venta por Pago Móvil aquí mismo, sin salir de Fiapact. En el piloto es una
+                demostración: ninguna confirmación es definitiva y no se mueven bolívares reales.
+              </p>
+
+              <CocoCheckoutEmbed
+                sku={listing?.sku ?? sku}
+                title={listing?.title ?? "este producto"}
+                qty={qty}
+                amountUsdBaseUnits={grossBaseUnits}
+                pactRef={pactRef}
+                outstandingBaseUnits={outstandingBaseUnits}
+                caracasDate={caracasDate}
+              />
+
+              <p className="notice notice-warn">
+                El cobro real está apagado en este piloto y el pago al proveedor sigue bloqueado.
+                Esta pantalla sirve para revisar el flujo completo.
+              </p>
             </>
           )}
         </Panel>
