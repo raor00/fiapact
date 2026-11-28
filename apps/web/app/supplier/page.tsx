@@ -18,7 +18,9 @@ import type { PactDetail, PurchaseOrderView } from "../../lib/chain/types";
 import { explorerAddressUrl } from "../../lib/chain/explorer";
 import { formatCaracasDateTime, formatUsdc, truncateRef } from "../../lib/chain/format";
 import { CustodyExplainer } from "../../components/dynamic/custody-explainer";
+import { MoneyTrailDock } from "../../components/dynamic/money-trail-dock";
 import { CUSTODY } from "../../lib/borrower-copy";
+import { dockFocus, dockStageLabel, dockStopsFor } from "../../lib/dynamic/dock-facts";
 
 export const metadata = {
   title: "Portal proveedor — Fiapact",
@@ -86,6 +88,10 @@ export default async function SupplierPage() {
   const inTransit = incoming.filter((entry) => entry.order.state === "Shipped");
   const disputed = incoming.filter((entry) => entry.order.state === "Disputed");
   const settled = details.filter((detail) => detail.order?.state === "Released");
+
+  // Dock focus (spec 009 D3): the order Aurora has to act on, from data this page
+  // already read; no extra adapter call.
+  const dockDetail = dockFocus(details, pactIncoming[0]?.pactRef ?? null);
 
   const custodyBaseUnits = awaitingDispatch
     .reduce((total, entry) => total + BigInt(entry.order.totalBaseUnits), 0n)
@@ -461,6 +467,18 @@ export default async function SupplierPage() {
           </div>
         )}
       </section>
+
+      {dockDetail ? (
+        <MoneyTrailDock
+          variant="ops"
+          stageLabel={dockStageLabel(dockDetail)}
+          amountBaseUnits={dockDetail.summary.amountBaseUnits}
+          repaidBaseUnits={dockDetail.repaidBaseUnits}
+          outstandingBaseUnits={dockDetail.outstandingBaseUnits}
+          stops={dockStopsFor(dockDetail)}
+          simulated={dockDetail.fixture}
+        />
+      ) : null}
 
       <div className="disclosure">
         No despaches nunca contra una promesa verbal: el pedido se despacha contra la custodia. Datos

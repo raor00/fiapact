@@ -8,10 +8,12 @@
  * unavailable state instead of a half-empty ledger.
  */
 
+import { MoneyTrailDock } from "../../components/dynamic/money-trail-dock";
 import { OpsShell } from "../../components/site-shell";
 import { TelemetryStrip } from "../../components/audit/telemetry-strip";
 import { getChainAdapter } from "../../lib/chain/adapter";
 import { getConfig } from "../../lib/chain/cluster";
+import { dockFocus, dockStageLabel, dockStopsFor } from "../../lib/dynamic/dock-facts";
 import { clusterLabel, explorerCaveat } from "../../lib/chain/explorer";
 import {
   buildPactRails,
@@ -181,6 +183,10 @@ export default async function AuditPage() {
   }
 
   const { events, pacts, details, verifierEntries, cluster, mode } = payload;
+
+  // Dock focus (spec 009 D3): the Pact the verifier defaults to, from the details
+  // this page already fetched.
+  const dockDetail = dockFocus(details, payload.defaultPactRef);
   const summary = summarizeEvents(events);
   const verifiablePactRefs = [
     ...new Set(
@@ -257,6 +263,18 @@ export default async function AuditPage() {
           nowUnix={payload.nowUnix}
         />
       </div>
+
+      {dockDetail ? (
+        <MoneyTrailDock
+          variant="ops"
+          stageLabel={dockStageLabel(dockDetail)}
+          amountBaseUnits={dockDetail.summary.amountBaseUnits}
+          repaidBaseUnits={dockDetail.repaidBaseUnits}
+          outstandingBaseUnits={dockDetail.outstandingBaseUnits}
+          stops={dockStopsFor(dockDetail)}
+          simulated={dockDetail.fixture}
+        />
+      ) : null}
     </OpsShell>
   );
 }

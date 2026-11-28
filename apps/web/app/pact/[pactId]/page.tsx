@@ -29,6 +29,7 @@ import {
   formatUsdc,
 } from "../../../lib/chain/format";
 import { legState } from "../../../lib/audit/telemetry";
+import { dockStopsFor } from "../../../lib/dynamic/dock-facts";
 import type { PactDetail } from "../../../lib/chain/types";
 import s from "../../../components/audit/observatory.module.css";
 
@@ -237,12 +238,7 @@ export default async function PactDetailPage({ params }: Props) {
     custody.find((step) => step.state === "current")?.label ??
     custody[custody.length - 1]?.label ??
     "En custodia";
-  const dockStops = detail.trail.map((leg) => ({
-    stage: leg.stage,
-    move: `${leg.from} → ${leg.to}`,
-    amount: leg.amountBaseUnits ? formatUsdc(leg.amountBaseUnits) : null,
-    detail: leg.detail,
-  }));
+  const dockStops = dockStopsFor(detail);
 
   return (
     <OpsShell subtitle={`Pact #${detail.summary.pactRef}`}>

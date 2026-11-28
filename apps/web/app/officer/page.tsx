@@ -10,11 +10,13 @@
 import { OpsShell } from "../../components/site-shell";
 import { Reveal } from "../../components/motion/entrance";
 import { AgentBrake } from "../../components/officer/agent-brake";
+import { MoneyTrailDock } from "../../components/dynamic/money-trail-dock";
 import { ConfirmTerms } from "../../components/officer/confirm-terms";
 import { DisputeRuling } from "../../components/officer/dispute-ruling";
 import { RiskControls } from "../../components/officer/risk-controls";
 import { getChainAdapter } from "../../lib/chain/adapter";
 import { formatUsdc } from "../../lib/chain/format";
+import { dockFocus, dockStageLabel, dockStopsFor } from "../../lib/dynamic/dock-facts";
 import type { PactDetail, PactSummary, PurchaseOrderView } from "../../lib/chain/types";
 
 export const metadata = {
@@ -48,6 +50,10 @@ export default async function OfficerPage() {
     ["Funded", "SupplierPaid", "Repaying", "Frozen", "Listed"].includes(pact.state),
   );
   const disputes = details.filter((detail) => detail.order?.state === "Disputed");
+
+  // Dock focus (spec 009 D3): whatever this officer must resolve first, from the
+  // Pacts the page already loaded.
+  const dockDetail = dockFocus(details);
 
   const escrowedOrders: { pactRef: string; order: PurchaseOrderView }[] = details
     .filter((detail) => detail.order?.state === "Escrowed")
@@ -222,6 +228,18 @@ export default async function OfficerPage() {
         </div>
         <AgentBrake policy={policy} />
       </section>
+
+      {dockDetail ? (
+        <MoneyTrailDock
+          variant="ops"
+          stageLabel={dockStageLabel(dockDetail)}
+          amountBaseUnits={dockDetail.summary.amountBaseUnits}
+          repaidBaseUnits={dockDetail.repaidBaseUnits}
+          outstandingBaseUnits={dockDetail.outstandingBaseUnits}
+          stops={dockStopsFor(dockDetail)}
+          simulated={dockDetail.fixture}
+        />
+      ) : null}
 
       <div className="disclosure">
         Ninguna acción de este panel mueve dinero real: los montos son dólares digitales de prueba y
