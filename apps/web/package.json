@@ -4,19 +4,28 @@
   "private": true,
   "description": "Fiapact consolidated demo UI (spec 004): /audit, /borrower/*, /funder, /pact/[pactId], /supplier, /officer, /login, /portfolio, landing.",
   "scripts": {
-    "dev": "echo 'TODO: next dev after the dependency-pin GO' && exit 0",
-    "build": "echo 'TODO: next build after the dependency-pin GO' && exit 0",
-    "lint": "echo 'TODO: next lint after the dependency-pin GO' && exit 0",
-    "check:copy": "node scripts/check-copy.mjs",
-    "typecheck": "tsc --noEmit"
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "check:copy": "node scripts/check-copy.mjs"
   },
   "dependencies": {
     "@fiapact/sdk": "workspace:*",
-    "next": "TODO_PIN_BEFORE_INSTALL",
-    "react": "TODO_PIN_BEFORE_INSTALL",
-    "react-dom": "TODO_PIN_BEFORE_INSTALL"
+    "@phosphor-icons/react": "2.1.10",
+    "@solana/web3.js": "1.98.4",
+    "clsx": "2.1.1",
+    "geist": "1.9.2",
+    "motion": "14.14.0",
+    "next": "16.4.6",
+    "react": "19.2.9",
+    "react-dom": "19.2.9"
   },
   "devDependencies": {
-    "typescript": "TODO_PIN_BEFORE_INSTALL"
+    "@types/node": "22.20.7",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "typescript": "5.9.3"
   }
 }
