@@ -55,6 +55,27 @@ fn caracas_period_date(unix_timestamp: i64, period: ClosePeriod) -> u32 {
     }
 }
 
+/// Inverse of [`civil_date_from_days`]: day number for a `yyyymmdd` Caracas date.
+fn days_from_civil(yyyymmdd: u32) -> i64 {
+    let y = (yyyymmdd / 10_000) as i64;
+    let m = ((yyyymmdd % 10_000) / 100) as i64;
+    let d = (yyyymmdd % 100) as i64;
+
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = if m > 2 { m - 3 } else { m + 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Unix second at which a Caracas business day ends (spec review §3.2):
+/// `(days + 1) * 86_400 + 4h`, i.e. 00:00 of the next Caracas day, zero grace.
+fn caracas_day_end_unix(close_date: u32) -> i64 {
+    (days_from_civil(close_date) + 1) * 86_400 + 4 * 3_600
+}
+
 /// `yyyymmdd` for a day number since the Unix epoch.
 fn civil_date_from_days(days: i64) -> u32 {
     // Howard Hinnant's civil_from_days: pure integer calendar math.
@@ -1152,6 +1173,10 @@ pub mod fiapact {
         close.settled_amount = settled_amount;
         close.state = CloseState::Settled;
         close.settled_at = now;
+        // Spec review §3.2: on-time is decided here, inside the close's own
+        // Caracas day, with zero grace. `late_payments` and the freeze stay in
+        // evaluate_pact so this account list does not change.
+        close.on_time = now <= caracas_day_end_unix(close.close_date);
 
         emit!(DayClosed {
             pact: pact_key,
