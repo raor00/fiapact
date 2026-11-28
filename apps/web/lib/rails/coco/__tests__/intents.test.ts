@@ -24,9 +24,15 @@ import {
   refreshQuote,
   type CreateIntentInput,
 } from "../intents";
-import { CocoRailError, PAYMENT_INTENT_STATES, type PaymentIntent } from "../types";
+import {
+  CocoRailError,
+  PAYMENT_INTENT_KINDS,
+  PAYMENT_INTENT_STATES,
+  type PaymentIntent,
+} from "../types";
 
-const NOW = 1_764_000_000;
+// 2026-11-28T12:00:00 in Caracas (UTC-4): fixture dates and clock agree.
+const NOW = 1_795_881_600;
 
 const BENEFICIARY = maskBeneficiary(
   { phone: "0412-123-4567", document: "J-12345678-9", institutionCode: "0102" },
@@ -60,6 +66,14 @@ function toSubmittedToCoco(): PaymentIntent {
   const awaiting = applyTransition(quoted, "awaiting_bridge_approval", NOW);
   return applyTransition(awaiting, "submitted_to_coco", NOW);
 }
+
+test("customer checkout is the primary intent kind", () => {
+  // Product constraint: the MVP runs inside Fiapact, so the first kind is the
+  // customer paying a merchant there — not a payout to a business.
+  assert.equal(PAYMENT_INTENT_KINDS[0], "customer_checkout");
+  assert.equal(PAYMENT_INTENT_KINDS.includes("supplier_payout_bs"), true);
+  assert.equal(PAYMENT_INTENT_KINDS.indexOf("supplier_payout_bs") > 0, true);
+});
 
 test("an intent starts in draft with a deterministic identity", () => {
   const intent = newIntent();
