@@ -18,8 +18,9 @@ type Props = {
   detail: PactDetail;
   nowUnix: number;
   supplierLabel: string;
-  previousLevel: number;
-  previousLimitBaseUnits: string;
+  /** Spanish plural of the product being delivered ("forros", "cajas"). */
+  itemNoun: string;
+  levelUp: { fromLevel: number; toLevel: number; limitBaseUnits: string } | null;
 };
 
 const STAGES = [
@@ -52,13 +53,7 @@ function stageIndex(detail: PactDetail): number {
   return 0;
 }
 
-export function PactPanel({
-  detail,
-  nowUnix,
-  supplierLabel,
-  previousLevel,
-  previousLimitBaseUnits,
-}: Props) {
+export function PactPanel({ detail, nowUnix, supplierLabel, itemNoun, levelUp }: Props) {
   const [reviewed, setReviewed] = useState(false);
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [reason, setReason] = useState<DisputeReason>("WrongItem");
@@ -71,12 +66,17 @@ export function PactPanel({
   const shipped = order?.state === "Shipped" || order?.state === "Released";
   const released = order?.state === "Released";
   const disputed = order?.state === "Disputed";
+  // Confirm is meaningful while the goods are on the way (or still escrowed);
+  // once released or disputed the action is closed (spec 006 M2).
+  const canConfirm = order?.state === "Shipped" || order?.state === "Escrowed";
 
   return (
     <div className="stack" style={{ gap: "var(--space-5)" }}>
       <section className="card" aria-labelledby="estado">
         <div className="card-head">
-          <h2 id="estado">Tu Pact: {detail.summary.qty} forros</h2>
+          <h2 id="estado">
+            Tu Pact: {detail.summary.qty} {itemNoun}
+          </h2>
           <span className={released ? "pill pill-ok" : "pill pill-accent"}>
             {released ? "Entregado" : "En curso"}
           </span>
@@ -157,13 +157,15 @@ export function PactPanel({
           </div>
           <div className="stat">
             <span className="label">En tu estante</span>
-            <span className="value">{detail.inventory.onHandQty} forros</span>
+            <span className="value">
+              {detail.inventory.onHandQty} {itemNoun}
+            </span>
           </div>
         </div>
         <dl className="kv" style={{ marginTop: "var(--space-3)" }}>
           <dt>Producto</dt>
           <dd>
-            {qty} × forro de silicona ({detail.inventory.sku})
+            {qty} × {itemNoun} ({detail.inventory.sku})
           </dd>
           <dt>Proveedor</dt>
           <dd>{supplierLabel}</dd>
@@ -195,11 +197,18 @@ export function PactPanel({
           <h2 id="nivel">Tu nivel</h2>
           <span className="pill pill-ok">Nivel {detail.summary.level}</span>
         </div>
-        <p>
-          Empezaste en el Nivel {previousLevel} con un tope de {formatUsdc(previousLimitBaseUnits)}.
-          Ahora estás en el <strong>Nivel {detail.summary.level}</strong> con un tope de{" "}
-          {formatUsdc(detail.summary.limitBaseUnits)} por Pact.
-        </p>
+        {levelUp && levelUp.toLevel > levelUp.fromLevel ? (
+          <p>
+            Empezaste en el Nivel {levelUp.fromLevel} y ahora estás en el{" "}
+            <strong>Nivel {levelUp.toLevel}</strong> con un tope de{" "}
+            {formatUsdc(detail.summary.limitBaseUnits)} por Pact.
+          </p>
+        ) : (
+          <p>
+            Estás en el <strong>Nivel {detail.summary.level}</strong> con un tope de{" "}
+            {formatUsdc(detail.summary.limitBaseUnits)} por Pact.
+          </p>
+        )}
         <p className="tiny muted">
           El nivel no se compra ni se negocia: lo calcula el programa cuando devuelves a tiempo y
           confirmas que la mercancía llegó bien.
@@ -214,8 +223,9 @@ export function PactPanel({
 
         {released ? (
           <p className="notice notice-ok">
-            Confirmaste esta entrega. {supplierLabel} cobró {formatUsdc(detail.releasedToSupplierBaseUnits)}{" "}
-            y tú tienes {detail.inventory.onHandQty} forros en el estante.
+            Confirmaste esta entrega. {supplierLabel} cobró{" "}
+            {formatUsdc(detail.releasedToSupplierBaseUnits)} y tú tienes{" "}
+            {detail.inventory.onHandQty} {itemNoun} en el estante.
           </p>
         ) : null}
 
@@ -238,8 +248,16 @@ export function PactPanel({
           <ActionButton
             audience="borrower"
             action={{ type: "confirm-delivery", pactRef: detail.summary.pactRef }}
-            disabled={!reviewed}
-            disabledReason="Marca la casilla después de revisar la mercancía."
+            disabled={!reviewed || !canConfirm}
+            disabledReason={
+              released
+                ? "Esta entrega ya está confirmada."
+                : disputed
+                  ? "Esta entrega está en reclamo; decide el oficial."
+                  : order?.state === "Draft"
+                    ? "Todavía no hay un pedido pagado que confirmar."
+                    : "Marca la casilla después de revisar la mercancía."
+            }
           >
             Llegó bien, es lo que pedí
           </ActionButton>
@@ -247,6 +265,7 @@ export function PactPanel({
           <button
             type="button"
             className="ghost"
+            disabled={!canConfirm}
             onClick={() => setDisputeOpen((value) => !value)}
             aria-expanded={disputeOpen}
             aria-controls="disputa"
@@ -286,7 +305,7 @@ export function PactPanel({
                 id="nota"
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
-                placeholder="Ejemplo: llegaron 28 de los 40 forros."
+                placeholder="Ejemplo: llegaron 28 de los 40."
               />
             </div>
             <ActionButton

@@ -54,8 +54,12 @@ export type CatalogCategory = "Accesorios" | "Empaques" | "Cursos";
 /** A listing as the borrower catalog and the funder both need it. */
 export type Listing = {
   listingRef: string;
+  /** On-chain `Listing` account key; used only for explorer links. */
+  accountRef: string;
   sku: string;
   title: string;
+  /** Spanish plural used by the proposal sentence ("forros", "cajas"). */
+  itemNoun: string;
   supplierLabel: string;
   supplierVerified: boolean;
   category: CatalogCategory;
@@ -71,7 +75,10 @@ export type Listing = {
 /** One single-line purchase order (MVP: max_order_lines = 1). */
 export type PurchaseOrderView = {
   poRef: string;
-  pactRef: string;
+  /** On-chain `PurchaseOrder` account key; used only for explorer links. */
+  accountRef: string;
+  /** `null` for a restock-agent order: it is not linked to a Pact. */
+  pactRef: string | null;
   listingRef: string;
   sku: string;
   qty: number;
@@ -107,6 +114,8 @@ export type DisputeView = {
 
 export type PactSummary = {
   pactRef: string;
+  /** On-chain `Pact` account key; used only for explorer links. */
+  accountRef: string;
   borrowerLabel: string;
   borrowerKind: BorrowerKind;
   level: number;
@@ -149,6 +158,8 @@ export type MoneyTrailLeg = {
 
 export type PactDetail = {
   summary: PactSummary;
+  /** `Pact.invoice_hash`; for a catalog Pact it must equal the order's lines hash. */
+  invoiceHashHex: string;
   order: PurchaseOrderView | null;
   fundedAtUnix: number | null;
   repaidBaseUnits: string;
@@ -162,6 +173,10 @@ export type PactDetail = {
 
 export type SupplierProfileView = {
   supplierLabel: string;
+  /** On-chain `SupplierProfile` account key; used only for explorer links. */
+  accountRef: string;
+  /** `SupplierStatus`: active | frozen | offboarded (spec 003 §5.2). */
+  status: "active" | "frozen" | "offboarded";
   kybVerified: boolean;
   verificationExpiresAtUnix: number;
   screeningRefTruncated: string;
@@ -192,6 +207,8 @@ export type RestockPolicyView = {
   dailyCapBaseUnits: string;
   requireVerifiedSales: boolean;
   reserveBaseUnits: string;
+  /** Reserve already moved into an open order vault. */
+  reserveInCustodyBaseUnits: string;
   openOrders: number;
   active: boolean;
   revoked: boolean;
@@ -209,6 +226,27 @@ export type AgentActivityItem = {
   amountBaseUnits: string | null;
 };
 
+/**
+ * Payload facts the audit verifier needs from an event. Only the fields that
+ * actually move the level or prove a transfer are carried: everything else is
+ * visible in the ledger row itself.
+ */
+export type AuditEventFacts = {
+  /** `PurchaseOrder` the event belongs to, when it has one. */
+  orderRef?: string | null;
+  /** `DisputeResolved.supplier_bps`: 0 refunds to origin, 10000 pays the supplier. */
+  supplierBps?: number;
+  /** `DayClosed.on_time`. */
+  onTime?: boolean;
+  /** `EscrowReleased.by_confirmation`: only the buyer's own tap levels a Pact up. */
+  byConfirmation?: boolean;
+  /** `LevelChanged.from_level` / `to_level`. */
+  levelFrom?: number;
+  levelTo?: number;
+  /** `PactEvaluated`: whether this evaluation was allowed to move the level. */
+  eligible?: boolean;
+};
+
 export type AuditEvent = {
   id: string;
   atUnix: number;
@@ -219,6 +257,11 @@ export type AuditEvent = {
   amountBaseUnits: string | null;
   actorRef: string;
   signatureRef: string;
+  /** Borrower account ref for this event, when one is involved. */
+  borrowerRef: string | null;
+  /** Supplier account ref for this event, when one is involved. */
+  supplierRef: string | null;
+  facts: AuditEventFacts;
 };
 
 export type AuditFilters = {
@@ -226,6 +269,54 @@ export type AuditFilters = {
   borrowerRef?: string;
   supplierRef?: string;
   origin?: MoneyTrailLeg["origin"] | "todos";
+};
+
+/* ------------------------------------------------------- borrower views --- */
+
+/**
+ * What a borrower screen is allowed to know. In live mode it comes from
+ * `MerchantProfile` plus the level-transition event; in fixture mode it comes
+ * from the labelled fixture. Either way the screens never import the fixture.
+ */
+export type BorrowerProfileView = {
+  label: string;
+  businessLabel: string;
+  verified: boolean;
+  level: number;
+  limitBaseUnits: string;
+  incomeSource: string;
+  onHandQty: number;
+  repaidBaseUnits: string;
+  outstandingBaseUnits: string;
+  /** Present only when a corroborated level transition exists. */
+  levelUp: { fromLevel: number; toLevel: number; limitBaseUnits: string } | null;
+  /** Personas are fictional labels in the pilot; live mode says so explicitly. */
+  personaNote: string;
+};
+
+export type FunderProfileView = {
+  label: string;
+  kycVerified: boolean;
+  screeningNote: string;
+  accountRef: string | null;
+};
+
+/**
+ * Product copy for the screen-only roadmap card. This is not chain data and is
+ * never presented as an account: Andreína has no on-chain representation.
+ */
+export type ScreenOnlyPreview = {
+  label: string;
+  issuerLabel: string;
+  banner: string;
+  purpose: string;
+  itemLabel: string;
+  unitPriceBaseUnits: string;
+  level: number;
+  limitBaseUnits: string;
+  installments: { label: string; amountBaseUnits: string }[];
+  installmentNote: string;
+  disabledCaption: string;
 };
 
 /* ------------------------------------------------------------- actions --- */
@@ -251,21 +342,61 @@ export type ChainAction =
   | { type: "set-restock-policy"; sku: string; reorderPoint: number; maxPerOrderQty: number }
   | { type: "revoke-restock-policy" }
   | { type: "set-agents-paused"; paused: boolean }
-  | { type: "set-supplier-status"; status: "active" | "suspended" };
+  | { type: "set-supplier-status"; status: "active" | "frozen" | "offboarded" };
+
+/**
+ * One instruction the live adapter prepared from the committed SDK builders.
+ * It is a descriptor, never a signed transaction: the pilot has no browser or
+ * server signer, so nothing is sent.
+ */
+export type PreparedInstructionView = {
+  name: string;
+  programId: string;
+  accountCount: number;
+  dataBytes: number;
+};
 
 /**
  * Result of a requested action.
  *
- * `simulated: true` means nothing was written anywhere: the fixture adapter
- * never claims a confirmed chain write (spec 004 §6, WU-6 honesty rule).
+ * - `simulated`  — fixture mode: nothing was built and nothing was written.
+ * - `unsigned`   — live mode: real SDK instructions were built for this action,
+ *                  but no signer exists, so nothing was signed or sent.
+ * - `submitted`  — reserved for a future signing session; never returned today.
+ * - `rejected`   — the action could not be prepared (missing account, guard).
  */
 export type ActionResult = {
   action: ChainAction;
-  status: "simulated" | "submitted" | "rejected";
+  status: "simulated" | "unsigned" | "submitted" | "rejected";
   simulated: boolean;
-  /** Program instructions the live adapter would submit for this action. */
+  signingRequired: boolean;
+  /** Instruction names for the action, fixture or live. */
   instructions: string[];
+  /** Live mode only: the instructions actually built from the SDK. */
+  prepared: PreparedInstructionView[];
   message: string;
+};
+
+/* ----------------------------------------------------------- provenance --- */
+
+export type ProvenanceSurface =
+  | "audit"
+  | "pacts"
+  | "catalog"
+  | "restock"
+  | "supplier"
+  | "officer"
+  | "daily-close"
+  | "actions";
+
+/**
+ * Where one surface's numbers came from. Live reads that had to fall back carry
+ * the reason, so no screen can quietly present fixture data as chain truth.
+ */
+export type SurfaceProvenance = {
+  surface: ProvenanceSurface;
+  source: "live" | "fixture";
+  detail: string;
 };
 
 /* ------------------------------------------------------------- verifier --- */

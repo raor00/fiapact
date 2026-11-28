@@ -28,6 +28,20 @@ type Props = {
 const BORROWER_SIMULATED =
   "Demostración: aquí se enviaría tu acción. Todavía no está conectada, así que no se movió dinero.";
 
+const BORROWER_UNSIGNED =
+  "Tu pedido quedó preparado, pero falta tu confirmación y el piloto todavía no la habilita. No se movió dinero.";
+
+/**
+ * Badge per status. Never collapse `rejected`/`unsigned` into "Enviado": that is
+ * exactly the lie this component exists to prevent (spec 006 C1).
+ */
+const STATUS_BADGE: Record<string, string> = {
+  simulated: "Simulado",
+  unsigned: "Preparado, sin firma",
+  submitted: "Enviado",
+  rejected: "Rechazado",
+};
+
 export function ActionButton({
   action,
   children,
@@ -94,19 +108,33 @@ export function ActionButton({
         {result ? (
           <div className="action-result">
             <p style={{ margin: "0 0 var(--space-2)" }}>
-              <strong>{result.simulated ? "Simulado" : "Enviado"}</strong>{" "}
-              {result.simulated
-                ? audience === "borrower"
-                  ? BORROWER_SIMULATED
-                  : result.message
+              <strong>{STATUS_BADGE[result.status] ?? result.status}</strong>{" "}
+              {audience === "borrower"
+                ? result.status === "unsigned"
+                  ? BORROWER_UNSIGNED
+                  : result.status === "simulated"
+                    ? BORROWER_SIMULATED
+                    : result.message
                 : result.message}
             </p>
             {audience === "ops" && result.instructions.length > 0 ? (
               <p className="tiny muted" style={{ margin: 0 }}>
-                Instrucciones que enviaría el modo en vivo:{" "}
+                Instrucciones de esta acción:{" "}
                 <span className="mono">{result.instructions.join(" → ")}</span>
               </p>
             ) : null}
+            {audience === "ops" && result.prepared.length > 0 ? (
+              <ul className="tiny muted" style={{ margin: 0, paddingLeft: "1.1em" }}>
+                {result.prepared.map((item) => (
+                  <li key={item.name}>
+                    <span className="mono">{item.name}</span> · {item.accountCount} cuentas ·{" "}
+                    {item.dataBytes} bytes · programa{" "}
+                    <span className="mono">{item.programId.slice(0, 6)}…</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {result.status === "unsigned" && audience === "borrower" ? null : null}
           </div>
         ) : null}
       </div>

@@ -11,7 +11,11 @@
 import { useState } from "react";
 import { ActionButton } from "../../../components/action-button";
 import { AGENT_OFF_STATE, RESERVE_LABEL, TEST_CURRENCY } from "../../../lib/borrower-copy";
-import { formatCaracasDateTime, formatUsdc } from "../../../lib/chain/format";
+import {
+  formatCaracasDateTime,
+  formatUsdc,
+  parseMajorUnitsToBaseUnits,
+} from "../../../lib/chain/format";
 import type { AgentActivityItem, RestockPolicyView } from "../../../lib/chain/types";
 
 type Props = {
@@ -23,7 +27,9 @@ type Props = {
 export function RestockPanel({ policy, activity, subtitle }: Props) {
   const [reorderPoint, setReorderPoint] = useState(policy.reorderPoint);
   const [maxPerOrder, setMaxPerOrder] = useState(policy.maxPerOrderQty);
-  const [reserve, setReserve] = useState("20000000");
+  // Carmen types dollars; the conversion to base units happens once, here.
+  const [reserveInput, setReserveInput] = useState("20");
+  const reserveBaseUnits = parseMajorUnitsToBaseUnits(reserveInput) ?? "0";
 
   const aboveReorderPoint = policy.onHandQty > reorderPoint;
 
@@ -139,37 +145,41 @@ export function RestockPanel({ policy, activity, subtitle }: Props) {
           <span className="pill">{TEST_CURRENCY}</span>
         </div>
         <p>
-          <strong>{RESERVE_LABEL}.</strong> El agente paga con esta reserva, no con el dinero de Luis.
+          <strong>{RESERVE_LABEL}.</strong> El agente paga con esta reserva, no con el dinero del
+          fondeador.
         </p>
         <dl className="kv">
           <dt>Disponible en tu reserva</dt>
           <dd>{formatUsdc(policy.reserveBaseUnits)}</dd>
           <dt>Guardado en custodia del programa</dt>
-          <dd>{formatUsdc("60000000")} (pedido del agente en curso)</dd>
+          <dd>{formatUsdc(policy.reserveInCustodyBaseUnits)} (pedido del agente en curso)</dd>
         </dl>
         <div className="field-inline" style={{ marginTop: "var(--space-3)" }}>
           <div className="field">
             <label className="label" htmlFor="reserve-amount">
-              Cuánto quieres apartar
+              Cuánto quieres apartar (en dólares)
             </label>
             <input
               id="reserve-amount"
               type="text"
-              inputMode="numeric"
-              value={reserve}
-              onChange={(event) => setReserve(event.target.value.replace(/\D/g, "") || "0")}
+              inputMode="decimal"
+              value={reserveInput}
+              onChange={(event) => setReserveInput(event.target.value)}
               aria-describedby="reserve-help"
+              placeholder="20"
             />
             <p className="tiny muted" id="reserve-help" style={{ margin: "var(--space-1) 0 0" }}>
-              Monto en unidades mínimas de prueba: {formatUsdc(reserve || "0")}.
+              {parseMajorUnitsToBaseUnits(reserveInput) === null
+                ? "Escribe un monto con hasta dos decimales, por ejemplo 20 o 20,50."
+                : `Se apartarán ${formatUsdc(reserveBaseUnits)} de dólares digitales de prueba.`}
             </p>
           </div>
         </div>
         <ActionButton
           audience="borrower"
-          action={{ type: "fund-restock-reserve", amountBaseUnits: reserve || "0" }}
-          disabled={!reserve || reserve === "0"}
-          disabledReason="Escribe cuánto quieres apartar."
+          action={{ type: "fund-restock-reserve", amountBaseUnits: reserveBaseUnits }}
+          disabled={reserveBaseUnits === "0"}
+          disabledReason="Escribe un monto mayor que cero para apartar."
         >
           Apartar este dinero
         </ActionButton>

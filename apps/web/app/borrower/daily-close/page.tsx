@@ -54,8 +54,16 @@ export default async function BorrowerDailyClosePage() {
       <section className="card" aria-labelledby="resumen">
         <div className="card-head">
           <h2 id="resumen">Resumen del día</h2>
-          <span className={close.onTime ? "pill pill-ok" : "pill pill-warn"}>
-            {close.state === "Closed" ? "Cerrado" : "Abierto"}
+          <span
+            className={
+              close.state === "Closed"
+                ? "pill pill-ok"
+                : close.state === "Overdue"
+                  ? "pill pill-alert"
+                  : "pill pill-warn"
+            }
+          >
+            {close.state === "Closed" ? "Cerrado" : close.state === "Overdue" ? "Atrasado" : "Abierto"}
           </span>
         </div>
         <dl className="kv">

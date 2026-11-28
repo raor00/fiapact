@@ -7,14 +7,15 @@
 
 import Link from "next/link";
 import { OpsShell } from "../../components/site-shell";
-import { CAST } from "../../lib/chain/fixtures";
+import { getChainAdapter } from "../../lib/chain/adapter";
 import { LoginForm } from "./login-form";
 
 export const metadata = {
   title: "Acceso fondeador — Fiapact",
 };
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  const funder = await getChainAdapter().getFunderProfile();
   return (
     <OpsShell subtitle="Acceso fondeador">
       <div className="page-head">
@@ -38,13 +39,16 @@ export default function LoginPage() {
           </div>
           <dl className="kv">
             <dt>Fondeador</dt>
-            <dd>{CAST.funder.label} · persona ficticia del piloto</dd>
+            <dd>
+              {funder.label} · {funder.kycVerified ? "identidad verificada" : "verificación pendiente"} ·
+              persona ficticia del piloto
+            </dd>
             <dt>Identidad (KYC)</dt>
             <dd>
               <span className="pill pill-ok">Verificado · simulado</span>
             </dd>
             <dt>Sanciones y PEP</dt>
-            <dd>Screening simulado, cerrado ante cualquier duda</dd>
+            <dd>{funder.screeningNote}</dd>
             <dt>Alcance</dt>
             <dd>Un Pact por comercio; nunca una bolsa común</dd>
           </dl>

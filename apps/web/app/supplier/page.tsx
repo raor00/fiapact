@@ -8,6 +8,7 @@
 import { OpsShell } from "../../components/site-shell";
 import { AgentPill, OrderStatePill } from "../../components/state-pills";
 import { getChainAdapter } from "../../lib/chain/adapter";
+import type { PurchaseOrderView } from "../../lib/chain/types";
 import { explorerAddressUrl } from "../../lib/chain/explorer";
 import { formatCaracasDateTime, formatUsdc } from "../../lib/chain/format";
 import { CUSTODY } from "../../lib/borrower-copy";
@@ -19,19 +20,49 @@ export const metadata = {
 
 export default async function SupplierPage() {
   const adapter = getChainAdapter();
-  const [supplier, pacts, cluster] = await Promise.all([
+  const [supplier, pacts, cluster, restockOrder] = await Promise.all([
     adapter.getSupplier(),
     adapter.listPacts(),
     adapter.getClusterInfo(),
+    adapter.getRestockOrder(),
   ]);
 
   const details = (await Promise.all(pacts.map((pact) => adapter.getPact(pact.pactRef)))).filter(
     (detail): detail is NonNullable<typeof detail> => detail !== null,
   );
 
-  const incoming = details.filter(
-    (detail) => detail.order && ["Escrowed", "Shipped", "Disputed"].includes(detail.order.state),
-  );
+  /** One row per order Aurora must act on, Pact-linked or agent-originated. */
+  type IncomingOrder = {
+    pactRef: string;
+    borrowerLabel: string;
+    level: number | null;
+    order: PurchaseOrderView;
+  };
+
+  const pactIncoming: IncomingOrder[] = details
+    .filter((detail) => detail.order && ["Escrowed", "Shipped", "Disputed"].includes(detail.order.state))
+    .map((detail) => ({
+      pactRef: detail.summary.pactRef,
+      borrowerLabel: detail.summary.borrowerLabel,
+      level: detail.summary.level,
+      order: detail.order as PurchaseOrderView,
+    }));
+
+  // The only escrowed order in the demo is the agent's, and it has no Pact: it
+  // must still appear here or Aurora cannot ship (spec 006 H1).
+  const incoming: IncomingOrder[] = [
+    ...pactIncoming,
+    ...(restockOrder && ["Escrowed", "Shipped"].includes(restockOrder.state)
+      ? [
+          {
+            pactRef: restockOrder.pactRef ?? "reposicion",
+            borrowerLabel: supplier.supplierLabel === "" ? "Comercio" : "Pedido del agente",
+            level: null,
+            order: restockOrder,
+          } satisfies IncomingOrder,
+        ]
+      : []),
+  ];
   const settled = details.filter((detail) => detail.order?.state === "Released");
 
   return (
@@ -45,7 +76,14 @@ export default async function SupplierPage() {
           </p>
         </div>
         <div className="stack">
-          <span className="pill pill-ok">KYB verificado · simulado</span>
+          <span
+            className={
+              supplier.status === "active" ? "pill pill-ok" : "pill pill-warn"
+            }
+          >
+            {supplier.kybVerified ? "KYB verificado · simulado" : "KYB pendiente"} ·{" "}
+            {supplier.status}
+          </span>
           <span className="pill">Dólares digitales de prueba</span>
         </div>
       </div>
@@ -95,7 +133,6 @@ export default async function SupplierPage() {
           <div className="stack">
             {incoming.map((detail) => {
               const order = detail.order;
-              if (!order) return null;
               return (
                 <article className="card" key={order.poRef} aria-labelledby={`po-${order.poRef}`}>
                   <div className="card-head">
@@ -110,7 +147,9 @@ export default async function SupplierPage() {
                   <dl className="kv">
                     <dt>Quien pide</dt>
                     <dd>
-                      {detail.summary.borrowerLabel} · Nivel {detail.summary.level}
+                      {detail.borrowerLabel}
+                      {detail.level !== null ? ` · Nivel ${detail.level}` : ""}
+                      {order.origin === "RestockAgent" ? " · pedido del agente" : ""}
                     </dd>
                     <dt>Línea</dt>
                     <dd>
@@ -123,7 +162,7 @@ export default async function SupplierPage() {
                       <span className="tiny muted">({CUSTODY})</span>
                       <div className="tiny">
                         <a
-                          href={explorerAddressUrl(order.poRef, cluster.cluster, cluster.rpcUrl)}
+                          href={explorerAddressUrl(order.accountRef, cluster.cluster, cluster.rpcUrl)}
                           target="_blank"
                           rel="noreferrer"
                         >
@@ -153,7 +192,7 @@ export default async function SupplierPage() {
                         El dinero está en custodia del programa. Puedes despachar con tranquilidad:
                         cobras en cuanto confirmen la entrega.
                       </p>
-                      <ShipPanel pactRef={detail.summary.pactRef} poRef={order.poRef} />
+                      <ShipPanel pactRef={order.pactRef ?? detail.pactRef} poRef={order.poRef} />
                     </>
                   )}
                 </article>

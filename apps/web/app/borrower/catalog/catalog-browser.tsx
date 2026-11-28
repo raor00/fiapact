@@ -11,7 +11,7 @@
 
 import { useMemo, useState } from "react";
 import { ActionButton } from "../../../components/action-button";
-import { CUSTODY, TEST_CURRENCY, proposalText } from "../../../lib/borrower-copy";
+import { TEST_CURRENCY, proposalText } from "../../../lib/borrower-copy";
 import { formatUsdc } from "../../../lib/chain/format";
 import type { CatalogCategory, Listing } from "../../../lib/chain/types";
 
@@ -170,10 +170,7 @@ export function CatalogBrowser({ listings, limitBaseUnits, categories }: Props) 
           </div>
         </div>
 
-        <p className="notice">
-          {proposalText(qty, selected.supplierLabel)}{" "}
-          <span className="tiny muted">({CUSTODY})</span>
-        </p>
+        <p className="notice">{proposalText(qty, selected.supplierLabel, selected.itemNoun)}</p>
 
         {overLimit ? (
           <p className="notice notice-alert">

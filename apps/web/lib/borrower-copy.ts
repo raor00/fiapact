@@ -23,9 +23,14 @@ export const CONFIRM_GUARDRAIL = "Confirma solo si revisaste la mercancía.";
 /** Test currency, required on funding, reserve and footer disclosures. */
 export const TEST_CURRENCY = "dólares digitales de prueba";
 
-/** The catalog proposal sentence, exactly as approved in spec 004 §5.3. */
-export function proposalText(qty: number, supplierLabel: string): string {
-  return `Te pagamos los ${qty} forros directo a ${supplierLabel}. El dinero queda en custodia del programa hasta que confirmes que llegaron bien. Lo devuelves con un porcentaje de cada venta.`;
+/**
+ * The catalog proposal sentence, exactly as approved in spec 004 §5.3, with the
+ * product noun and the pronoun agreement parameterized: the catalog also sells
+ * boxes and course seats, so a hardcoded "forros" was wrong for every other SKU.
+ */
+export function proposalText(qty: number, supplierLabel: string, itemNoun: string): string {
+  const subject = qty === 1 ? "lo" : "los";
+  return `Te pagamos ${subject} ${qty} ${itemNoun} directo a ${supplierLabel}. El dinero queda en custodia del programa hasta que confirmes que llegaron bien. Lo devuelves con un porcentaje de cada venta.`;
 }
 
 /** Escrowed order status sentence (hour is filled by the caller). */

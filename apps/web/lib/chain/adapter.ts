@@ -1,15 +1,18 @@
 /**
  * Chain adapter seam (spec 004 §6, WU-6).
  *
- * The UI depends on `ChainAdapter` only. Two implementations exist:
+ * The UI depends on `ChainAdapter` only. Three implementations exist:
  *
  *  - FixtureAdapter — the labelled demo snapshot. It answers every read and
  *    answers every write with `status: "simulated"`. It never claims a confirmed
  *    chain write, and it never mutates a balance.
- *  - LocalnetAdapter — the seam for the live wiring. It fails closed with a
- *    precise `NotWiredError` until the program instructions and the pinned SDK
- *    exist. Dropping in the real implementation means implementing this class,
- *    not redesigning a screen.
+ *  - LiveAdapter (lib/chain/live/live-adapter.ts) — reads the configured cluster
+ *    through the committed `@fiapact/sdk` surface and *prepares* the SDK
+ *    instructions for each action. It has no signer, so it never sends anything:
+ *    actions come back as `unsigned`.
+ *  - LocalnetAdapter — the old fail-closed placeholder, kept for the mode where
+ *    the live client cannot even load. It throws `NotWiredError` with the exact
+ *    wiring step that is missing.
  *
  * Selection happens once, from `NEXT_PUBLIC_FIAPACT_MODE` (default `fixture`).
  */
@@ -19,9 +22,10 @@ import {
   AGENT_ACTIVITY,
   ANDREINA_SCREEN_ONLY,
   AUDIT_EVENTS,
-  CAST,
+  BORROWER_PROFILE,
   DAILY_CLOSE,
   FIXTURE_CLOCK_UNIX,
+  FUNDER_PROFILE,
   LISTINGS,
   PACTS,
   RESTOCK_POLICY,
@@ -32,18 +36,22 @@ import {
 import type {
   ActionResult,
   AgentActivityItem,
-  PurchaseOrderView,
   AuditEvent,
   AuditFilters,
+  BorrowerProfileView,
   ChainAction,
   ClusterInfo,
   DailyCloseView,
   DataSource,
+  FunderProfileView,
   Listing,
   PactDetail,
   PactSummary,
+  PurchaseOrderView,
   RestockPolicyView,
+  ScreenOnlyPreview,
   SupplierProfileView,
+  SurfaceProvenance,
 } from "./types";
 import type { AppMode } from "./cluster";
 
@@ -71,14 +79,24 @@ export interface ChainAdapter {
   getRestockOrder(): Promise<PurchaseOrderView | null>;
   getAuditEvents(filters?: AuditFilters): Promise<AuditEvent[]>;
 
+  /** Borrower-facing profile; the screens never read the fixture directly. */
+  getBorrowerProfile(): Promise<BorrowerProfileView>;
+  getFunderProfile(): Promise<FunderProfileView>;
+  /** Product copy for the roadmap card; never presented as an account. */
+  getScreenOnlyPreview(): Promise<ScreenOnlyPreview>;
+
+  /** Where each surface's numbers came from, for the provenance bar. */
+  getProvenance(): Promise<SurfaceProvenance[]>;
+
   submit(action: ChainAction): Promise<ActionResult>;
 }
 
 /* ------------------------------------------------------------- mapping ---- */
 
 /**
- * Program instructions a live adapter would submit for each UI action. Used by
- * the fixture adapter to be explicit about what is *not* being sent.
+ * Program instructions a live adapter prepares for each UI action, in execution
+ * order. `repay_split` comes first because it creates the `SaleReceipt` that
+ * `record_sku_sale` then tags (spec 003 §3.6 #2).
  */
 export function instructionsFor(action: ChainAction): string[] {
   switch (action.type) {
@@ -101,7 +119,7 @@ export function instructionsFor(action: ChainAction): string[] {
     case "expire-order":
       return ["expire_order"];
     case "record-sku-sale":
-      return ["record_sku_sale", "repay_split"];
+      return ["repay_split", "record_sku_sale"];
     case "record-offchain-sale":
       return ["record_offchain_sale"];
     case "daily-close":
@@ -123,12 +141,14 @@ export function instructionsFor(action: ChainAction): string[] {
   }
 }
 
-function filterEvents(events: AuditEvent[], filters?: AuditFilters): AuditEvent[] {
+export function filterEvents(events: AuditEvent[], filters?: AuditFilters): AuditEvent[] {
   if (!filters) return events;
   return events.filter((event) => {
     if (filters.pactRef && event.pactRef !== filters.pactRef) return false;
-    if (filters.borrowerRef && event.actorRef !== filters.borrowerRef) return false;
-    if (filters.supplierRef && event.actorRef !== filters.supplierRef) return false;
+    // Both actor columns are checked against their own field: a single shared
+    // column made a two-filter query return zero rows (spec 006 M3).
+    if (filters.borrowerRef && event.borrowerRef !== filters.borrowerRef) return false;
+    if (filters.supplierRef && event.supplierRef !== filters.supplierRef) return false;
     if (filters.origin && filters.origin !== "todos" && event.origin !== filters.origin) {
       return false;
     }
@@ -189,48 +209,61 @@ export class FixtureAdapter implements ChainAdapter {
     return filterEvents(AUDIT_EVENTS, filters);
   }
 
+  async getBorrowerProfile(): Promise<BorrowerProfileView> {
+    return BORROWER_PROFILE;
+  }
+
+  async getFunderProfile(): Promise<FunderProfileView> {
+    return FUNDER_PROFILE;
+  }
+
+  async getScreenOnlyPreview(): Promise<ScreenOnlyPreview> {
+    return ANDREINA_SCREEN_ONLY;
+  }
+
+  async getProvenance(): Promise<SurfaceProvenance[]> {
+    return [
+      {
+        surface: "audit",
+        source: "fixture",
+        detail: "Eventos del fixture etiquetado; ninguna firma es una transacción real.",
+      },
+    ];
+  }
+
   /**
    * Fixture writes are simulation only. The UI shows the instructions that the
-   * live adapter would submit, plus this explicit refusal to pretend.
+   * live adapter would prepare, plus this explicit refusal to pretend.
    */
   async submit(action: ChainAction): Promise<ActionResult> {
     return {
       action,
       status: "simulated",
       simulated: true,
+      signingRequired: false,
       instructions: instructionsFor(action),
+      prepared: [],
       message:
         "Simulación de pantalla: no se escribió nada en la cadena. Esta acción se conecta al programa en el siguiente paso de integración.",
     };
   }
-
 }
 
-/* --------------------------------------------------------- live adapter ---- */
+/* --------------------------------------------------------- live fallback --- */
 
 export class NotWiredError extends Error {
   constructor(what: string) {
     super(
-      `${what} is not wired yet. Implement LocalnetAdapter against @fiapact/sdk and the localnet RPC after the explicit dependency-pin GO.`,
+      `${what} is not wired yet. Implement the live adapter against @fiapact/sdk and the configured RPC after the explicit dependency-pin GO.`,
     );
     this.name = "NotWiredError";
   }
 }
 
 /**
- * The live seam. Implementation checklist (do not redesign the screens):
- *
- * 1. Pin Next/React/TypeScript and add `@solana/web3.js` + `@coral-xyz/anchor`
- *    to apps/web/package.json (needs the explicit GO).
- * 2. `Connection(rpcUrl)` from the cluster config; program id from
- *    `NEXT_PUBLIC_FIAPACT_PROGRAM_ID`.
- * 3. Reads: fetch accounts with `program.account.<name>.fetch` and decode
- *    events with `program.addEventListener` / `getSignaturesForAddress` +
- *    Anchor event parsing. Map them into the exact types in ./types.ts.
- * 4. Writes: map `ChainAction` to the instruction sequence returned by
- *    `instructionsFor`, sign with the server-side session signer (never in the
- *    browser), and return `status: "submitted"` with the real signature.
- * 5. Only then flip `NEXT_PUBLIC_FIAPACT_MODE=live`.
+ * Fail-closed placeholder for `NEXT_PUBLIC_FIAPACT_MODE=live` when the live
+ * client cannot load at all (no `@solana/web3.js`, bad program id, mainnet RPC).
+ * The real live implementation lives in lib/chain/live/live-adapter.ts.
  */
 export class LocalnetAdapter implements ChainAdapter {
   readonly mode = "live" as const;
@@ -283,6 +316,22 @@ export class LocalnetAdapter implements ChainAdapter {
     throw new NotWiredError("Signature scan and event decoding");
   }
 
+  async getBorrowerProfile(): Promise<BorrowerProfileView> {
+    throw new NotWiredError("Merchant profile reads");
+  }
+
+  async getFunderProfile(): Promise<FunderProfileView> {
+    throw new NotWiredError("Funder profile reads");
+  }
+
+  async getScreenOnlyPreview(): Promise<ScreenOnlyPreview> {
+    return ANDREINA_SCREEN_ONLY;
+  }
+
+  async getProvenance(): Promise<SurfaceProvenance[]> {
+    return [];
+  }
+
   async submit(): Promise<ActionResult> {
     throw new NotWiredError("Transaction submission");
   }
@@ -304,6 +353,6 @@ export const DEMO_DISCLOSURE = {
   borrowerBar: "MODO PILOTO · DATOS DE PRUEBA",
   castNote: "Personas y negocios ficticios del piloto; datos de prueba.",
   screenOnly: ANDREINA_SCREEN_ONLY.banner,
-  borrowerLabel: CAST.borrower.business,
+  borrowerLabel: BORROWER_PROFILE.businessLabel,
   restockOrder: fixtureRestockOrder().poRef,
 } as const;

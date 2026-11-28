@@ -1,12 +1,13 @@
 /**
- * /borrower — profile and level (spec 004 §3.1 B1).
+ * /borrower — profile and level (spec 004 §3.1 B1, spec 006 H2).
  *
- * Carmen is the live borrower; Andreína is strictly screen only. The restock
- * tab is absent from her preview by design.
+ * Nothing on this page reads the fixture directly: the profile comes from
+ * `ChainAdapter.getBorrowerProfile()`, so live mode shows the real level, and a
+ * level-up notice appears only when a corroborated transition exists. The
+ * screen-only roadmap card is product copy, explicitly not an account.
  */
 
 import { getChainAdapter } from "../../lib/chain/adapter";
-import { ANDREINA_SCREEN_ONLY, CAST } from "../../lib/chain/fixtures";
 import { ProfileTabs } from "./profile-tabs";
 
 export const metadata = {
@@ -15,27 +16,16 @@ export const metadata = {
 
 export default async function BorrowerProfilePage() {
   const adapter = getChainAdapter();
-  const pacts = await adapter.listPacts();
-  const active = pacts.find((pact) => pact.pactRef === "1042") ?? pacts[0];
-  const detail = active ? await adapter.getPact(active.pactRef) : null;
-
-  const carmen = {
-    label: CAST.borrower.label,
-    business: CAST.borrower.business,
-    verified: CAST.borrower.verified,
-    level: detail?.summary.level ?? CAST.borrower.level,
-    limitBaseUnits: detail?.summary.limitBaseUnits ?? CAST.borrower.limitBaseUnits,
-    incomeSource: CAST.borrower.incomeSource,
-    repaidBaseUnits: detail?.repaidBaseUnits ?? "0",
-    outstandingBaseUnits: detail?.outstandingBaseUnits ?? "0",
-    onHandQty: detail?.inventory.onHandQty ?? 0,
-  };
+  const [profile, screenOnly] = await Promise.all([
+    adapter.getBorrowerProfile(),
+    adapter.getScreenOnlyPreview(),
+  ]);
 
   return (
     <>
       <div className="page-head">
         <div>
-          <h1>Hola, {CAST.borrower.label}</h1>
+          <h1>Hola, {profile.label}</h1>
           <p>
             Este es tu nivel, tu tope y lo que te queda por devolver. Todo se mueve solo con tus
             ventas.
@@ -43,7 +33,7 @@ export default async function BorrowerProfilePage() {
         </div>
       </div>
 
-      <ProfileTabs carmen={carmen} andreina={{ ...ANDREINA_SCREEN_ONLY, installments: [...ANDREINA_SCREEN_ONLY.installments] }} />
+      <ProfileTabs profile={profile} screenOnly={screenOnly} />
     </>
   );
 }

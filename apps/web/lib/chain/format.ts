@@ -157,6 +157,24 @@ export function formatCountdown(deadlineUnix: number | null, nowUnix: number): s
   return `${Math.max(1, minutes)} min`;
 }
 
+/**
+ * Parse a human amount ("20", "20,50", "20.50") into USDC base units using
+ * integer string math. Returns `null` when the input is not a valid amount, so a
+ * caller can refuse instead of guessing. Borrower screens take dollars; the
+ * chain takes base units, and only this function crosses that line.
+ */
+export function parseMajorUnitsToBaseUnits(
+  input: string,
+  decimals: number = USDC_DECIMALS,
+): string | null {
+  const clean = input.trim().replace(",", ".");
+  if (!/^\d+(?:\.\d{1,6})?$/.test(clean)) return null;
+  const [whole, fraction = ""] = clean.split(".");
+  const padded = fraction.padEnd(decimals, "0").slice(0, decimals);
+  const combined = `${whole}${padded}`.replace(/^0+(?=\d)/, "");
+  return combined === "" ? "0" : combined;
+}
+
 /* ------------------------------------------------------------- strings --- */
 
 /**

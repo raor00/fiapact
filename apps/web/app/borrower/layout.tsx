@@ -8,6 +8,7 @@
  */
 
 import Link from "next/link";
+import { NavLinks } from "../../components/nav-links";
 
 const BORROWER_LINKS = [
   { href: "/borrower", label: "Mi perfil" },
@@ -38,13 +39,7 @@ export default function BorrowerLayout({ children }: { children: React.ReactNode
             Fiapact
           </Link>
           <span className="wordmark-sub">El fiado que se paga solo</span>
-          <nav className="site-nav" aria-label="Secciones de tu cuenta">
-            {BORROWER_LINKS.map((link) => (
-              <Link key={link.href} href={link.href}>
-                {link.label}
-              </Link>
-            ))}
-          </nav>
+          <NavLinks links={BORROWER_LINKS} label="Secciones de tu cuenta" />
         </div>
       </header>
 

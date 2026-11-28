@@ -15,10 +15,11 @@ export const metadata = {
 
 export default async function OfficerPage() {
   const adapter = getChainAdapter();
-  const [pacts, supplier, policy] = await Promise.all([
+  const [pacts, supplier, policy, restockOrder] = await Promise.all([
     adapter.listPacts(),
     adapter.getSupplier(),
     adapter.getRestockPolicy(),
+    adapter.getRestockOrder(),
   ]);
 
   const details = (await Promise.all(pacts.map((pact) => adapter.getPact(pact.pactRef)))).filter(
@@ -32,7 +33,15 @@ export default async function OfficerPage() {
   const disputes = details.filter((detail) => detail.order?.state === "Disputed");
   const escrowedOrders = details
     .filter((detail) => detail.order?.state === "Escrowed")
-    .map((detail) => ({ pactRef: detail.summary.pactRef, order: detail.order as NonNullable<typeof detail.order> }));
+    .map((detail) => ({
+      pactRef: detail.summary.pactRef,
+      order: detail.order as NonNullable<typeof detail.order>,
+    }));
+  // The agent's escrowed order has no Pact, and it is the one that proves the
+  // not-shipped refund; without it the risk panel renders empty (spec 006 H1).
+  if (restockOrder && restockOrder.state === "Escrowed") {
+    escrowedOrders.push({ pactRef: restockOrder.pactRef ?? "reposicion", order: restockOrder });
+  }
 
   return (
     <OpsShell subtitle="Panel oficial de cumplimiento">

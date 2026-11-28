@@ -50,6 +50,13 @@ const files = [...walk(SCAN_ROOT), ...walk(COMPONENTS_ROOT), ...walk(LIB_ROOT)];
 
 const BORROWER_PREFIX = join("app", "borrower") + sep;
 
+/**
+ * Borrower-facing surfaces that live outside app/borrower/**. The copy module and
+ * the shared action button both render text a borrower reads, so the jargon gate
+ * has to cover them too (spec 006 M3).
+ */
+const BORROWER_EXTRA_FILES = [join("lib", "borrower-copy.ts"), join("components", "action-button.tsx")];
+
 const BORROWER_JARGON = [
   /\bwallet\b/i,
   /\bbilletera\b/i,
@@ -77,6 +84,11 @@ const COMPLIANCE_WORDS = [
   /pr[eé]stamo personal/i,
   /cr[eé]dito de consumo/i,
   /\busdt\b/i,
+  /\byield\b/i,
+  /\binvestors?\b/i,
+  /\bbank\b/i,
+  /we hold your money/i,
+  /\bguaranteed\b/i,
   /\bcustodian\b/i,
   /\bcustodio\b/i,
   /puntos de reputaci[oó]n/i,
@@ -123,7 +135,7 @@ for (const file of files) {
   const rel = relative(ROOT, file);
   const source = readFileSync(file, "utf8");
   const lines = source.split("\n");
-  const isBorrower = rel.startsWith(BORROWER_PREFIX);
+  const isBorrower = rel.startsWith(BORROWER_PREFIX) || BORROWER_EXTRA_FILES.includes(rel);
 
   lines.forEach((line, index) => {
     for (const pattern of COMPLIANCE_WORDS) {
@@ -154,6 +166,31 @@ for (const requirement of REQUIRED) {
         `[required-copy] ${target}: missing verbatim phrase "${requirement.phrase}"`,
       );
     }
+  }
+}
+
+/**
+ * The exact phrases must also be *rendered*: asserting only the constants would
+ * pass while a screen quietly retyped the sentence. Each entry names the code
+ * that has to reference the constant (spec 006 M3).
+ */
+const REQUIRED_REFERENCES = [
+  { file: join("app", "borrower", "catalog", "catalog-browser.tsx"), token: "proposalText(" },
+  { file: join("app", "borrower", "catalog", "page.tsx"), token: "CATALOG_SUBTITLE" },
+  { file: join("app", "funder", "page.tsx"), token: "CATALOG_SUBTITLE" },
+  { file: join("app", "borrower", "restock", "page.tsx"), token: "RESTOCK_SUBTITLE" },
+  { file: join("app", "borrower", "pact", "pact-panel.tsx"), token: "CONFIRM_GUARDRAIL" },
+  { file: join("app", "supplier", "page.tsx"), token: "CUSTODY" },
+  { file: join("app", "borrower", "layout.tsx"), token: "dólares digitales de prueba" },
+  { file: join("components", "site-shell.tsx"), token: "dólares digitales de prueba" },
+];
+
+for (const requirement of REQUIRED_REFERENCES) {
+  const source = readFileSync(join(ROOT, requirement.file), "utf8");
+  if (!source.includes(requirement.token)) {
+    failures.push(
+      `[required-copy] ${requirement.file}: does not render "${requirement.token}"`,
+    );
   }
 }
 

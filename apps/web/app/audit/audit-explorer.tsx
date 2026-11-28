@@ -39,6 +39,7 @@ type VerifierEntry = {
   label: string;
   order: PurchaseOrderView;
   listingVersion: number;
+  pactInvoiceHashHex: string | null;
 };
 
 type Props = {
@@ -53,6 +54,7 @@ type Props = {
   disclosure: string;
   profileLevel: number;
   defaultPactRef: string;
+  nowUnix: number;
 };
 
 export function AuditExplorer({
@@ -67,9 +69,12 @@ export function AuditExplorer({
   disclosure,
   profileLevel,
   defaultPactRef,
+  nowUnix,
 }: Props) {
   const [origin, setOrigin] = useState<(typeof ORIGIN_FILTERS)[number]["value"]>("todos");
   const [pactRef, setPactRef] = useState<string>(defaultPactRef);
+  const [borrowerRef, setBorrowerRef] = useState<string>("");
+  const [supplierRef, setSupplierRef] = useState<string>("");
   const [report, setReport] = useState<IntegrityReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
@@ -80,9 +85,11 @@ export function AuditExplorer({
       events.filter((event) => {
         if (origin !== "todos" && event.origin !== origin) return false;
         if (pactRef !== "todos" && event.pactRef !== pactRef) return false;
+        if (borrowerRef.trim() && event.borrowerRef !== borrowerRef.trim()) return false;
+        if (supplierRef.trim() && event.supplierRef !== supplierRef.trim()) return false;
         return true;
       }),
-    [events, origin, pactRef],
+    [events, origin, pactRef, borrowerRef, supplierRef],
   );
 
   const selectedDetail = details.find((detail) => detail.summary.pactRef === pactRef) ?? details[0];
@@ -101,8 +108,10 @@ export function AuditExplorer({
           order: entry.order,
           listingVersion: entry.listingVersion,
           label: entry.label,
+          pactInvoiceHashHex: entry.pactInvoiceHashHex,
         })),
         profileLevel,
+        nowUnix,
       });
       setReport(next);
     } catch (cause) {
@@ -128,7 +137,11 @@ export function AuditExplorer({
       <section className="card" aria-labelledby="cabecera">
         <div className="card-head">
           <h2 id="cabecera">Cabecera del registro</h2>
-          <FixturePill />
+          {mode === "fixture" ? (
+            <FixturePill />
+          ) : (
+            <span className="pill pill-ok">En vivo</span>
+          )}
         </div>
         <dl className="kv">
           <dt>Programa</dt>
@@ -196,7 +209,8 @@ export function AuditExplorer({
               <div className="table-wrap">
                 <table>
                   <caption>
-                    Resultado de las pruebas · hora del fixture:{" "}
+                    Resultado de las pruebas ·{" "}
+                    {mode === "fixture" ? "reloj del fixture" : "hora del clúster"}:{" "}
                     {formatCaracasDateTime(report.checkedAtUnix)} (America/Caracas)
                   </caption>
                   <thead>
@@ -250,7 +264,14 @@ export function AuditExplorer({
           </div>
           <ul className="stepper">
             {selectedDetail.trail.map((leg) => (
-              <li key={leg.stage} data-state="done">
+              <li
+                key={leg.stage}
+                data-state={leg.events.includes("DisputeOpened") ? "blocked" : "done"}
+              >
+                <span className="mark" aria-hidden="true">
+                  {leg.events.includes("DisputeOpened") ? "!" : "✓"}
+                </span>
+                <div>
                 <div className="row" style={{ gap: "var(--space-2)" }}>
                   <span className="stage">{leg.stage}</span>
                   {leg.origin === "agente" ? <AgentPill /> : null}
@@ -274,6 +295,7 @@ export function AuditExplorer({
                       </a>
                     </>
                   ) : null}
+                </div>
                 </div>
               </li>
             ))}
@@ -345,7 +367,11 @@ export function AuditExplorer({
       <section className="card" aria-labelledby="proveedor">
         <div className="card-head">
           <h2 id="proveedor">Proveedor: KYB y contadores</h2>
-          <FixturePill />
+          {mode === "fixture" ? (
+            <FixturePill />
+          ) : (
+            <span className="pill pill-ok">En vivo</span>
+          )}
         </div>
         <dl className="kv">
           <dt>Proveedor</dt>
@@ -402,6 +428,26 @@ export function AuditExplorer({
               </option>
             ))}
           </select>
+          <label className="tiny muted" htmlFor="filter-borrower">
+            Comercio (PDA)
+          </label>
+          <input
+            id="filter-borrower"
+            value={borrowerRef}
+            onChange={(event) => setBorrowerRef(event.target.value)}
+            placeholder="pega la cuenta del comercio"
+            style={{ maxWidth: 240 }}
+          />
+          <label className="tiny muted" htmlFor="filter-supplier">
+            Proveedor (PDA)
+          </label>
+          <input
+            id="filter-supplier"
+            value={supplierRef}
+            onChange={(event) => setSupplierRef(event.target.value)}
+            placeholder="pega la cuenta del proveedor"
+            style={{ maxWidth: 240 }}
+          />
           <span className="tiny muted" id="filtro-origen">
             Origen
           </span>

@@ -5,42 +5,37 @@
  * (spec 004 §3.1 B1, §4.2).
  *
  * Andreína performs zero writes: the buttons are disabled and the card says so.
+ * The level-up notice renders only when the adapter found a real transition
+ * (spec 006 H2); the tabs support arrow-key navigation.
  */
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { formatUsdc } from "../../lib/chain/format";
+import type { BorrowerProfileView, ScreenOnlyPreview } from "../../lib/chain/types";
 
 type Props = {
-  carmen: {
-    label: string;
-    business: string;
-    verified: boolean;
-    level: number;
-    limitBaseUnits: string;
-    incomeSource: string;
-    repaidBaseUnits: string;
-    outstandingBaseUnits: string;
-    onHandQty: number;
-  };
-  andreina: {
-    label: string;
-    banner: string;
-    purpose: string;
-    itemLabel: string;
-    unitPriceBaseUnits: string;
-    level: number;
-    limitBaseUnits: string;
-    installments: { label: string; amountBaseUnits: string }[];
-    installmentNote: string;
-    disabledCaption: string;
-  };
+  profile: BorrowerProfileView;
+  screenOnly: ScreenOnlyPreview;
 };
 
 type Tab = "negocio" | "salario";
 
-export function ProfileTabs({ carmen, andreina }: Props) {
+const TABS: { key: Tab; id: string; label: string }[] = [
+  { key: "negocio", id: "tab-negocio", label: "Negocio · Carmen (en vivo)" },
+  { key: "salario", id: "tab-salario", label: "Persona con salario · Andreína (solo pantalla)" },
+];
+
+export function ProfileTabs({ profile, screenOnly }: Props) {
   const [tab, setTab] = useState<Tab>("negocio");
+  const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  function move(delta: number) {
+    const index = TABS.findIndex((item) => item.key === tab);
+    const next = TABS[(index + delta + TABS.length) % TABS.length];
+    setTab(next.key);
+    buttons.current[next.id]?.focus();
+  }
 
   return (
     <section className="card" aria-labelledby="perfil">
@@ -50,74 +45,84 @@ export function ProfileTabs({ carmen, andreina }: Props) {
       </div>
 
       <div className="tabs" role="tablist" aria-label="Tipo de persona">
-        <button
-          type="button"
-          role="tab"
-          id="tab-negocio"
-          aria-selected={tab === "negocio"}
-          aria-controls="panel-negocio"
-          onClick={() => setTab("negocio")}
-        >
-          Negocio · Carmen (en vivo)
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="tab-salario"
-          aria-selected={tab === "salario"}
-          aria-controls="panel-salario"
-          onClick={() => setTab("salario")}
-        >
-          Persona con salario · Andreína (solo pantalla)
-        </button>
+        {TABS.map((item) => (
+          <button
+            key={item.key}
+            ref={(node: HTMLButtonElement | null) => {
+              buttons.current[item.id] = node;
+            }}
+            type="button"
+            role="tab"
+            id={item.id}
+            aria-selected={tab === item.key}
+            aria-controls={item.key === "negocio" ? "panel-negocio" : "panel-salario"}
+            tabIndex={tab === item.key ? 0 : -1}
+            onClick={() => setTab(item.key)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowRight") {
+                event.preventDefault();
+                move(1);
+              } else if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                move(-1);
+              }
+            }}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
 
       {tab === "negocio" ? (
         <div role="tabpanel" id="panel-negocio" aria-labelledby="tab-negocio" className="stack">
           <div className="row row-between">
             <div>
-              <h3 style={{ marginBottom: "var(--space-1)" }}>{carmen.business}</h3>
+              <h3 style={{ marginBottom: "var(--space-1)" }}>{profile.businessLabel}</h3>
               <p className="tiny muted" style={{ margin: 0 }}>
-                {carmen.label} · negocio ficticio del piloto
+                {profile.label} · {profile.personaNote}
               </p>
             </div>
-            <span className="pill pill-ok">Verificado · simulado</span>
+            <span className={profile.verified ? "pill pill-ok" : "pill pill-warn"}>
+              {profile.verified ? "Verificado · simulado" : "Verificación pendiente"}
+            </span>
           </div>
 
           <div className="grid grid-3">
             <div className="stat">
               <span className="label">Nivel</span>
-              <span className="value">Nivel {carmen.level}</span>
+              <span className="value">Nivel {profile.level}</span>
               <p className="tiny muted" style={{ margin: 0 }}>
                 Te lo subió el programa solo, por pagar a tiempo.
               </p>
             </div>
             <div className="stat">
               <span className="label">Tope por Pact</span>
-              <span className="value">{formatUsdc(carmen.limitBaseUnits)}</span>
+              <span className="value">{formatUsdc(profile.limitBaseUnits)}</span>
               <p className="tiny muted" style={{ margin: 0 }}>
                 Valor de diseño del piloto.
               </p>
             </div>
             <div className="stat">
               <span className="label">Te queda por devolver</span>
-              <span className="value">{formatUsdc(carmen.outstandingBaseUnits)}</span>
+              <span className="value">{formatUsdc(profile.outstandingBaseUnits)}</span>
               <p className="tiny muted" style={{ margin: 0 }}>
-                Devuelto hasta ahora: {formatUsdc(carmen.repaidBaseUnits)}.
+                Devuelto hasta ahora: {formatUsdc(profile.repaidBaseUnits)}.
               </p>
             </div>
           </div>
 
-          <p className="notice notice-ok">
-            ¡Subiste a Nivel 2! Ahora puedes pedir hasta {formatUsdc(carmen.limitBaseUnits)} por
-            Pact.
-          </p>
+          {profile.levelUp && profile.levelUp.toLevel > profile.levelUp.fromLevel ? (
+            <p className="notice notice-ok">
+              ¡Subiste a Nivel {profile.levelUp.toLevel}! Ahora puedes pedir hasta{" "}
+              {formatUsdc(profile.levelUp.limitBaseUnits)} por Pact.
+            </p>
+          ) : null}
 
           <dl className="kv">
             <dt>Cómo se comprobó tu ingreso</dt>
-            <dd>{carmen.incomeSource}</dd>
+            <dd>{profile.incomeSource}</dd>
             <dt>Unidades en tu estante</dt>
-            <dd>{carmen.onHandQty} forros disponibles para vender</dd>
+            <dd>{profile.onHandQty} unidades disponibles para vender</dd>
           </dl>
 
           <div className="row">
@@ -133,34 +138,36 @@ export function ProfileTabs({ carmen, andreina }: Props) {
         <div role="tabpanel" id="panel-salario" aria-labelledby="tab-salario" className="stack">
           <div className="screen-only stack">
             <p className="notice notice-accent" style={{ margin: 0 }}>
-              <strong>{andreina.banner}</strong>
+              <strong>{screenOnly.banner}</strong>
             </p>
-            <h3 style={{ margin: 0 }}>{andreina.label} · persona con salario</h3>
+            <h3 style={{ margin: 0 }}>
+              {screenOnly.label} · persona con salario
+            </h3>
             <dl className="kv">
               <dt>Para qué es</dt>
-              <dd>{andreina.purpose}</dd>
+              <dd>{screenOnly.purpose}</dd>
               <dt>Qué se compra</dt>
-              <dd>{andreina.itemLabel}</dd>
+              <dd>{screenOnly.itemLabel}</dd>
               <dt>Precio</dt>
-              <dd>{formatUsdc(andreina.unitPriceBaseUnits)} (dato de prueba)</dd>
+              <dd>{formatUsdc(screenOnly.unitPriceBaseUnits)} (dato de prueba)</dd>
               <dt>Se paga a</dt>
-              <dd>Instituto Cardón, directo. Nunca en efectivo.</dd>
+              <dd>{screenOnly.issuerLabel}, directo. Nunca en efectivo.</dd>
               <dt>Tope del piloto</dt>
               <dd>
-                Nivel {andreina.level} · {formatUsdc(andreina.limitBaseUnits)}
+                Nivel {screenOnly.level} · {formatUsdc(screenOnly.limitBaseUnits)}
               </dd>
             </dl>
 
             <div>
               <h4>Cuotas fijas</h4>
               <ul>
-                {andreina.installments.map((installment) => (
+                {screenOnly.installments.map((installment) => (
                   <li key={installment.label}>
                     {installment.label}: {formatUsdc(installment.amountBaseUnits)}
                   </li>
                 ))}
               </ul>
-              <p className="tiny muted">{andreina.installmentNote}</p>
+              <p className="tiny muted">{screenOnly.installmentNote}</p>
             </div>
 
             <div className="row">
@@ -172,7 +179,7 @@ export function ProfileTabs({ carmen, andreina }: Props) {
               </button>
             </div>
             <p className="tiny muted" style={{ margin: 0 }}>
-              {andreina.disabledCaption}
+              {screenOnly.disabledCaption}
             </p>
           </div>
         </div>

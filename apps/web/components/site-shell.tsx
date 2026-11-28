@@ -7,6 +7,7 @@
  */
 
 import Link from "next/link";
+import { NavLinks } from "./nav-links";
 import type { ClusterName } from "../lib/chain/types";
 import { getConfig } from "../lib/chain/cluster";
 
@@ -55,13 +56,7 @@ export function OpsHeader({ subtitle }: { subtitle: string }) {
           Fiapact
         </Link>
         <span className="wordmark-sub">{subtitle}</span>
-        <nav className="site-nav" aria-label="Secciones del piloto">
-          {OPS_LINKS.map((link) => (
-            <Link key={link.href} href={link.href}>
-              {link.label}
-            </Link>
-          ))}
-        </nav>
+        <NavLinks links={OPS_LINKS} label="Secciones del piloto" />
       </div>
     </header>
   );

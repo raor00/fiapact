@@ -9,7 +9,6 @@
 import { OpsShell } from "../../components/site-shell";
 import { getChainAdapter } from "../../lib/chain/adapter";
 import { getConfig } from "../../lib/chain/cluster";
-import { CAST } from "../../lib/chain/fixtures";
 import { AuditExplorer } from "./audit-explorer";
 
 export const metadata = {
@@ -21,15 +20,18 @@ export default async function AuditPage() {
   const adapter = getChainAdapter();
   const config = getConfig();
 
-  const [events, pacts, listings, supplier, restockOrder, cluster, declarations] = await Promise.all([
-    adapter.getAuditEvents(),
-    adapter.listPacts(),
-    adapter.listListings(),
-    adapter.getSupplier(),
-    adapter.getRestockOrder(),
-    adapter.getClusterInfo(),
-    Promise.resolve(adapter.disclosure),
-  ]);
+  const [events, pacts, listings, supplier, restockOrder, cluster, profile, nowUnix] =
+    await Promise.all([
+      adapter.getAuditEvents(),
+      adapter.listPacts(),
+      adapter.listListings(),
+      adapter.getSupplier(),
+      adapter.getRestockOrder(),
+      adapter.getClusterInfo(),
+      adapter.getBorrowerProfile(),
+      adapter.now(),
+    ]);
+  const declarations = adapter.disclosure;
 
   const details = (
     await Promise.all(pacts.map((pact) => adapter.getPact(pact.pactRef)))
@@ -46,6 +48,7 @@ export default async function AuditPage() {
         listingVersion:
           listings.find((listing) => listing.listingRef === detail.order?.listingRef)?.listingVersion ??
           1,
+        pactInvoiceHashHex: detail.invoiceHashHex || null,
       });
     }
     return entries;
@@ -53,12 +56,15 @@ export default async function AuditPage() {
 
   if (restockOrder) {
     verifierEntries.push({
-      pactRef: restockOrder.pactRef,
+      // Agent orders are not linked to a Pact, so the Pact invoice check is not
+      // applicable: the hash proof compares against the order's own lines hash.
+      pactRef: restockOrder.pactRef ?? "sin-pact",
       label: "agente",
       order: restockOrder,
       listingVersion:
         listings.find((listing) => listing.listingRef === restockOrder.listingRef)?.listingVersion ??
         1,
+      pactInvoiceHashHex: null,
     });
   }
 
@@ -96,8 +102,9 @@ export default async function AuditPage() {
         cluster={cluster}
         mode={config.mode}
         disclosure={declarations}
-        profileLevel={CAST.borrower.level}
+        profileLevel={profile.level}
         defaultPactRef={defaultPactRef}
+        nowUnix={nowUnix}
       />
     </OpsShell>
   );

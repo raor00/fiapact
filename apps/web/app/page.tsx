@@ -1,7 +1,7 @@
 /**
  * Landing: a clean demo launcher, not a marketing page (spec 004 §3.2).
  *
- * Five role cards plus the public audit page. No yield, no pool, no promise.
+ * Five role cards plus the public audit page. No projections, no pool, no promise.
  */
 
 import Link from "next/link";
@@ -63,7 +63,7 @@ export default function HomePage() {
         <div className="role-cards">
           {ROLES.map((role) => (
             <article className="role-card" key={role.href}>
-              <h2>{role.title}</h2>
+              <h3>{role.title}</h3>
               <p>{role.body}</p>
               <Link href={role.href}>{role.action}</Link>
             </article>

@@ -134,7 +134,7 @@ export function OfficerConsole({
                   <dd>
                     {order.dispute.reason} · abierto {formatCaracasDateTime(order.dispute.openedAtUnix)}
                   </dd>
-                  <dt>Título (título_hash)</dt>
+                  <dt>Título (title_hash)</dt>
                   <dd className="mono tiny">{truncateRef(order.dispute.titleHashRef, 10, 8)}</dd>
                   <dt>Despacho (shipment_hash)</dt>
                   <dd className="mono tiny">
@@ -251,7 +251,10 @@ export function OfficerConsole({
               <dt>Proveedor</dt>
               <dd>{supplier.supplierLabel}</dd>
               <dt>KYB</dt>
-              <dd>{supplier.kybVerified ? "Verificado · simulado" : "Pendiente"}</dd>
+              <dd>
+                {supplier.kybVerified ? "Verificado · simulado" : "Pendiente"} · estado{" "}
+                {supplier.status}
+              </dd>
               <dt>Reembolsos por no envío</dt>
               <dd>{supplier.ordersRefundedNotShipped}</dd>
             </dl>
@@ -259,9 +262,9 @@ export function OfficerConsole({
               <ActionButton
                 audience="ops"
                 variant="ghost"
-                action={{ type: "set-supplier-status", status: "suspended" }}
+                action={{ type: "set-supplier-status", status: "frozen" }}
               >
-                Suspender proveedor
+                Congelar proveedor
               </ActionButton>
               <ActionButton
                 audience="ops"
@@ -269,6 +272,13 @@ export function OfficerConsole({
                 action={{ type: "set-supplier-status", status: "active" }}
               >
                 Reactivar proveedor
+              </ActionButton>
+              <ActionButton
+                audience="ops"
+                variant="ghost"
+                action={{ type: "set-supplier-status", status: "offboarded" }}
+              >
+                Dar de baja
               </ActionButton>
             </div>
 

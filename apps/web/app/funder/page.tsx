@@ -1,9 +1,10 @@
 /**
- * /funder — available Pacts (spec 004 §3.2 W2, §4.3).
+ * /funder — available Pacts (spec 004 §3.2 W2, §4.3; reconciled with spec 006 H2).
  *
  * Named Pacts only: borrower kind, level, supplier with KYB badge, the exact
- * SKU line, and the escrow funding action. There is no pool, no proportion of a
- * pot and no outcome language anywhere on this page.
+ * SKU line, and the escrow funding action. The borrower label, the screen-only
+ * card and the explorer target all come from the adapter, so live mode never
+ * shows a fixture persona or a slug that cannot resolve on a cluster.
  */
 
 import Link from "next/link";
@@ -14,7 +15,6 @@ import { getChainAdapter } from "../../lib/chain/adapter";
 import { explorerAddressUrl } from "../../lib/chain/explorer";
 import { getConfig } from "../../lib/chain/cluster";
 import { formatUsdc } from "../../lib/chain/format";
-import { ANDREINA_SCREEN_ONLY, CAST } from "../../lib/chain/fixtures";
 import { CATALOG_SUBTITLE } from "../../lib/borrower-copy";
 
 export const metadata = {
@@ -24,10 +24,12 @@ export const metadata = {
 export default async function FunderPage() {
   const adapter = getChainAdapter();
   const config = getConfig();
-  const [pacts, supplier, cluster] = await Promise.all([
+  const [pacts, supplier, cluster, borrower, screenOnly] = await Promise.all([
     adapter.listPacts(),
     adapter.getSupplier(),
     adapter.getClusterInfo(),
+    adapter.getBorrowerProfile(),
+    adapter.getScreenOnlyPreview(),
   ]);
 
   const listable = pacts.filter((pact) => pact.state === "Listed");
@@ -44,7 +46,7 @@ export default async function FunderPage() {
           </p>
         </div>
         <div className="stack">
-          <span className="pill pill-ok">Luis · verificado · screening simulado</span>
+          <span className="pill pill-ok">{borrower.label} · verificado · screening simulado</span>
           <span className="pill">{CATALOG_SUBTITLE}</span>
           <span className="pill">Dólares digitales de prueba</span>
         </div>
@@ -60,6 +62,7 @@ export default async function FunderPage() {
       <div className="grid grid-2">
         {listable.map((pact, index) => {
           const detail = details[index];
+          const listingRef = detail?.order?.accountRef ?? "";
           return (
             <article className="card" key={pact.pactRef} aria-labelledby={`pact-${pact.pactRef}`}>
               <div className="card-head">
@@ -76,7 +79,9 @@ export default async function FunderPage() {
                   {pact.supplierLabel}{" "}
                   {supplier.kybVerified ? (
                     <span className="pill pill-ok">KYB verificado</span>
-                  ) : null}
+                  ) : (
+                    <span className="pill pill-warn">{supplier.status}</span>
+                  )}
                   <div className="tiny muted">
                     Entregas liberadas {supplier.ordersReleased} · reembolsos por no envío{" "}
                     {supplier.ordersRefundedNotShipped}
@@ -85,23 +90,26 @@ export default async function FunderPage() {
                 <dt>Línea del pedido</dt>
                 <dd>
                   <span className="mono">{pact.sku}</span> · {pact.qty} ×{" "}
-                  {formatUsdc(pact.unitPriceBaseUnits)} = <strong>{formatUsdc(pact.amountBaseUnits)}</strong>
+                  {formatUsdc(pact.unitPriceBaseUnits)} ={" "}
+                  <strong>{formatUsdc(pact.amountBaseUnits)}</strong>
                 </dd>
-                <dt>Publicación del proveedor</dt>
+                <dt>Cuenta de la publicación</dt>
                 <dd>
-                  <span className="mono">{detail?.order?.listingRef ?? "—"}</span>
+                  <span className="mono">
+                    {listingRef ? `${listingRef.slice(0, 8)}…${listingRef.slice(-6)}` : "—"}
+                  </span>
                   <div className="tiny">
-                    <a
-                      href={explorerAddressUrl(
-                        detail?.order?.listingRef ?? "listing",
-                        cluster.cluster,
-                        cluster.rpcUrl,
-                      )}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Ver la cuenta de la publicación en el explorador
-                    </a>
+                    {listingRef ? (
+                      <a
+                        href={explorerAddressUrl(listingRef, cluster.cluster, cluster.rpcUrl)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Ver la cuenta de la publicación en el explorador
+                      </a>
+                    ) : (
+                      "Sin cuenta todavía"
+                    )}
                   </div>
                 </dd>
                 <dt>Tope del nivel</dt>
@@ -110,8 +118,8 @@ export default async function FunderPage() {
 
               <p className="notice">
                 Al fondear, el dinero pasa a una cuenta en custodia del programa y se paga al
-                proveedor solo cuando {CAST.borrower.label} confirme que recibió la
-                mercancía. Si el proveedor no envía a tiempo, vuelve a ti.
+                proveedor solo cuando {borrower.label} confirme que recibió la mercancía. Si el
+                proveedor no envía a tiempo, vuelve a ti.
               </p>
 
               <ActionButton
@@ -130,27 +138,29 @@ export default async function FunderPage() {
 
         <article className="card" aria-labelledby="andreina-preview">
           <div className="card-head">
-            <h2 id="andreina-preview">Andreína · persona con salario</h2>
+            <h2 id="andreina-preview">{screenOnly.label} · persona con salario</h2>
             <span className="pill pill-accent">Solo pantalla · no fondeable</span>
           </div>
           <dl className="kv">
             <dt>Compra</dt>
             <dd>
-              {ANDREINA_SCREEN_ONLY.itemLabel} · {formatUsdc(ANDREINA_SCREEN_ONLY.unitPriceBaseUnits)}
+              {screenOnly.itemLabel} · {formatUsdc(screenOnly.unitPriceBaseUnits)}
             </dd>
             <dt>Se paga a</dt>
-            <dd>Instituto Cardón, directo al instituto</dd>
+            <dd>{screenOnly.issuerLabel}, directo al instituto</dd>
             <dt>Cuotas</dt>
             <dd>Fijas, cada quincena (hoja de ruta)</dd>
-            <dt>Proveedor</dt>
-            <dd>{CAST.supplier.label} no participa en este caso</dd>
+            <dt>Tope del piloto</dt>
+            <dd>
+              Nivel {screenOnly.level} · {formatUsdc(screenOnly.limitBaseUnits)}
+            </dd>
           </dl>
-          <p className="notice notice-accent tiny">{ANDREINA_SCREEN_ONLY.banner}</p>
+          <p className="notice notice-accent tiny">{screenOnly.banner}</p>
           <button type="button" disabled>
             Fondear Pact
           </button>
           <p className="tiny muted" style={{ margin: 0 }}>
-            {ANDREINA_SCREEN_ONLY.disabledCaption}
+            {screenOnly.disabledCaption}
           </p>
         </article>
       </div>

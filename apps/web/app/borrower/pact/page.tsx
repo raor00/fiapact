@@ -3,7 +3,6 @@
  */
 
 import { getChainAdapter } from "../../../lib/chain/adapter";
-import { CAST } from "../../../lib/chain/fixtures";
 import { PactPanel } from "./pact-panel";
 
 export const metadata = {
@@ -12,7 +11,12 @@ export const metadata = {
 
 export default async function BorrowerPactPage() {
   const adapter = getChainAdapter();
-  const [pacts, nowUnix] = await Promise.all([adapter.listPacts(), adapter.now()]);
+  const [pacts, nowUnix, profile, listings] = await Promise.all([
+    adapter.listPacts(),
+    adapter.now(),
+    adapter.getBorrowerProfile(),
+    adapter.listListings(),
+  ]);
   const active =
     pacts.find((pact) => ["Repaying", "SupplierPaid", "Funded", "Frozen"].includes(pact.state)) ??
     pacts[0];
@@ -41,9 +45,12 @@ export default async function BorrowerPactPage() {
       <PactPanel
         detail={detail}
         nowUnix={nowUnix}
-        supplierLabel={detail.summary.supplierLabel || CAST.supplier.label}
-        previousLevel={CAST.borrower.previousLevel}
-        previousLimitBaseUnits={CAST.borrower.previousLimitBaseUnits}
+        supplierLabel={detail.summary.supplierLabel}
+        itemNoun={
+          listings.find((listing) => listing.listingRef === detail.order?.listingRef)?.itemNoun ??
+          "unidades"
+        }
+        levelUp={profile.levelUp}
       />
     </>
   );

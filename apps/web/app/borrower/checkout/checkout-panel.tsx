@@ -7,7 +7,7 @@
  * labelled. Tab B: declared Pago Móvil / cash sale that the daily close settles.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActionButton } from "../../../components/action-button";
 import { formatUsdc } from "../../../lib/chain/format";
 import type { Listing } from "../../../lib/chain/types";
@@ -36,6 +36,15 @@ export function CheckoutPanel({
   const [scanned, setScanned] = useState(false);
   const [declaredQty, setDeclaredQty] = useState(1);
   const [tagged, setTagged] = useState(true);
+  const tabQr = useRef<HTMLButtonElement | null>(null);
+  const tabMovil = useRef<HTMLButtonElement | null>(null);
+
+  const MODES: Mode[] = ["qr", "movil"];
+  function moveTab(delta: number) {
+    const next = MODES[(MODES.indexOf(mode) + delta + MODES.length) % MODES.length];
+    setMode(next);
+    (next === "qr" ? tabQr : tabMovil).current?.focus();
+  }
 
   const listing = sellable.find((item) => item.sku === sku) ?? sellable[0];
   const grossBaseUnits = listing ? String(BigInt(listing.unitPriceBaseUnits) * BigInt(qty)) : "0";
@@ -52,7 +61,7 @@ export function CheckoutPanel({
           <span className="value">{formatUsdc(repaidBaseUnits)}</span>
         </div>
         <div className="stat">
-          <span className="label">Forros en el estante</span>
+          <span className="label">Unidades en el estante</span>
           <span className="value">{onHandQty}</span>
         </div>
       </div>
@@ -65,22 +74,44 @@ export function CheckoutPanel({
 
         <div className="tabs" role="tablist" aria-label="Forma de cobro">
           <button
+            ref={tabQr}
             type="button"
             role="tab"
             id="tab-qr"
             aria-selected={mode === "qr"}
             aria-controls="panel-qr"
+            tabIndex={mode === "qr" ? 0 : -1}
             onClick={() => setMode("qr")}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowRight") {
+                event.preventDefault();
+                moveTab(1);
+              } else if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                moveTab(-1);
+              }
+            }}
           >
             Cobro con QR
           </button>
           <button
+            ref={tabMovil}
             type="button"
             role="tab"
             id="tab-movil"
             aria-selected={mode === "movil"}
             aria-controls="panel-movil"
+            tabIndex={mode === "movil" ? 0 : -1}
             onClick={() => setMode("movil")}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowRight") {
+                event.preventDefault();
+                moveTab(1);
+              } else if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                moveTab(-1);
+              }
+            }}
           >
             Pago Móvil o efectivo
           </button>
@@ -132,8 +163,8 @@ export function CheckoutPanel({
 
             {qty > onHandQty ? (
               <p className="notice notice-alert">
-                No tienes tantas unidades en el estante ({onHandQty}). El exceso quedará marcado como
-                sobrevendido y no cuenta para la reposición automática.
+                No tienes tantas unidades en el estante ({onHandQty}). El exceso quedará marcado
+                como sobrevendido y no cuenta para la reposición automática.
               </p>
             ) : null}
 
