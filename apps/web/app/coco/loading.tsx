@@ -24,7 +24,7 @@ export default function CocoLoading() {
         <span className="skeleton skeleton-line" style={{ width: "48%" }} />
         <span className="skeleton skeleton-block" />
       </div>
-      <p className={styles.noteText}>Cargando la vista previa de Coco…</p>
+      <p className={styles.noteText}>Cargando el caso del harness…</p>
     </div>
   );
 }

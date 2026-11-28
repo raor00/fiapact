@@ -203,6 +203,9 @@ const REQUIRED_COCO = [
       "Simulado en piloto · No se movieron bolívares reales",
       "Monto referencial en bolívares (solo demostración, no vinculante).",
       "Pasar liquidación a bolívares por Pago Móvil (simulado)",
+      "La liquidación al proveedor todavía no está verificada en este piloto",
+      "Pagar esta compra (simulado)",
+      "Este flujo vive dentro de Fiapact.",
       "Cerrar el día desde Coco (simulado)",
       "Código de entidad (4 dígitos)",
     ],
@@ -210,7 +213,8 @@ const REQUIRED_COCO = [
   {
     file: COCO_SHELL_COPY_FILE,
     phrases: [
-      "Pago simulado · datos de prueba",
+      "ENTORNO INTERNO DE INTEGRACIÓN · NO ES UN PRODUCTO · DATOS DE PRUEBA",
+      "El producto es Fiapact. Coco es el medio de pago, no una pantalla aparte.",
       "SOLO PANTALLA · HOJA DE RUTA — REQUIERE REVISIÓN LEGAL",
     ],
   },
@@ -242,21 +246,28 @@ const REQUIRED_REFERENCES = [
 ];
 
 /**
- * The Coco shell must also *render* the approved copy: the pilot bar and the
- * disclosure stay in the layout, the outside-app notice stays on the home
- * screen, and each route keeps the action it owns.
+ * The harness must also *render* the approved copy: the harness banner, the pilot
+ * bar and the disclosure stay in the layout, the in-app-only note stays on every
+ * case that could be screenshotted, and each route keeps the action it owns.
+ *
+ * `NO_BRIDGE_NOTICE` stays required verbatim in the rail copy module, but the
+ * shell no longer renders it: product constraint 2026-11-28 removed every "go to
+ * the other app" sentence from user-facing text.
  */
 const REQUIRED_COCO_REFERENCES = [
+  { file: join("app", "coco", "layout.tsx"), token: "HarnessBanner" },
   { file: join("app", "coco", "layout.tsx"), token: "CocoPilotBar" },
   { file: join("app", "coco", "layout.tsx"), token: "CocoDisclaimer" },
   { file: join("components", "coco", "chrome.tsx"), token: "PILOT_BADGE" },
   { file: join("components", "coco", "chrome.tsx"), token: "PILOT_FOOTER_DISCLOSURE" },
-  { file: join("components", "coco", "bridge-notice.tsx"), token: "NO_BRIDGE_NOTICE" },
+  { file: join("components", "coco", "bridge-notice.tsx"), token: "PRODUCT_IS_FIAPACT" },
   { file: join("app", "coco", "page.tsx"), token: "BridgeNotice" },
-  { file: join("app", "coco", "supplier-payout", "page.tsx"), token: "SUPPLIER_PAYOUT_CTA" },
+  { file: join("app", "coco", "supplier-payout", "page.tsx"), token: "SUPPLIER_PAYOUT_UNVERIFIED" },
   { file: join("app", "coco", "supplier-payout", "page.tsx"), token: "SUPPLIER_PAYOUT_BLOCKED" },
   { file: join("app", "coco", "daily-close", "page.tsx"), token: "DAILY_CLOSE_CTA" },
-  { file: join("app", "coco", "checkout", "page.tsx"), token: "CHECKOUT_SIMULATED" },
+  { file: join("app", "coco", "checkout", "page.tsx"), token: "CUSTOMER_CHECKOUT_CTA" },
+  { file: join("app", "coco", "checkout", "page.tsx"), token: "CocoRailPanel" },
+  { file: join("app", "coco", "daily-close", "page.tsx"), token: "CocoRailPanel" },
   { file: join("components", "coco", "simulated-action.tsx"), token: "SimulationBadge" },
 ];
 

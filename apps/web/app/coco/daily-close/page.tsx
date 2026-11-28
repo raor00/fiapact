@@ -1,8 +1,8 @@
 /**
- * /coco/daily-close — Rail B, closing the Caracas business day (spec 008 §6.2 #3).
+ * /coco/daily-close — the close case of the harness (spec 008 §6.2 #3).
  *
- * What Carmen owes today, in one number, and one simulated action that maps to
- * the Solana `daily_close` she already knows. The screen never says that money
+ * What the merchant owes today, in one number, and one simulated action that maps
+ * to the Solana `daily_close` she already knows. The screen never says money
  * moved, never shows a raw identifier, and never pretends the payout rail is on.
  */
 
@@ -10,7 +10,7 @@ import { PilotBadge } from "../../../components/coco/chrome";
 import { BridgeNotice } from "../../../components/coco/bridge-notice";
 import styles from "../../../components/coco/coco.module.css";
 import { DAILY_CLOSE_CTA, borrowerCloseActivityNote } from "../../../components/coco/copy";
-import { PaymentIntentCard } from "../../../components/coco/payment-intent-card";
+import { CocoRailPanel } from "../../../components/coco/rail-panel";
 import { SimulatedAction } from "../../../components/coco/simulated-action";
 import { formatUsdAmount } from "../../../components/coco/view-model";
 import type { CocoIntentPreview } from "../../../components/coco/view-model";
@@ -19,7 +19,7 @@ import { formatBusinessDate, formatUsdc } from "../../../lib/chain/format";
 import { makeOpaqueReference } from "../../../lib/rails/coco/intents";
 
 export const metadata = {
-  title: "Cerrar el día",
+  title: "Cierre del día",
 };
 
 export default async function DailyClosePage() {
@@ -45,9 +45,10 @@ export default async function DailyClosePage() {
   return (
     <div className={styles.stack}>
       <div>
-        <h1 className={styles.title}>Cerrar el día</h1>
+        <h1 className={styles.title}>Cierre del día</h1>
         <p className={styles.subtitle}>
-          Lo que cobraste hoy y lo que toca entregar al programa. Cierre simulado del piloto.
+          Lo que el comercio cobró hoy y lo que toca entregar al programa. Cierre simulado del
+          piloto.
         </p>
       </div>
 
@@ -83,8 +84,9 @@ export default async function DailyClosePage() {
         </p>
       </section>
 
-      <PaymentIntentCard
-        preview={preview}
+      <CocoRailPanel
+        intent={preview}
+        title="Cerrar el día"
         action={
           <SimulatedAction
             cta={DAILY_CLOSE_CTA}
@@ -102,15 +104,15 @@ export default async function DailyClosePage() {
                 ? "Este día ya está cerrado en la demostración; no hace falta cerrarlo otra vez."
                 : undefined
             }
-            testDataNote="En el piloto no se cobra nada: el cierre real desde Coco se activa solo con autorización del equipo."
+            testDataNote="En el piloto no se cobra nada: el cierre real se activa solo con autorización del equipo, dentro de Fiapact."
           />
         }
       >
         <p className={styles.noteText}>
-          Tu saldo en Coco y tus ventas en bolívares se muestran juntos aquí, sin que tengas que
+          El saldo del comercio y sus ventas en bolívares se muestran juntos aquí, sin que tenga que
           tocar nada técnico. Las cifras de esta pantalla son de prueba.
         </p>
-      </PaymentIntentCard>
+      </CocoRailPanel>
     </div>
   );
 }

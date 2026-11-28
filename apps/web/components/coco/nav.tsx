@@ -1,7 +1,11 @@
 "use client";
 
 /**
- * Navigation for the /coco surface: four destinations, one active state.
+ * Navigation for the internal harness: four cases, one active state.
+ *
+ * These are bench cases, not product destinations: the product navigation lives
+ * in Fiapact's own shells, and this bar exists so a tester can hop between the
+ * four integration cases in one hand.
  *
  * Below 720px it is a fixed bottom bar (52px targets, safe-area aware); from
  * 720px up the same links render inline in the header. The active state comes
@@ -13,8 +17,8 @@ import { usePathname } from "next/navigation";
 import styles from "./coco.module.css";
 
 const LINKS = [
-  { href: "/coco", label: "Inicio" },
-  { href: "/coco/checkout", label: "Cobrar" },
+  { href: "/coco", label: "Índice" },
+  { href: "/coco/checkout", label: "Cobro" },
   { href: "/coco/daily-close", label: "Cierre" },
   { href: "/coco/supplier-payout", label: "Proveedor" },
 ] as const;

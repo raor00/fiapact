@@ -1,15 +1,32 @@
 /**
- * Chrome for the /coco surface (spec 008 §3.1 #4, §8.2).
+ * Chrome for the internal Coco harness (spec 008 §3.1 #4, §8.2).
  *
- * Server components with no hooks: the pilot bar, the mandatory footer
- * disclosure and the badge that accompanies every simulated result. They exist
- * so no screen can forget one, and so the shell has exactly one copy source.
+ * Server components with no hooks: the harness banner, the pilot bar, the
+ * mandatory footer disclosure and the badge that accompanies every simulated
+ * result. They exist so no screen can forget one, and so the shell has exactly
+ * one copy source.
  */
 
 import styles from "./coco.module.css";
-import { PILOT_BADGE, PILOT_FOOTER_DISCLOSURE, SIMULATED_RECEIPT_BADGE } from "./copy";
+import {
+  HARNESS_BANNER,
+  HARNESS_NOTE,
+  PILOT_BADGE,
+  PILOT_FOOTER_DISCLOSURE,
+  SIMULATED_RECEIPT_BADGE,
+} from "./copy";
 
-/** Top bar. The literal is owned by the rail copy module, not retyped here. */
+/** Top bar: this is a test bench, not a product surface. */
+export function HarnessBanner() {
+  return (
+    <div className={styles.harnessBar} role="note" aria-label="Entorno de la pantalla">
+      <p className={styles.harnessBarText}>{HARNESS_BANNER}</p>
+      <p className={styles.harnessBarNote}>{HARNESS_NOTE}</p>
+    </div>
+  );
+}
+
+/** Pilot bar. The literal is owned by the rail copy module, not retyped here. */
 export function CocoPilotBar() {
   return (
     <p className={styles.pilotBar} role="status" aria-label="Modo de la demostración">

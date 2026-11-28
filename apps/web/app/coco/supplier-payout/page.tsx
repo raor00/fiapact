@@ -1,45 +1,38 @@
 /**
- * /coco/supplier-payout — the pilot's only bolívar payout leg (spec 008 §6.1, §3.1 R-3).
+ * /coco/supplier-payout — the BLOCKED case, shown as blocked (product constraint
+ * 2026-11-28; spec 008 §3.1 R-3).
  *
- * Two hard boundaries are visible in the markup, not just in a policy document:
+ * What the public documentation proves is a customer paying a merchant. It proves
+ * nothing about a platform paying a business, so this leg is refused with the
+ * named code `RAIL_CAPABILITY_UNVERIFIED` instead of being promised with a
+ * disabled button and a hopeful note.
  *
- *  - Only a released order can be turned into bolívares. While the order is in
- *    program custody the action is disabled and says why in plain Spanish.
- *  - The destination is masked, KYB-bound and never editable here. No raw phone,
- *    document or entity name reaches this screen, a URL or a log.
- *
- * Nothing on this route calls a rail: the payout is simulated end to end.
+ * The order facts stay on screen because they are what the rail *would* need: the
+ * released order, the amount, the masked destination. The action does not exist.
  */
 
 import { PilotBadge } from "../../../components/coco/chrome";
 import { BridgeNotice } from "../../../components/coco/bridge-notice";
 import styles from "../../../components/coco/coco.module.css";
 import {
-  SUPPLIER_PAYOUT_BLOCKED,
-  SUPPLIER_PAYOUT_CTA,
   SUPPLIER_ONLY_NOTE,
-  supplierActivityNote,
+  SUPPLIER_PAYOUT_BLOCKED,
+  SUPPLIER_PAYOUT_UNVERIFIED,
+  UNVERIFIED_BADGE,
 } from "../../../components/coco/copy";
-import { BeneficiaryMissing, BeneficiarySummary } from "../../../components/coco/beneficiary-summary";
-import { PaymentIntentCard } from "../../../components/coco/payment-intent-card";
-import { IndicativeQuote, SimulatedAction } from "../../../components/coco/simulated-action";
-import {
-  FIXTURE_BENEFICIARY,
-  formatBsMinor,
-  formatUsdAmount,
-} from "../../../components/coco/view-model";
+import { BeneficiarySummary } from "../../../components/coco/beneficiary-summary";
+import { CocoRailPanel } from "../../../components/coco/rail-panel";
+import { formatUsdAmount } from "../../../components/coco/view-model";
 import type { CocoIntentPreview } from "../../../components/coco/view-model";
 import { getChainAdapter } from "../../../lib/chain/adapter";
+import { formatBusinessDate } from "../../../lib/chain/format";
 import type { PactDetail, PurchaseOrderView } from "../../../lib/chain/types";
 import { makeOpaqueReference } from "../../../lib/rails/coco/intents";
-import {
-  PILOT_FIXTURE_QUOTE,
-  caracasDateFor,
-  indicativeBsMinorUnits,
-} from "../../../lib/rails/coco/simulated-adapter";
+import { FIXTURE_BENEFICIARY } from "../../../components/coco/view-model";
+import { caracasDateFor } from "../../../lib/rails/coco/simulated-adapter";
 
 export const metadata = {
-  title: "Liquidación del proveedor",
+  title: "Liquidación del proveedor (bloqueada)",
 };
 
 export default async function SupplierPayoutPage() {
@@ -57,26 +50,25 @@ export default async function SupplierPayoutPage() {
     .map((detail) => detail.order)
     .filter((order): order is PurchaseOrderView => order !== null);
   const released = orders.find((order) => order.state === "Released") ?? null;
-  const pending = orders.find((order) => order.state === "Escrowed" || order.state === "Shipped") ?? null;
+  const pending =
+    orders.find((order) => order.state === "Escrowed" || order.state === "Shipped") ?? null;
   const caracasDate = caracasDateFor(nowUnix);
 
+  // No quote and no state past `draft`: this capability is refused, not quoted.
   const preview: CocoIntentPreview | null = released
     ? {
         intentId: "supplier-payout-preview",
         kind: "supplier_payout_bs",
-        state: "quoted",
+        state: "draft",
         simulated: true,
         amountUsdBaseUnits: released.totalBaseUnits,
-        indicativeBsMinorUnits: indicativeBsMinorUnits(
-          released.totalBaseUnits,
-          PILOT_FIXTURE_QUOTE,
-        ),
-        fxQuoteSource: "fixture_indicative",
+        indicativeBsMinorUnits: null,
+        fxQuoteSource: "unavailable",
         opaqueReference: makeOpaqueReference(released.poRef),
         solanaEntityRef: released.poRef,
         caracasDate,
         beneficiary: FIXTURE_BENEFICIARY,
-        activityNote: supplierActivityNote(makeOpaqueReference(released.poRef)),
+        activityNote: "",
       }
     : null;
 
@@ -85,63 +77,64 @@ export default async function SupplierPayoutPage() {
       <div>
         <h1 className={styles.title}>Liquidación del proveedor</h1>
         <p className={styles.subtitle}>
-          Pasar a bolívares lo que el programa ya liberó a favor de quien entregó. Simulado en el
-          piloto.
+          Caso bloqueado del harness. Se muestra para que la negativa quede visible y no se
+          convierta en una promesa.
         </p>
       </div>
 
       <BridgeNotice />
 
+      <section className={styles.card} aria-labelledby="no-verificado">
+        <div className={styles.cardHead}>
+          <h2 className={styles.cardTitle} id="no-verificado">
+            Capacidad no verificada
+          </h2>
+          <span className="pill pill-warn">{UNVERIFIED_BADGE}</span>
+        </div>
+        <p className={styles.blocked}>{SUPPLIER_PAYOUT_UNVERIFIED}</p>
+        <p className={styles.noteText} style={{ marginTop: "var(--space-3)" }}>
+          Para habilitarlo haría falta documentación pública del medio de pago que cubra un pago de
+          una plataforma a un negocio, además de la autorización del piloto. Mientras eso no exista,
+          el caso queda cerrado.
+        </p>
+        <p className={styles.noteText} style={{ marginTop: "var(--space-2)" }}>
+          {SUPPLIER_ONLY_NOTE}
+        </p>
+      </section>
+
       {preview && released ? (
-        <PaymentIntentCard
-          preview={preview}
+        <CocoRailPanel
+          intent={preview}
+          title="Lo que el caso necesitaría"
+          trailLink
+          context={
+            <p className={styles.noteText}>
+              Pedido {released.poRef} · {released.qty} unidades · {supplier.supplierLabel} (
+              {supplier.kybVerified ? "verificado" : "sin verificar"}) · día{" "}
+              {formatBusinessDate(caracasDate)}
+            </p>
+          }
+          beneficiary={<BeneficiarySummary beneficiary={FIXTURE_BENEFICIARY} />}
           action={
-            <SimulatedAction
-              cta={SUPPLIER_PAYOUT_CTA}
-              receiptTitle="Liquidación simulada"
-              rows={[
-                { label: "Monto", value: formatUsdAmount(released.totalBaseUnits) },
-                { label: "Pedido", value: released.poRef },
-                { label: "Referencia", value: preview.opaqueReference },
-                { label: "Destino", value: FIXTURE_BENEFICIARY.phoneMasked },
-                {
-                  label: "Referencia en bolívares",
-                  value: preview.indicativeBsMinorUnits
-                    ? formatBsMinor(preview.indicativeBsMinorUnits)
-                    : "Sin referencia",
-                },
-              ]}
-              activityNote={preview.activityNote}
-              activityLabel="Aviso que verías en tu cuenta de Coco"
-              testDataNote="No se envió ningún bolívar: el paso real solo se activa con autorización del equipo, fuera de este piloto."
-            />
+            <div className={styles.actions}>
+              <button type="button" className={`button ${styles.cta}`} disabled>
+                Pasar liquidación a bolívares (no disponible)
+              </button>
+              <p className={styles.blocked}>{SUPPLIER_PAYOUT_UNVERIFIED}</p>
+            </div>
           }
         >
-          <div className={styles.stack}>
-            <IndicativeQuote
-              amount={
-                preview.indicativeBsMinorUnits
-                  ? formatBsMinor(preview.indicativeBsMinorUnits)
-                  : "Sin referencia"
-              }
-            />
-            {preview.beneficiary ? (
-              <BeneficiarySummary beneficiary={preview.beneficiary} />
-            ) : (
-              <BeneficiaryMissing />
-            )}
-            <p className={styles.noteText}>
-              {supplier.supplierLabel} · {supplier.kybVerified ? "verificado" : "sin verificar"} ·{" "}
-              {released.qty} unidades del pedido {released.poRef}
-            </p>
-            <p className={styles.noteText}>{SUPPLIER_ONLY_NOTE}</p>
-          </div>
-        </PaymentIntentCard>
+          <p className={styles.noteText}>
+            Monto liberado a favor del proveedor en la demostración:{" "}
+            {formatUsdAmount(released.totalBaseUnits)}. No hay referencia en bolívares porque no hay
+            cotización para una capacidad no verificada.
+          </p>
+        </CocoRailPanel>
       ) : (
         <p className={styles.empty}>
           <span className={styles.emptyTitle}>Todavía no hay nada liberado</span>
-          Cuando un pedido se libere a favor del proveedor, aquí aparece el paso a bolívares. En el
-          piloto los montos son de prueba.
+          Cuando un pedido se libere a favor del proveedor, sus datos aparecen aquí. La capacidad de
+          pago sigue sin verificar en cualquier caso.
         </p>
       )}
 
@@ -155,17 +148,10 @@ export default async function SupplierPayoutPage() {
           </div>
           <p className={styles.blocked}>{SUPPLIER_PAYOUT_BLOCKED}</p>
           <p className={styles.noteText} style={{ marginTop: "var(--space-3)" }}>
-            Cuando el comercio confirme la entrega, el monto se libera y el botón de arriba se
-            habilita. Nada de esto mueve dinero real en el piloto.
+            Cuando el comercio confirme la entrega, el monto se libera en el programa. Nada de esto
+            habilita un pago a bolívares: esa capacidad es la que falta verificar.
           </p>
         </section>
-      ) : null}
-
-      {released ? (
-        <p className={styles.noteText}>
-          Este paso no es un retiro del fiado ni un pago en efectivo a quien pide el crédito: es la
-          última pierna del pedido, desde el programa hasta el proveedor verificado.
-        </p>
       ) : null}
     </div>
   );

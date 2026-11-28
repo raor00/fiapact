@@ -41,7 +41,7 @@ export default function CocoError({
           Intentar de nuevo
         </button>
         <Link className={`button ghost ${styles.cta}`} href="/coco">
-          Volver al inicio
+          Volver al índice del harness
         </Link>
       </div>
     </section>

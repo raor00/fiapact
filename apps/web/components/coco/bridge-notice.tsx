@@ -1,11 +1,11 @@
 /**
- * Honest outside-the-app notice (spec 008 §8.2, §11 layer 2).
+ * Transport notice for the embedded rail panel (spec 008 §5, §8.2; product
+ * constraint 2026-11-28).
  *
- * The server render can never know whether a mobile bridge exists, and a desk
- * browser, a judge machine and CI all answer `no_bridge`. So the first paint
- * states the limit of the pilot, and only a confirmed bridge upgrades the line
- * to "dentro de la app de Coco". Both texts are approved copy: no error code, no
- * vendor vocabulary, and never a claim that money moved.
+ * The panel runs inside Fiapact's own pages, so the interesting question is never
+ * "which app am I in" but "can this build reach a real transport at all". The
+ * answer today is no, and the notice says that without offering a redirect or a
+ * second product surface.
  *
  * The probe comes from the rail (`probeCocoBridge`), which is SSR-safe and never
  * listens to raw WebView messages. Nothing here calls a payout.
@@ -17,7 +17,7 @@ import { useEffect, useState } from "react";
 import { detectCocoBridge } from "../../lib/rails/coco/bridge";
 import type { CocoBridgeStatus } from "../../lib/rails/coco/types";
 import styles from "./coco.module.css";
-import { NO_BRIDGE_NOTICE, RAIL_OFF_NOTICE } from "./copy";
+import { IN_APP_ONLY_NOTE, PRODUCT_IS_FIAPACT, RAIL_OFF_NOTICE } from "./copy";
 
 export function BridgeNotice() {
   // Matches the server render, so hydration never disagrees with the first paint.
@@ -40,19 +40,18 @@ export function BridgeNotice() {
     return (
       <div className="notice notice-ok" role="status">
         <p>
-          Estás dentro de la app de Coco en modo simulado. Puedes recorrer el flujo completo sin que
-          se mueva dinero real.
+          Este navegador puede hablar con el medio de pago. Todo lo que sigue es simulado y no mueve
+          dinero real.
         </p>
+        <p className={styles.noteText}>{IN_APP_ONLY_NOTE}</p>
       </div>
     );
   }
 
   return (
     <div className="notice" role="note">
-      <p>{status === "disabled" ? RAIL_OFF_NOTICE : NO_BRIDGE_NOTICE}</p>
-      <p className={styles.noteText}>
-        El pago real solo se activa con autorización del equipo, fuera de este piloto.
-      </p>
+      <p>{status === "disabled" ? RAIL_OFF_NOTICE : PRODUCT_IS_FIAPACT}</p>
+      <p className={styles.noteText}>{IN_APP_ONLY_NOTE}</p>
     </div>
   );
 }
