@@ -321,19 +321,41 @@ export function LevelVerifier({
         </p>
 
         <div className={p.ctaRow}>
-          <button type="button" onClick={() => simulate("on-time-payment")} disabled={!profile}>
+          <button
+            type="button"
+            onClick={() => simulate("on-time-payment")}
+            disabled={!profile}
+            aria-describedby={!profile ? "simulador-sin-lectura" : undefined}
+          >
             Simular pago a tiempo
           </button>
-          <button type="button" onClick={() => simulate("late-close")} disabled={!profile}>
+          <button
+            type="button"
+            onClick={() => simulate("late-close")}
+            disabled={!profile}
+            aria-describedby={!profile ? "simulador-sin-lectura" : undefined}
+          >
             Simular cierre atrasado
           </button>
-          <button type="button" onClick={() => simulate("default")} disabled={!profile}>
+          <button
+            type="button"
+            onClick={() => simulate("default")}
+            disabled={!profile}
+            aria-describedby={!profile ? "simulador-sin-lectura" : undefined}
+          >
             Simular incumplimiento
           </button>
           <button type="button" className="ghost" onClick={() => setScenario(null)} disabled={!scenario}>
             Restaurar estado real
           </button>
         </div>
+
+        {!profile ? (
+          <p className={p.sectionLede} id="simulador-sin-lectura" style={{ margin: 0 }}>
+            Primero lee el nivel: la proyección se compara contra la cuenta que acabas de leer. Un
+            veredicto simulado del fixture también sirve, y la comparación se marca como tal.
+          </p>
+        ) : null}
 
         {scenario ? (
           <div className={p.simulatorOutcome} aria-live="polite">
@@ -355,8 +377,12 @@ export function LevelVerifier({
                 data-tone={scenario.outcome.diverges ? "alert" : "warn"}
               >
                 {scenario.outcome.diverges
-                  ? `NO COINCIDE con la cuenta real en ${clusterLabel}`
-                  : `Igual a la cuenta real en ${clusterLabel} para este escenario`}
+                  ? simulated
+                    ? "NO COINCIDE con los datos del fixture"
+                    : `NO COINCIDE con la cuenta real en ${clusterLabel}`
+                  : simulated
+                    ? "Igual a los datos del fixture para este escenario"
+                    : `Igual a la cuenta real en ${clusterLabel} para este escenario`}
               </span>
             </div>
           </div>
