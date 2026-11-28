@@ -215,7 +215,7 @@ Frame top to bottom: `Análisis de perfil y nivel` + subtitle → `Entradas que 
 el nivel` (a row per factor: label, value, effect, proof link) → `Escala de topes en
 Config.level_limits` (six slots, active row highlighted) → `Verificar nivel directo
 en devnet` with the RPC field and the profile selector → verdict pills → source
-badge → `Pilotor de reglas` → `Copiar comando curl (sin nuestra web)`.
+badge → `Simulador de reglas` → `Copiar comando curl (sin nuestra web)`.
 
 Two frames matter for the cut:
 

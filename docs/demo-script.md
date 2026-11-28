@@ -181,7 +181,7 @@ all six slots (`Nivel 0: US$0`, 1–3 as above, `Nivel 4–5: TBD`); KYB badge
 | Source badges | `DEVNET EN VIVO · DIRECTO DESDE TU NAVEGADOR` / `PILOTO` |
 | Verdicts | `COINCIDE · NIVEL VERIFICADO` / `NO COINCIDE · NIVEL NO COINCIDE` / `COINCIDE` / `NO COINCIDE` |
 | Mainnet refusal | `Solo devnet o localnet. Este piloto rechaza mainnet.` |
-| Simulator | `Pilotor de reglas` · `PILOTO · SOLO EN TU NAVEGADOR · NO MODIFICA LA CADENA` · `Simular pago a tiempo` · `Simular cierre atrasado` · `Simular incumplimiento` · `Restaurar estado real` |
+| Simulator | `Simulador de reglas` · `PILOTO · SOLO EN TU NAVEGADOR · NO MODIFICA LA CADENA` · `Simular pago a tiempo` · `Simular cierre atrasado` · `Simular incumplimiento` · `Restaurar estado real` |
 | Independent proof | `Copiar comando curl (sin nuestra web)` |
 | **Transparency note (must not be cut)** | `Nota de transparencia: el evento DayClosed no publica on_time; el contador de cierres atrasados se lee directo de la cuenta MerchantProfile.` |
 
