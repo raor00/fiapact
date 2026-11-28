@@ -3,12 +3,15 @@
 /**
  * /borrower/restock — "Reponer solo lo que vendo" (spec 004 §3.1 B6, §4.1 step 7).
  *
- * The agent only reorders units the borrower actually sold, from her own sales
- * reserve, inside her caps. The kill switch is one big red button and the copy
- * says exactly what happens after it.
+ * Three plain-Spanish questions, answered in order: when does the agent order,
+ * how much can it order, and whose money does it spend. The rule card updates as
+ * Carmen edits her caps, so she sees the policy she is about to save. The kill
+ * switch is a two-step red action and the copy says exactly what happens after
+ * it.
  */
 
 import { useState } from "react";
+import styles from "../../../components/borrower/borrower.module.css";
 import { ActionButton } from "../../../components/action-button";
 import { AGENT_OFF_STATE, RESERVE_LABEL, TEST_CURRENCY } from "../../../lib/borrower-copy";
 import {
@@ -29,13 +32,16 @@ export function RestockPanel({ policy, activity, subtitle }: Props) {
   const [maxPerOrder, setMaxPerOrder] = useState(policy.maxPerOrderQty);
   // Carmen types dollars; the conversion to base units happens once, here.
   const [reserveInput, setReserveInput] = useState("20");
+  const [confirmingOff, setConfirmingOff] = useState(false);
   const reserveBaseUnits = parseMajorUnitsToBaseUnits(reserveInput) ?? "0";
 
   const aboveReorderPoint = policy.onHandQty > reorderPoint;
+  const nextOrderQty = Math.min(maxPerOrder, Math.max(0, policy.recentlySoldQty));
+  const offState = policy.revoked || !policy.active;
 
   return (
-    <div className="stack" style={{ gap: "var(--space-5)" }}>
-      <section className="card" aria-labelledby="politica">
+    <div className="stack" style={{ gap: "var(--space-4)" }}>
+      <section className={`card ${styles.enter}`} aria-labelledby="politica">
         <div className="card-head">
           <h2 id="politica">{subtitle}</h2>
           <span className={policy.active && !policy.revoked ? "pill pill-ok" : "pill pill-warn"}>
@@ -43,22 +49,45 @@ export function RestockPanel({ policy, activity, subtitle }: Props) {
           </span>
         </div>
 
-        <p className="tiny muted">
-          Así está configurada tu reposición automática hoy. Solo pide lo que ya vendiste, nunca más
-          de tu tope y nunca con dinero del fondeador.
+        <p className="tiny muted" style={{ marginTop: 0 }}>
+          Así decide el agente, en tres pasos. Solo pide lo que ya vendiste, nunca más de tu tope y
+          nunca con dinero del fondeador.
         </p>
 
-        <dl className="kv">
+        <div className={styles.ruleGrid}>
+          <div className={styles.ruleStep}>
+            <span className={styles.ruleNumber}>Paso 1 · cuándo</span>
+            <span className={styles.ruleValue}>
+              {reorderPoint} unidades o menos
+            </span>
+            <span className={styles.subtle}>En el estante. Ahora tienes {policy.onHandQty}.</span>
+          </div>
+          <div className={styles.ruleStep}>
+            <span className={styles.ruleNumber}>Paso 2 · cuánto</span>
+            <span className={styles.ruleValue}>Hasta {maxPerOrder} unidades</span>
+            <span className={styles.subtle}>
+              Y nunca más de lo que vendiste desde el último pedido.
+            </span>
+          </div>
+          <div className={styles.ruleStep}>
+            <span className={styles.ruleNumber}>Paso 3 · con qué</span>
+            <span className={styles.ruleValue}>{formatUsdc(policy.dailyCapBaseUnits)} al día</span>
+            <span className={styles.subtle}>Solo con tu reserva de ventas.</span>
+          </div>
+        </div>
+
+        <div className="notice" style={{ marginTop: "var(--space-4)" }}>
+          <strong>Si te quedan {reorderPoint} unidades o menos</strong>, el agente pide hasta{" "}
+          {maxPerOrder} unidades, solo de lo que vendiste
+          {policy.requireVerifiedSales ? " por QR" : " (también lo declarado)"} y nunca más de{" "}
+          {formatUsdc(policy.dailyCapBaseUnits)} al día.
+        </div>
+
+        <dl className="kv" style={{ marginTop: "var(--space-4)" }}>
           <dt>Producto</dt>
           <dd>
             {policy.sku} · {policy.supplierLabel}
           </dd>
-          <dt>Cuándo pedir</dt>
-          <dd>Cuando te queden {policy.reorderPoint} unidades o menos</dd>
-          <dt>Máximo por pedido</dt>
-          <dd>{policy.maxPerOrderQty} unidades</dd>
-          <dt>Tope por día</dt>
-          <dd>{formatUsdc(policy.dailyCapBaseUnits)}</dd>
           <dt>Solo lo que vendí</dt>
           <dd>
             {policy.requireVerifiedSales
@@ -71,17 +100,44 @@ export function RestockPanel({ policy, activity, subtitle }: Props) {
           </dd>
           <dt>Pedidos abiertos del agente</dt>
           <dd>{policy.openOrders}</dd>
+          <dt>Guardado en custodia del programa</dt>
+          <dd>{formatUsdc(policy.reserveInCustodyBaseUnits)} (pedido del agente en curso)</dd>
         </dl>
 
         {aboveReorderPoint ? (
-          <p className="notice notice-warn">
+          <p className="notice notice-warn" style={{ marginBottom: 0 }}>
             Todavía te quedan {policy.onHandQty} unidades, así que el agente no va a pedir nada. Pide
             cuando bajes a {reorderPoint}.
           </p>
         ) : (
-          <p className="notice notice-ok">
+          <p className="notice notice-ok" style={{ marginBottom: 0 }}>
             Ya estás en el punto de reposición: el agente puede pedir hasta {policy.maxPerOrderQty}{" "}
             unidades dentro de tu tope diario.
+          </p>
+        )}
+      </section>
+
+      <section className="card" aria-labelledby="simulacion">
+        <div className="card-head">
+          <h2 id="simulacion">Qué haría hoy el agente</h2>
+          <span className="pill">En palabras claras</span>
+        </div>
+        {aboveReorderPoint ? (
+          <p style={{ margin: 0 }}>
+            <strong>Nada.</strong> Te quedan {policy.onHandQty} unidades y el agente solo se mueve en{" "}
+            {reorderPoint} o menos. No gasta tu reserva ni toca tu Pact.
+          </p>
+        ) : nextOrderQty > 0 ? (
+          <p style={{ margin: 0 }}>
+            <strong>Pediría hasta {nextOrderQty} unidades.</strong> Es lo que vendiste desde el
+            último pedido ({policy.recentlySoldQty}) dentro de tu máximo por pedido ({maxPerOrder}).
+            El dinero sale de tu reserva y queda en custodia del programa hasta que confirmes lo que
+            llegue.
+          </p>
+        ) : (
+          <p style={{ margin: 0 }}>
+            <strong>Nada todavía.</strong> No hay ventas verificadas suficientes desde el último
+            pedido para que el agente reponga.
           </p>
         )}
       </section>
@@ -101,7 +157,6 @@ export function RestockPanel({ policy, activity, subtitle }: Props) {
               type="number"
               inputMode="numeric"
               min={1}
-              max={policy.maxPerOrderQty}
               value={reorderPoint}
               onChange={(event) => {
                 const next = Number.parseInt(event.target.value, 10);
@@ -126,6 +181,10 @@ export function RestockPanel({ policy, activity, subtitle }: Props) {
             />
           </div>
         </div>
+        <p className={styles.subtle} aria-live="polite">
+          Con estos valores, el agente pediría cuando te queden {reorderPoint} unidades o menos, hasta{" "}
+          {maxPerOrder} por pedido, dentro del tope diario de {formatUsdc(policy.dailyCapBaseUnits)}.
+        </p>
         <ActionButton
           audience="borrower"
           action={{
@@ -148,12 +207,17 @@ export function RestockPanel({ policy, activity, subtitle }: Props) {
           <strong>{RESERVE_LABEL}.</strong> El agente paga con esta reserva, no con el dinero del
           fondeador.
         </p>
-        <dl className="kv">
-          <dt>Disponible en tu reserva</dt>
-          <dd>{formatUsdc(policy.reserveBaseUnits)}</dd>
-          <dt>Guardado en custodia del programa</dt>
-          <dd>{formatUsdc(policy.reserveInCustodyBaseUnits)} (pedido del agente en curso)</dd>
-        </dl>
+        <div className="grid grid-2">
+          <div className="stat">
+            <span className="label">Disponible en tu reserva</span>
+            <span className="value">{formatUsdc(policy.reserveBaseUnits)}</span>
+          </div>
+          <div className="stat">
+            <span className="label">Guardado en custodia del programa</span>
+            <span className="value">{formatUsdc(policy.reserveInCustodyBaseUnits)}</span>
+            <p className={styles.subtle}>Pedido del agente en curso.</p>
+          </div>
+        </div>
         <div className="field-inline" style={{ marginTop: "var(--space-3)" }}>
           <div className="field">
             <label className="label" htmlFor="reserve-amount">
@@ -185,7 +249,7 @@ export function RestockPanel({ policy, activity, subtitle }: Props) {
         </ActionButton>
       </section>
 
-      <section className="card" aria-labelledby="apagar">
+      <section className={`card ${styles.killCard}`} aria-labelledby="apagar">
         <div className="card-head">
           <h2 id="apagar">Freno de la reposición</h2>
           <span className="pill">Siempre disponible</span>
@@ -194,14 +258,38 @@ export function RestockPanel({ policy, activity, subtitle }: Props) {
           Apagar la reposición automática no te pide permiso a nadie y no afecta tu Pact. El próximo
           intento del agente se rechaza y no se hace ningún pedido nuevo.
         </p>
-        <ActionButton audience="borrower" variant="danger" action={{ type: "revoke-restock-policy" }}>
-          Apagar reposición automática
-        </ActionButton>
-        {policy.revoked || !policy.active ? (
-          <p className="notice notice-warn">{AGENT_OFF_STATE}</p>
-        ) : null}
+
+        {offState ? (
+          <p className="notice notice-warn" style={{ margin: 0 }}>
+            {AGENT_OFF_STATE}
+          </p>
+        ) : confirmingOff ? (
+          <div className="stack" role="group" aria-labelledby="confirmar-apagado">
+            <p className="notice notice-alert" style={{ margin: 0 }} id="confirmar-apagado">
+              <strong>¿Segura?</strong> Después de apagarla, el agente no vuelve a pedir nada hasta
+              que la enciendas de nuevo. Tu Pact y tu reserva no se tocan.
+            </p>
+            <div className="row">
+              <ActionButton
+                audience="borrower"
+                variant="danger"
+                action={{ type: "revoke-restock-policy" }}
+              >
+                Sí, apagar la reposición
+              </ActionButton>
+              <button type="button" className="ghost" onClick={() => setConfirmingOff(false)}>
+                Dejarla encendida
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className="danger" onClick={() => setConfirmingOff(true)}>
+            Apagar reposición automática
+          </button>
+        )}
+
         {policy.agentPaused ? (
-          <p className="notice notice-alert">
+          <p className="notice notice-alert" style={{ marginBottom: 0 }}>
             El oficial puso un freno general: todos los agentes están pausados. No se hará ningún
             pedido nuevo.
           </p>
@@ -213,19 +301,34 @@ export function RestockPanel({ policy, activity, subtitle }: Props) {
           <h2 id="actividad">Lo que hizo el agente</h2>
           <span className="pill">En palabras claras</span>
         </div>
-        <ul className="stack" style={{ listStyle: "none", padding: 0 }}>
-          {activity.map((item) => (
-            <li key={`${item.atUnix}-${item.orderRef ?? item.explanation.slice(0, 12)}`}>
-              <p style={{ margin: 0 }}>{item.explanation}</p>
-              <p className="tiny muted" style={{ margin: 0 }}>
-                {formatCaracasDateTime(item.atUnix)} (Caracas)
-                {item.orderRef ? ` · pedido ${item.orderRef}` : ""}
-                {item.amountBaseUnits ? ` · ${formatUsdc(item.amountBaseUnits)}` : ""}
-              </p>
-            </li>
-          ))}
-          {activity.length === 0 ? <li>Todavía el agente no ha hecho nada.</li> : null}
-        </ul>
+        {activity.length === 0 ? (
+          <div className={styles.emptyState}>
+            <strong>Todavía el agente no ha hecho nada.</strong>
+            <p style={{ margin: 0 }}>
+              Cuando reponga algo, aquí aparece qué pidió, cuándo y por cuánto, en palabras claras.
+            </p>
+          </div>
+        ) : (
+          <ul className={styles.activityList}>
+            {activity.map((item) => (
+              <li
+                key={`${item.atUnix}-${item.orderRef ?? item.explanation.slice(0, 12)}`}
+                className={styles.activityItem}
+                data-quiet={item.orderRef ? undefined : "true"}
+              >
+                <span className={styles.activityDot} aria-hidden="true" />
+                <div>
+                  <p style={{ margin: 0 }}>{item.explanation}</p>
+                  <p className="tiny muted" style={{ margin: 0 }}>
+                    {formatCaracasDateTime(item.atUnix)} (Caracas)
+                    {item.orderRef ? ` · pedido ${item.orderRef}` : ""}
+                    {item.amountBaseUnits ? ` · ${formatUsdc(item.amountBaseUnits)}` : ""}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <div className="disclosure">
