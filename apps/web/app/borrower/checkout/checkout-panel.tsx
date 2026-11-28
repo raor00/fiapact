@@ -257,17 +257,17 @@ export function CheckoutPanel({
                   <>
                     <div className={styles.scanReady}>
                       <span style={{ fontSize: "var(--step-2)", lineHeight: 1 }}>✓</span>
-                      <span>Pago simulado</span>
+                      <span>Pago en piloto</span>
                       <span style={{ fontSize: "var(--step--1)", fontWeight: 400 }}>
                         {formatUsdc(grossBaseUnits)}
                       </span>
                     </div>
                     <p className={styles.scanCaption}>
-                      Cliente simulado: pagó {formatUsdc(grossBaseUnits)}. Nada de esto es dinero
+                      Cliente del piloto: pagó {formatUsdc(grossBaseUnits)}. Nada de esto es dinero
                       real.
                     </p>
                     <button type="button" className="ghost" onClick={() => setScanned(false)}>
-                      Deshacer la simulación
+                      Deshacer la vista previa
                     </button>
                   </>
                 ) : (
@@ -279,7 +279,7 @@ export function CheckoutPanel({
                       <span className={styles.scanLine} />
                     </div>
                     <p className={styles.scanCaption}>
-                      Simulación de pantalla: este código no cobra nada de verdad.
+                      Vista previa de pantalla: este código no cobra nada de verdad.
                     </p>
                     <button type="button" className="ghost" onClick={() => setScanned(true)}>
                       Simular escaneo del cliente

@@ -6,7 +6,7 @@
  * The trigger opens a modal that states the consequence before it offers the real
  * submit. Radix owns the focus trap, `Esc` and returning focus to the trigger; this
  * file owns the copy and the honesty: the submit is the shared `ActionButton`, so a
- * simulated result reads `Simulado` and a rejected one reads `Rechazado`.
+ * pilot result reads `Piloto` and a rejected one reads `Rechazado`.
  *
  * The dialog stays open after the answer on purpose. Closing it automatically would
  * hide the only line that says nothing was written.

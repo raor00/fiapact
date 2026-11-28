@@ -17,6 +17,7 @@ import { LevelLadder } from "../../components/borrower/level-ladder";
 import styles from "../../components/borrower/borrower.module.css";
 import { Meter, Panel } from "../../components/borrower/ui";
 import { amountAsRatio, formatUsdc } from "../../lib/chain/format";
+import { PILOT_LC, PILOT_MODE } from "../../lib/honesty-labels";
 import type { BorrowerProfileView, ScreenOnlyPreview } from "../../lib/chain/types";
 
 type Props = {
@@ -63,9 +64,9 @@ export function ProfileTabs({ profile, screenOnly }: Props) {
               <h2 style={{ margin: 0 }}>{profile.businessLabel}</h2>
               <div className={styles.pillRow}>
                 <span className={profile.verified ? "pill pill-ok" : "pill pill-warn"}>
-                  {profile.verified ? "Verificado · simulado" : "Verificación pendiente"}
+                  {profile.verified ? `Verificado · ${PILOT_LC}` : "Verificación pendiente"}
                 </span>
-                <span className="pill">Datos de prueba</span>
+                <span className="pill">{PILOT_MODE}</span>
               </div>
               <p className={styles.subtle}>
                 {profile.label} · {profile.personaNote}
@@ -239,7 +240,7 @@ export function ProfileTabs({ profile, screenOnly }: Props) {
                   <dt>Qué se compra</dt>
                   <dd>{screenOnly.itemLabel}</dd>
                   <dt>Precio</dt>
-                  <dd>{formatUsdc(screenOnly.unitPriceBaseUnits)} (dato de prueba)</dd>
+                  <dd>{formatUsdc(screenOnly.unitPriceBaseUnits)} (dato del piloto)</dd>
                   <dt>Se paga a</dt>
                   <dd>{screenOnly.issuerLabel}, directo. Nunca en efectivo.</dd>
                   <dt>Tope del piloto</dt>

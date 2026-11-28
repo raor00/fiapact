@@ -8,8 +8,9 @@
  * for amber), paused on hover, dismissed with the button or `Esc`.
  *
  * Honesty: every toast is born from a bus event, and the copy comes from the
- * borrower or the ops table by route. A simulated result always wears the
- * `Simulado` tag; only ops and audit get a "Ver prueba" link.
+ * borrower or the ops table by route. A pilot result always wears the `Piloto`
+ * tag, and a result the program acknowledged wears `Devnet`; only ops and audit
+ * get a "Ver prueba" link.
  */
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -18,6 +19,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { getConfig } from "../../lib/chain/cluster";
 import { ORIGIN_LABELS } from "../../lib/chain/event-labels";
 import { explorerTxUrl } from "../../lib/chain/explorer";
+import { DEVNET, PILOT } from "../../lib/honesty-labels";
 import { borrowerToast } from "../../lib/dynamic/copy-borrower";
 import { opsToast } from "../../lib/dynamic/copy-ops";
 import { uiEventBus } from "../../lib/dynamic/event-bus";
@@ -125,7 +127,11 @@ function ToastCard({ toast, showProof }: { toast: Toast; showProof: boolean }) {
         <p className={styles.toastMessage}>{toast.message}</p>
         <div className={styles.toastMeta}>
           <span className={styles.toastOrigin}>{toast.originLabel}</span>
-          {toast.simulated ? <span className={styles.simulatedTag}>Simulado</span> : null}
+          {toast.simulated ? (
+            <span className={styles.simulatedTag}>{PILOT}</span>
+          ) : proofUrl ? (
+            <span className={styles.devnetTag}>{DEVNET}</span>
+          ) : null}
           {proofUrl ? (
             <a className={styles.toastProof} href={proofUrl} target="_blank" rel="noreferrer">
               Ver prueba

@@ -21,6 +21,7 @@ import { getChainAdapter } from "../../../lib/chain/adapter";
 import { getConfig } from "../../../lib/chain/cluster";
 import { ORIGIN_LABELS } from "../../../lib/chain/event-labels";
 import { explorerTxUrl } from "../../../lib/chain/explorer";
+import { dataSourceLabel } from "../../../lib/honesty-labels";
 import {
   amountAsRatio,
   formatCaracasDateTime,
@@ -473,7 +474,7 @@ export default async function PactDetailPage({ params }: Props) {
           <div className="table-wrap">
             <table>
               <caption>
-                {inventory.sku} · pedido {detail.summary.qty} unidades · datos de prueba
+                {inventory.sku} · pedido {detail.summary.qty} unidades · {dataSourceLabel(config.mode)}
               </caption>
               <thead>
                 <tr>
@@ -633,7 +634,7 @@ export default async function PactDetailPage({ params }: Props) {
 
       <div className="disclosure">
         {config.mode === "fixture"
-          ? "Vista fixture: cada cifra y cada comprobante son datos de prueba etiquetados. El explorador solo responde con el validador local corriendo."
+          ? "Vista fixture: cada cifra y cada comprobante son datos del piloto etiquetados. El explorador solo responde con el validador local corriendo."
           : "Vista en vivo del clúster configurado; los montos son dólares digitales de prueba."}{" "}
         Personas y comercios ficticios del piloto; nunca se publica una cifra proyectada.
       </div>

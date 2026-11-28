@@ -121,6 +121,18 @@
   color: var(--warn);
 }
 
+/* Cluster truth, not a pilot result: mint, like every settled state. */
+.devnetTag {
+  border: 1px solid color-mix(in srgb, var(--state-ok) 45%, var(--line));
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--state-ok);
+}
+
 .toastProof {
   color: var(--signal);
   text-decoration-color: color-mix(in srgb, var(--signal) 45%, transparent);

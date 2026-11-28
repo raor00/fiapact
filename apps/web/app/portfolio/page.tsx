@@ -126,7 +126,7 @@ export default async function PortfolioPage() {
 
           <div className="table-wrap" style={{ marginTop: "var(--space-5)" }}>
             <table>
-              <caption>Pacts fondeados por Luis · datos de prueba del piloto</caption>
+              <caption>Pacts fondeados por Luis · datos del piloto</caption>
               <thead>
                 <tr>
                   <th scope="col">Pact</th>

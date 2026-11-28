@@ -9,6 +9,7 @@
 
 import { ProfileTabs } from "./profile-tabs";
 import { getChainAdapter } from "../../lib/chain/adapter";
+import { PILOT_MODE } from "../../lib/honesty-labels";
 
 export const metadata = {
   title: "Mi perfil — Fiapact",
@@ -31,7 +32,7 @@ export default async function BorrowerProfilePage() {
             ventas: tú sigues atendiendo tu negocio.
           </p>
         </div>
-        <span className="pill">Datos de prueba</span>
+        <span className="pill">{PILOT_MODE}</span>
       </div>
 
       <ProfileTabs profile={profile} screenOnly={screenOnly} />

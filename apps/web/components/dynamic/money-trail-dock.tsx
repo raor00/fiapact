@@ -10,7 +10,8 @@
  *
  * Rules kept on purpose:
  *  - the borrower variant has three plain stops, no references, no links;
- *  - `Simulado · datos de prueba` is the caption in fixture mode, always;
+ *  - `Piloto` is the caption in fixture mode, always;
+ *  - a decoded cluster read says `Devnet · leído del programa` instead;
  *  - position and open state live in `sessionStorage`, so a role change keeps
  *    the panel where the presenter left it;
  *  - drag is by the header (pointer), snaps back to the nearest corner, and is
@@ -20,6 +21,7 @@
 import { motion, useDragControls, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatUsdc, amountAsRatio } from "../../lib/chain/format";
+import { DEVNET, PILOT } from "../../lib/honesty-labels";
 import { DYNAMIC_ENABLED } from "../../lib/dynamic/event-bus";
 import { useLatestUiEvent } from "../../lib/dynamic/use-ui-events";
 import { CapitalRail, type RailStop } from "../motion/primitives";
@@ -247,7 +249,7 @@ export function MoneyTrailDock({
           ) : null}
 
           <p className={styles.dockStage} style={{ margin: "var(--space-3) 0 0" }}>
-            {simulated ? "Simulado · datos de prueba" : "Leído del programa en el clúster configurado"}
+            {simulated ? PILOT : `${DEVNET} · leído del programa`}
           </p>
 
           {popOutHref ? (

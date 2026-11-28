@@ -9,7 +9,7 @@
  *     string is imported from `lib/borrower-copy.ts`; the literal is never
  *     retyped, so `check:copy` keeps proving it.
  *  2. Nothing here claims a write. The button is the same honest `ActionButton`
- *     used elsewhere: in fixture mode it answers `Simulado`, and the toast that
+ *     used elsewhere: in fixture mode it answers `Piloto`, and the toast that
  *     the event bus fires carries the same tag.
  */
 

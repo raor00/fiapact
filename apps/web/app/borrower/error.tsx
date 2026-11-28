@@ -10,6 +10,7 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
+import { PILOT_MODE } from "../../lib/honesty-labels";
 
 export default function BorrowerError({
   error,
@@ -28,7 +29,7 @@ export default function BorrowerError({
         <h1 id="error-titulo" style={{ fontSize: "var(--step-2)" }}>
           No pudimos cargar esta pantalla
         </h1>
-        <span className="pill pill-warn">Datos de prueba</span>
+        <span className="pill pill-warn">{PILOT_MODE}</span>
       </div>
       <p>
         Puede ser un problema momentáneo de la demostración. No se movió dinero ni se perdió

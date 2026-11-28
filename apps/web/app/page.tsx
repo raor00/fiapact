@@ -13,6 +13,8 @@ import { IntroMotion } from "../components/dynamic/intro-motion";
 import { Reveal, RevealOnScroll, Stagger, StaggerItem } from "../components/motion/entrance";
 import { CapitalRail } from "../components/motion/primitives";
 import { OpsShell } from "../components/site-shell";
+import { getConfig } from "../lib/chain/cluster";
+import { clusterChip, PILOT_MODE } from "../lib/honesty-labels";
 import { Icon } from "../components/ui/icons";
 import { Depth, Eyebrow, Proof, SectionHead } from "../components/ui/layout";
 
@@ -101,7 +103,7 @@ const NOTES = [
   },
   {
     icon: "fingerprint" as const,
-    text: "La verificación de identidad y sanciones es simulada y está rotulada: lo que se guarda es una referencia salteada, nunca el documento.",
+    text: "La verificación de identidad y sanciones corre en modo piloto y está rotulada: lo que se guarda es una referencia salteada, nunca el documento.",
   },
   {
     icon: "sparkle" as const,
@@ -114,13 +116,14 @@ const NOTES = [
 ];
 
 export default function HomePage() {
+  const config = getConfig();
   return (
     <OpsShell subtitle="El fiado que se paga solo" showProvenance={false}>
       {/* Spec 011 §5: mounted on the landing only, never on /borrower/**. */}
       <IntroMotion />
       <section className="hero" aria-labelledby="hero-title">
         <div className="hero-copy">
-          <Eyebrow>Piloto localnet · datos de prueba</Eyebrow>
+          <Eyebrow>{`Piloto · ${clusterChip(config.cluster)}`}</Eyebrow>
           <h1 className="hero-title" id="hero-title">
             El fiado que
             <br />
@@ -160,7 +163,7 @@ export default function HomePage() {
           <Depth>
             <CapitalRail
               stops={RAIL_STOPS}
-              caption="Trazado de un pedido de prueba. Cada tramo tiene su comprobante y los montos son de prueba."
+              caption="Trazado de un pedido del piloto. Cada tramo tiene su comprobante y los montos son del piloto."
             />
           </Depth>
         </Reveal>
@@ -171,7 +174,7 @@ export default function HomePage() {
         eyebrow="Cinco roles, un mismo pedido"
         title="El mismo dinero visto desde cada lado"
         lede="Carmen pide, el programa paga al proveedor, Aurora despacha, el oficial arbitra y cualquiera puede verificarlo."
-        aside={<span className="pill">Datos de prueba</span>}
+        aside={<span className="pill">{PILOT_MODE}</span>}
       />
 
       <Stagger className="role-grid" stagger={0.06}>
