@@ -13,6 +13,11 @@
  *  3. Mandatory copy        — the exact phrases required by spec 004 §5.1 must
  *     appear, in the places the spec names.
  *
+ * Spec 008 adds the Coco WebView surface to both lexical gates: the same jargon
+ * ban applies to app/coco/**, components/coco/** and the rail copy module, the
+ * address ban applies too, and the pilot bar plus the mandatory disclosure must
+ * be present verbatim.
+ *
  * Exit code 0 means every gate passed. Any hit prints file:line and exits 1.
  */
 
@@ -49,6 +54,15 @@ function walk(dir, out = []) {
 const files = [...walk(SCAN_ROOT), ...walk(COMPONENTS_ROOT), ...walk(LIB_ROOT)];
 
 const BORROWER_PREFIX = join("app", "borrower") + sep;
+
+/**
+ * Coco WebView surface (spec 008 §8.1, §11 layer 4): the borrower jargon ban and
+ * the address ban apply to the same routes and to the rail copy module, which
+ * renders text a shopkeeper reads.
+ */
+const COCO_PREFIXES = [join("app", "coco") + sep, join("components", "coco") + sep];
+const COCO_EXTRA_FILES = [join("lib", "rails", "coco", "copy.ts")];
+const COCO_SHELL_COPY_FILE = join("components", "coco", "copy.ts");
 
 /**
  * Borrower-facing surfaces that live outside app/borrower/**. The copy module and
@@ -136,6 +150,8 @@ for (const file of files) {
   const source = readFileSync(file, "utf8");
   const lines = source.split("\n");
   const isBorrower = rel.startsWith(BORROWER_PREFIX) || BORROWER_EXTRA_FILES.includes(rel);
+  const isCoco =
+    COCO_PREFIXES.some((prefix) => rel.startsWith(prefix)) || COCO_EXTRA_FILES.includes(rel);
 
   lines.forEach((line, index) => {
     for (const pattern of COMPLIANCE_WORDS) {
@@ -143,14 +159,16 @@ for (const file of files) {
         failures.push(`[compliance] ${rel}:${index + 1}: ${pattern} → ${line.trim()}`);
       }
     }
-    if (!isBorrower) return;
+    if (!isBorrower && !isCoco) return;
+    const gate = isBorrower ? "borrower-jargon" : "coco-jargon";
+    const addressGate = isBorrower ? "borrower-address" : "coco-address";
     for (const pattern of BORROWER_JARGON) {
       if (pattern.test(line)) {
-        failures.push(`[borrower-jargon] ${rel}:${index + 1}: ${pattern} → ${line.trim()}`);
+        failures.push(`[${gate}] ${rel}:${index + 1}: ${pattern} → ${line.trim()}`);
       }
     }
     if (BASE58.test(line)) {
-      failures.push(`[borrower-address] ${rel}:${index + 1}: base58-looking token → ${line.trim()}`);
+      failures.push(`[${addressGate}] ${rel}:${index + 1}: base58-looking token → ${line.trim()}`);
     }
   });
 }
@@ -165,6 +183,44 @@ for (const requirement of REQUIRED) {
       failures.push(
         `[required-copy] ${target}: missing verbatim phrase "${requirement.phrase}"`,
       );
+    }
+  }
+}
+
+/**
+ * Spec 008 §8.2 approved copy. The rail strings live once in the rail copy
+ * module and the shell strings once in the shell copy module, so a plain grep
+ * proves them and no screen can quietly reword a disclosure.
+ */
+const REQUIRED_COCO = [
+  {
+    file: join("lib", "rails", "coco", "copy.ts"),
+    phrases: [
+      "MODO PILOTO · PAGO MÓVIL SIMULADO · DATOS DE PRUEBA",
+      "Los montos de esta pantalla son dólares digitales de prueba. No es dinero real.",
+      "Personas y negocios ficticios del piloto.",
+      "Estás viendo la vista previa fuera de Coco.",
+      "Simulado en piloto · No se movieron bolívares reales",
+      "Monto referencial en bolívares (solo demostración, no vinculante).",
+      "Pasar liquidación a bolívares por Pago Móvil (simulado)",
+      "Cerrar el día desde Coco (simulado)",
+      "Código de entidad (4 dígitos)",
+    ],
+  },
+  {
+    file: COCO_SHELL_COPY_FILE,
+    phrases: [
+      "Pago simulado · datos de prueba",
+      "SOLO PANTALLA · HOJA DE RUTA — REQUIERE REVISIÓN LEGAL",
+    ],
+  },
+];
+
+for (const requirement of REQUIRED_COCO) {
+  const source = readFileSync(join(ROOT, requirement.file), "utf8").replace(/\s+/g, " ");
+  for (const phrase of requirement.phrases) {
+    if (!source.includes(phrase)) {
+      failures.push(`[required-copy] ${requirement.file}: missing Coco phrase "${phrase}"`);
     }
   }
 }
@@ -185,7 +241,26 @@ const REQUIRED_REFERENCES = [
   { file: join("components", "site-shell.tsx"), token: "dólares digitales de prueba" },
 ];
 
-for (const requirement of REQUIRED_REFERENCES) {
+/**
+ * The Coco shell must also *render* the approved copy: the pilot bar and the
+ * disclosure stay in the layout, the outside-app notice stays on the home
+ * screen, and each route keeps the action it owns.
+ */
+const REQUIRED_COCO_REFERENCES = [
+  { file: join("app", "coco", "layout.tsx"), token: "CocoPilotBar" },
+  { file: join("app", "coco", "layout.tsx"), token: "CocoDisclaimer" },
+  { file: join("components", "coco", "chrome.tsx"), token: "PILOT_BADGE" },
+  { file: join("components", "coco", "chrome.tsx"), token: "PILOT_FOOTER_DISCLOSURE" },
+  { file: join("components", "coco", "bridge-notice.tsx"), token: "NO_BRIDGE_NOTICE" },
+  { file: join("app", "coco", "page.tsx"), token: "BridgeNotice" },
+  { file: join("app", "coco", "supplier-payout", "page.tsx"), token: "SUPPLIER_PAYOUT_CTA" },
+  { file: join("app", "coco", "supplier-payout", "page.tsx"), token: "SUPPLIER_PAYOUT_BLOCKED" },
+  { file: join("app", "coco", "daily-close", "page.tsx"), token: "DAILY_CLOSE_CTA" },
+  { file: join("app", "coco", "checkout", "page.tsx"), token: "CHECKOUT_SIMULATED" },
+  { file: join("components", "coco", "simulated-action.tsx"), token: "SimulationBadge" },
+];
+
+for (const requirement of [...REQUIRED_REFERENCES, ...REQUIRED_COCO_REFERENCES]) {
   const source = readFileSync(join(ROOT, requirement.file), "utf8");
   if (!source.includes(requirement.token)) {
     failures.push(
