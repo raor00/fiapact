@@ -2,7 +2,7 @@
  * The toast queue (spec 009 §3 D2).
  *
  * Deliberately small and ours: three visible at a time, newest first, and every
- * entry carries the tone and the `Simulado` flag the bus already decided. The
+ * entry carries the tone and the `Piloto` flag the bus already decided. The
  * bus is the source of truth; this store only holds what is on screen.
  */
 

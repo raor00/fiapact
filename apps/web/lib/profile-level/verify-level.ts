@@ -674,7 +674,7 @@ function incomeSourceLabel(index: number): string {
 /**
  * The labelled offline fallback. It reuses the same proof functions over a fixed
  * snapshot, so the page still explains the rules when devnet rate-limits a judge
- * — and every pixel of it is stamped `SIMULADO · DATOS DE PRUEBA`.
+ * — and every pixel of it is stamped `PILOTO · LECTURA DEL FIXTURE`.
  */
 export function verifyLevelFromFixture(input: {
   cluster: ClusterName;
@@ -725,7 +725,7 @@ export function verifyLevelFromFixture(input: {
     transitions: [],
     tracedEvents: 0,
     unobservableChecks: [
-      "datos del fixture: no hay registro público que reconstruir, esta lectura es simulada",
+      "datos del fixture: no hay registro público que reconstruir, esta lectura es de piloto",
     ],
   };
 

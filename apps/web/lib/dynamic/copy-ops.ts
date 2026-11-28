@@ -7,6 +7,7 @@
  */
 
 import { eventGloss } from "../chain/event-labels";
+import { PILOT_LC } from "../honesty-labels";
 import type { UiEvent } from "./events";
 import type { ToastLine } from "./copy-borrower";
 
@@ -102,16 +103,16 @@ export function opsToast(event: UiEvent): ToastLine | null {
       return { message: "Estado del proveedor actualizado.", tone: "neutral" };
 
     case "restock-policy-set":
-      return { message: "Política de reposición activada (simulada).", tone: "neutral" };
+      return { message: `Política de reposición activada (${PILOT_LC}).`, tone: "neutral" };
 
     case "restock-policy-revoked":
-      return { message: "Política de reposición apagada (simulada).", tone: "warn" };
+      return { message: `Política de reposición apagada (${PILOT_LC}).`, tone: "warn" };
 
     case "agents-paused":
-      return { message: "Todos los agentes están en pausa (simulado).", tone: "warn" };
+      return { message: `Todos los agentes están en pausa (${PILOT_LC}).`, tone: "warn" };
 
     case "reserve-funded":
-      return { message: "Reserva de ventas propias fondeada (simulado).", tone: "neutral" };
+      return { message: `Reserva de ventas propias fondeada (${PILOT_LC}).`, tone: "neutral" };
 
     default:
       return { message: eventGloss(event.name), tone: "neutral" };

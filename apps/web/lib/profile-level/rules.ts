@@ -78,7 +78,7 @@ export function rungStateFor(level: number, rungLevel: number): RungState {
 /**
  * The three deterministic transitions of `evaluate_pact`, as a projection. These
  * are the rules the program enforces, not a score: nothing here is inferred or
- * weighted, and every outcome is labelled SIMULADO because the account is not
+ * weighted, and every outcome is labelled PILOTO because the account is not
  * touched.
  */
 export type RuleScenario = "on-time-payment" | "late-close" | "default";
@@ -178,7 +178,7 @@ const FIXTURE_COUNTERS: MerchantProfileCounters = {
 };
 
 /**
- * The labelled `SIMULADO · DATOS DE PRUEBA` snapshot. It exists so the CTA still
+ * The labelled `PILOTO - LECTURA DEL FIXTURE` snapshot. It exists so the CTA still
  * answers when devnet rate-limits a judge, and it is never presented as a cluster
  * reading: the caller stamps the source pill from `profile.source`.
  */

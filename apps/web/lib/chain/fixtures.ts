@@ -107,7 +107,7 @@ export const CAST = {
     label: "Carmen",
     business: "Bodega Carmen",
     kind: "Merchant" as const,
-    note: "Persona ficticia del piloto; datos de prueba.",
+    note: "Persona ficticia del piloto.",
     level: 2,
     previousLevel: 1,
     limitBaseUnits: "250000000",
@@ -118,19 +118,19 @@ export const CAST = {
   },
   funder: {
     label: "Luis",
-    note: "Fondeador ficticio del piloto; screening simulado.",
+    note: "Fondeador ficticio del piloto; screening de piloto.",
     kycVerified: true,
     email: "luis.demo@example.test",
     accountRef: fixtureAccountRef("funder-luis"),
   },
   supplier: {
     label: "Distribuidora Aurora",
-    note: "Proveedor ficticio del piloto; KYB simulado.",
+    note: "Proveedor ficticio del piloto; KYB de piloto.",
     accountRef: fixtureAccountRef("supplier-aurora"),
   },
   officer: {
     label: "Oficial de cumplimiento",
-    note: "Rol humano del piloto; atestación simulada.",
+    note: "Rol humano del piloto; atestación de piloto.",
     accountRef: fixtureAccountRef("officer-compliance"),
   },
   agent: {
@@ -319,8 +319,8 @@ const ORDER_1041: PurchaseOrderView = {
   dispute: {
     reason: "WrongItem",
     openedAtUnix: at(2 * HOUR + 40 * MINUTE),
-    evidenceRef: "foto-prueba-1041.jpg (dato de prueba)",
-    shipmentRef: "nota-despacho-1041.jpg (dato de prueba)",
+    evidenceRef: "foto-prueba-1041.jpg (dato del piloto)",
+    shipmentRef: "nota-despacho-1041.jpg (dato del piloto)",
     titleHashRef: "5c1e7a90b3d84f12e6a0c9d7f483b2510e6d7a9c4b8f3e12d507a6c9b41e8f03",
     shipmentHashRef: "ab27d4f1069c3e58b0d17a4f9c62e83015bd7c9a4e6f028db35c7e9a1f6048d2",
     evidenceHashRef: "e91f0c3a78b5d46209f1c7e8a3b5d61204c9f7a8e3b1d5026c8f4a9e7d3b105c",
@@ -908,7 +908,7 @@ export const BORROWER_PROFILE: BorrowerProfileView = {
     toLevel: CAST.borrower.level,
     limitBaseUnits: CAST.borrower.limitBaseUnits,
   },
-  personaNote: "Negocio ficticio del piloto; datos de prueba.",
+  personaNote: "Negocio ficticio del piloto.",
   /**
    * Fixture counters (spec 011 §7): the same fields `MerchantProfile` carries,
    * shaped so the level ladder and the underwriting table render in fixture mode
@@ -942,7 +942,7 @@ export const BORROWER_PROFILE: BorrowerProfileView = {
 export const FUNDER_PROFILE: FunderProfileView = {
   label: CAST.funder.label,
   kycVerified: CAST.funder.kycVerified,
-  screeningNote: "Screening simulado, cerrado ante cualquier duda.",
+  screeningNote: "Screening de piloto, cerrado ante cualquier duda.",
   accountRef: CAST.funder.accountRef,
 };
 
