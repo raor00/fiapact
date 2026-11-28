@@ -68,8 +68,8 @@ export type Listing = {
   minOrderQty: number;
   /** Listing version used in the canonical single-line hash preimage. */
   listingVersion: number;
-  /** Fictional pilot data, never a market figure. */
-  fixture: true;
+  /** Label used by the UI; never a market figure. */
+  fixture: boolean;
 };
 
 /** One single-line purchase order (MVP: max_order_lines = 1). */
@@ -168,7 +168,7 @@ export type PactDetail = {
   refundedToFunderBaseUnits: string;
   inventory: InventoryRow;
   trail: MoneyTrailLeg[];
-  fixture: true;
+  fixture: boolean;
 };
 
 export type SupplierProfileView = {
@@ -185,7 +185,7 @@ export type SupplierProfileView = {
   disputesAgainst: number;
   disputesLost: number;
   activeListing: Listing;
-  fixture: true;
+  fixture: boolean;
 };
 
 export type DailyCloseView = {
@@ -196,7 +196,7 @@ export type DailyCloseView = {
   onTime: boolean;
   state: "Open" | "Closed" | "Overdue";
   overdue: boolean;
-  fixture: true;
+  fixture: boolean;
 };
 
 export type RestockPolicyView = {
@@ -215,7 +215,7 @@ export type RestockPolicyView = {
   recentlySoldQty: number;
   onHandQty: number;
   agentPaused: boolean;
-  fixture: true;
+  fixture: boolean;
 };
 
 export type AgentActivityItem = {

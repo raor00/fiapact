@@ -8,6 +8,7 @@
 
 import Link from "next/link";
 import { NavLinks } from "./nav-links";
+import { ProvenanceBar } from "./provenance-bar";
 import type { ClusterName } from "../lib/chain/types";
 import { getConfig } from "../lib/chain/cluster";
 
@@ -105,6 +106,7 @@ export function OpsShell({
       />
       <OpsHeader subtitle={subtitle} />
       <main id="contenido" className="page">
+        <ProvenanceBar />
         {children}
       </main>
       <SiteFooter mode={config.mode} />

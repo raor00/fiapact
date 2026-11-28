@@ -684,6 +684,24 @@ legend {
   background: var(--state-ok);
 }
 
+.provenance {
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--rule-strong);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--paper-raised);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.provenance p {
+  margin: 0;
+}
+
+.provenance ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+}
+
 /* -------------------------------------------------------------- misc --- */
 
 .role-cards {

@@ -54,7 +54,7 @@ function bytesToHex(bytes: Uint8Array): string {
  * SHA-256 via WebCrypto, available in Node 18+ and in the browser without an
  * added dependency.
  */
-async function sha256Hex(bytes: Uint8Array): Promise<string> {
+export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const subtle = (globalThis as unknown as { crypto?: { subtle?: SubtleCrypto } }).crypto?.subtle;
   if (!subtle) {
     throw new Error("WebCrypto is unavailable in this runtime");
@@ -125,6 +125,12 @@ export type LevelReplay = {
   defaults: number;
   transitions: { fromLevel: number; toLevel: number }[];
   tracedEvents: number;
+  /**
+   * Checks the ledger could not evidence. Today the committed `DayClosed` event
+   * carries no `on_time`, so a live late-close check cannot be proven from events
+   * alone; the proof says so instead of assuming the good case.
+   */
+  unobservableChecks: string[];
 };
 
 /**
@@ -147,6 +153,7 @@ export function replayLevel(events: AuditEvent[], initialLevel = 1, maxLevel = 5
   let ledgerLevel: number | null = null;
   const blocked: { pactRef: string | null; reasons: string[] }[] = [];
   const transitions: { fromLevel: number; toLevel: number }[] = [];
+  const unobservable = new Set<string>();
   let traced = 0;
 
   for (const event of chronological) {
@@ -171,7 +178,11 @@ export function replayLevel(events: AuditEvent[], initialLevel = 1, maxLevel = 5
       }
       case "DayClosed": {
         traced += 1;
-        if (pactRef && facts.onTime === false) lateCloses.add(pactRef);
+        if (facts.onTime === undefined) {
+          unobservable.add("cierre atrasado: el evento DayClosed no publica on_time");
+        } else if (pactRef && facts.onTime === false) {
+          lateCloses.add(pactRef);
+        }
         break;
       }
       case "PactEvaluated": {
@@ -231,6 +242,7 @@ export function replayLevel(events: AuditEvent[], initialLevel = 1, maxLevel = 5
     defaults,
     transitions,
     tracedEvents: traced,
+    unobservableChecks: [...unobservable],
   };
 }
 
@@ -281,6 +293,9 @@ function levelProof(
     `bloqueadas: ${replay.blockedEvaluations.length}`,
     `incumplimientos: ${replay.defaults}`,
     `eventos leídos: ${replay.tracedEvents}/${eventsAcrossLedger}`,
+    ...(replay.unobservableChecks.length > 0
+      ? [`sin evidencia: ${replay.unobservableChecks.join("; ")}`]
+      : []),
   ].join(" · ");
 
   return proof(
