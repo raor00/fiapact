@@ -5,19 +5,15 @@
  * only "MODO PILOTO · DATOS DE PRUEBA"; no cluster name, no endpoint, no
  * addresses, no identifiers. Every label here is plain Venezuelan Spanish for a
  * cheap Android in daylight.
+ *
+ * Navigation is owned by the borrower lane: same links in the header from 861px
+ * up, a fixed six-tab bar with 48px targets below that, and the page reserves
+ * the bottom space so no control is ever hidden behind it.
  */
 
 import Link from "next/link";
-import { NavLinks } from "../../components/nav-links";
-
-const BORROWER_LINKS = [
-  { href: "/borrower", label: "Mi perfil" },
-  { href: "/borrower/catalog", label: "Comprar para vender" },
-  { href: "/borrower/pact", label: "Mi Pact" },
-  { href: "/borrower/checkout", label: "Cobrar venta" },
-  { href: "/borrower/daily-close", label: "Cierre del día" },
-  { href: "/borrower/restock", label: "Reposición" },
-];
+import { BorrowerNav } from "../../components/borrower/nav";
+import styles from "../../components/borrower/borrower.module.css";
 
 export default function BorrowerLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -39,11 +35,11 @@ export default function BorrowerLayout({ children }: { children: React.ReactNode
             Fiapact
           </Link>
           <span className="wordmark-sub">El fiado que se paga solo</span>
-          <NavLinks links={BORROWER_LINKS} label="Secciones de tu cuenta" />
+          <BorrowerNav />
         </div>
       </header>
 
-      <main id="contenido" className="page">
+      <main id="contenido" className={`page ${styles.pageWithNav}`}>
         {children}
       </main>
 
