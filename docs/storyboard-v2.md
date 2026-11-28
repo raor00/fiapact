@@ -5,7 +5,7 @@ recovery, take log). **This file answers "what is in frame"; the runbook answers
 "what is true and what do I click".** Same beat numbers, same timings, locked by
 §8 — if one changes, both change in the same commit.
 
-Master **2:56** (≤ 3:00, 16 beats). Short cut **1:58** (≤ 2:00, 12 cuts). One
+Master **2:51** (≤ 3:00, 16 beats). Short cut **1:58** (≤ 2:00, 12 cuts). One
 recording, two assemblies.
 
 Levels, verifier and intro material comes from **`specs/011-wow-moment.md`**
@@ -13,10 +13,21 @@ Levels, verifier and intro material comes from **`specs/011-wow-moment.md`**
 from it is accepted copy. Whether the pixels exist on the recording machine is
 decided in `docs/demo-script.md` §4 steps 5–7 — not assumed here.
 
-> Spec 011 §10.1 places its beats against the *previous* board (beat numbers 1, 9,
-> 12 and a "master ≤ 2:51"). The placement intent still holds — intro in beat 1,
-> ladder after repayment, verifier before the closing card — but the numbering and
-> the runtime here are this board's: 16 beats, 2:56.
+> `specs/011` §10.1 is authoritative for placement and for the 2:51 master. It
+> numbers its beats against an earlier board (1, 9, 12), so the mapping is stated
+> here rather than silently renumbered. Nothing in §10.1 is dropped:
+>
+> | Spec 011 §10.1 | Content it asks for | This board |
+> | --- | --- | --- |
+> | Beat 1, 0:00–0:08 | Landing `/` opened with `?intro=1`; the 1.35 s intro opens the film, then settles on the hero | beat **1** |
+> | Beat 9, 1:49–2:06 | After the QR split **and the daily close**: `¡Subiste a Nivel 2!` + `Tu camino de niveles` | beats **9, 10, 11, 12** (the ladder is its own beat) |
+> | Beat 12, 2:24–2:43 | `/profile#verificar-nivel`: pan the inputs, `Verificar nivel directo en devnet`, green `COINCIDE · NIVEL VERIFICADO`, then 2 s `Simular cierre atrasado` → `NO COINCIDE` | beat **13**, 19 s |
+> | Short cut | Keep the beat-1 intro **and** a 10 s verifier click immediately before the closing card | cuts **1** and **11** |
+>
+> Runtime follows §10.1 exactly: master **2:51**, inside the 3:00 ceiling. The one
+> deliberate deviation is the voiceover: §10.1 carries English lines written against
+> the previous board; this lane delivers Venezuelan Spanish (§12 of the runbook).
+> The on-screen copy is used verbatim.
 
 ---
 
@@ -94,29 +105,29 @@ from the screen or the source.
 
 ---
 
-## 5. Board — master 2:56, 16 beats
+## 5. Board — master 2:51, 16 beats
 
 `L` = left window, `R` = right window. Timings are identical to
 `docs/demo-script.md` §6, which is the lock.
 
 | # | In–out | Frame | Motion | Cursor / puppetry | Claim → proof |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 0:00–0:08 | `/?intro=1` full-bleed intro → title card: wordmark, `El fiado que se paga solo.`, badge `PILOTO MVP · DEVNET · DATOS DE PRUEBA` | 1,350 ms intro (or static card if unbuilt) | None on screen | — |
+| 1 | 0:00–0:08 | `/?intro=1`: 1,350 ms intro overlay → it unmounts onto the landing hero (wordmark `Fiapact`, `El fiado que se paga solo.`, badge `PILOTO MVP · DEVNET · DATOS DE PRUEBA`) | 1,350 ms intro over the already-painted page (or a static card if unbuilt) | None on screen | — |
 | 2 | 0:08–0:16 | Full-bleed caption card | Numbers fade in, source line last | None | source line on screen |
 | 3 | 0:16–0:21 | L: `/` landing role cards | Slow scroll | None | — |
 | 4 | 0:21–0:33 | L: `/borrower/catalog` + order panel + custody popover | Total updates on quantity; popover open/close | Pick product, `+` to 40, open popover, close, `Solicitar este pedido` | footer disclosure: montos de prueba, proveedor ficticio |
 | 5 | 0:33–0:43 | L: `/officer`, `1 · Confirmar términos` | Dialog open/close | `Revisar términos` → `Confirmar términos` | toast `Términos confirmados por el comercio.` (+ `Ver prueba` in Mode A) |
-| 6 | 0:43–0:57 | L: `/login` → `/funder` → fund sheet. R: appears when the dock opens | Dock opens on `PactFunded`, lands on `En custodia` | `Entrar` → `Ver los Pacts disponibles` → `Fondear Pact por US$80,00` → `Fondear Pact` | two toasts + dock + `En custodia` in R |
-| 7 | 0:57–1:08 | L: `/supplier` order card | Pill → `Enviado` | Tick `Confirmo que entrego …` → `Marcar enviado` | toast `Distribuidora Aurora marcó el pedido como enviado.` |
-| 8 | 1:08–1:29 | **HERO.** L: `/borrower/pact` on `¿Llegó tu pedido?`. R: trail | Pulse → packet → swap → `Liberado`; both windows move | Hold on `Confirma solo si revisaste la mercancía.` → `Llegó bien, es lo que pedí` → tick → submit. **No cursor movement during the 1.5 s hold** | `Pagado al proveedor` / `Liberado · pagado al proveedor`; Mode A adds the signature |
-| 9 | 1:29–1:41 | L: `/borrower/checkout`, QR tab | Scan line, then split | `Simular escaneo del cliente` → `Cobrar y abonar a mi Pact` | `este código no cobra nada de verdad.`; repayment toast |
-| 10 | 1:41–1:51 | L: same route, `Pago Móvil vía Coco` | Pill `En proceso (simulado)` → `Conciliado en el piloto` | CTA → receipt → `Marcar como conciliado en el piloto` | both pilot badges, `no se movieron bolívares reales` |
-| 11 | 1:51–2:00 | L: `/borrower/daily-close` | None | Scroll checklist → `Cerrar el día` | `Hora de Caracas`, `Abona tu Pact` / `Se queda contigo` |
-| 12 | 2:00–2:11 | **LADDER.** L: `/borrower`, Carmen's tab, `Tu camino de niveles` | Optional 760 ms level-up micro-motion on the rung that changed | Scroll the rungs, stop on the counters, then `Cómo subes` | `(valor de diseño)` per rung · counters · `Niveles 4 y 5 · Tope por definir (TBD)` · pilot disclosure |
-| 13 | 2:11–2:30 | **WOW.** L: `/profile#verificar-nivel` | Report lands; simulator flips the chip red | Pan `Entradas que deciden el nivel` (two proof links visible) → `Verificar nivel directo en devnet` → 2 s `Simular cierre atrasado` → `NO COINCIDE` → `Restaurar estado real` | `COINCIDE · NIVEL VERIFICADO` + `DEVNET EN VIVO · DIRECTO DESDE TU NAVEGADOR`; `SIMULADO · SOLO EN TU NAVEGADOR · NO MODIFICA LA CADENA`; `Nota de transparencia` (DayClosed) in frame |
-| 14 | 2:30–2:38 | L: `/borrower/restock` | Popover opens | `¿Por qué pidió esto?` → `Apagar reposición automática` → confirm | agent sentence + `Reposición automática apagada…` |
-| 15 | 2:38–2:45 | L: `/audit`, `Verificar en cadena` | Report lands | Pick the Pact → `Verificar` (or the event timeline if beat 13 used the verifier) | `COINCIDE` + `LAS DOS PRUEBAS PASAN` |
-| 16 | 2:45–2:56 | Full-bleed closing: wordmark, program id, repo URL | Fade only | None | program id `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` |
+| 6 | 0:43–0:56 | L: `/login` → `/funder` → fund sheet. R: appears when the dock opens | Dock opens on `PactFunded`, lands on `En custodia` | `Entrar` → `Ver los Pacts disponibles` → `Fondear Pact por US$80,00` → `Fondear Pact` | two toasts + dock + `En custodia` in R |
+| 7 | 0:56–1:07 | L: `/supplier` order card | Pill → `Enviado` | Tick `Confirmo que entrego …` → `Marcar enviado` | toast `Distribuidora Aurora marcó el pedido como enviado.` |
+| 8 | 1:07–1:27 | **HERO.** L: `/borrower/pact` on `¿Llegó tu pedido?`. R: trail | Pulse → packet → swap → `Liberado`; both windows move | Hold on `Confirma solo si revisaste la mercancía.` → `Llegó bien, es lo que pedí` → tick → submit. **No cursor movement during the 1.5 s hold** | `Pagado al proveedor` / `Liberado · pagado al proveedor`; Mode A adds the signature |
+| 9 | 1:27–1:38 | L: `/borrower/checkout`, QR tab | Scan line, then split | `Simular escaneo del cliente` → `Cobrar y abonar a mi Pact` | `este código no cobra nada de verdad.`; repayment toast |
+| 10 | 1:38–1:48 | L: same route, `Pago Móvil vía Coco` | Pill `En proceso (simulado)` → `Conciliado en el piloto` | CTA → receipt → `Marcar como conciliado en el piloto` | both pilot badges, `no se movieron bolívares reales` |
+| 11 | 1:48–1:56 | L: `/borrower/daily-close` | None | Scroll checklist → `Cerrar el día` | `Hora de Caracas`, `Abona tu Pact` / `Se queda contigo` |
+| 12 | 1:56–2:07 | **LADDER.** L: `/borrower`, Carmen's tab, `Tu camino de niveles` | Optional 760 ms level-up micro-motion on the rung that changed | Scroll the rungs, stop on the counters, then `Cómo subes` | `(valor de diseño)` per rung · counters · `Niveles 4 y 5 · Tope por definir (TBD)` · pilot disclosure |
+| 13 | 2:07–2:26 | **WOW.** L: `/profile#verificar-nivel` | Report lands; simulator flips the chip red | Pan `Entradas que deciden el nivel` (two proof links visible) → `Verificar nivel directo en devnet` → 2 s `Simular cierre atrasado` → `NO COINCIDE` → `Restaurar estado real` | `COINCIDE · NIVEL VERIFICADO` + `DEVNET EN VIVO · DIRECTO DESDE TU NAVEGADOR`; `SIMULADO · SOLO EN TU NAVEGADOR · NO MODIFICA LA CADENA`; `Nota de transparencia` (DayClosed) in frame |
+| 14 | 2:26–2:33 | L: `/borrower/restock` | Popover opens | `¿Por qué pidió esto?` → `Apagar reposición automática` → confirm | agent sentence + `Reposición automática apagada…` |
+| 15 | 2:33–2:40 | L: `/audit`, `Verificar en cadena` | Report lands | Pick the Pact → `Verificar` (or the event timeline if beat 13 used the verifier) | `COINCIDE` + `LAS DOS PRUEBAS PASAN` |
+| 16 | 2:40–2:51 | Full-bleed closing: wordmark, program id, repo URL | Fade only | None | program id `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` |
 
 A beat without a proof column value does not exist. That column is why the board is
 trusted.
@@ -137,8 +148,8 @@ trusted.
 | 8 | 1:14–1:25 | 9 | QR + split |
 | 9 | 1:25–1:31 | 10 | Coco tab, both labels in one breath |
 | 10 | 1:31–1:37 | 12 | Ladder, three rungs + the `TBD` row |
-| 11 | 1:37–1:49 | 13 | `Verificar nivel directo en devnet` → `COINCIDE · NIVEL VERIFICADO` + the live badge; optional 2 s `NO COINCIDE` if the cut allows |
-| 12 | 1:49–1:58 | 16 | Shortened closing |
+| 11 | 1:37–1:47 | 13 | `Verificar nivel directo en devnet` → `COINCIDE · NIVEL VERIFICADO` + the live badge; optional 2 s `NO COINCIDE` if the cut allows |
+| 12 | 1:47–1:58 | 16 | Shortened closing |
 
 Dropped: 3, 11, 14, 15.
 
@@ -217,7 +228,7 @@ If the verifier runs on the labelled snapshot, the badge reads
 
 | Value | Master | Short cut |
 | --- | --- | --- |
-| Total runtime | 176 s (2:56) | 118 s (1:58) |
+| Total runtime | 171 s (2:51) | 118 s (1:58) |
 | Beat / cut count | 16 | 12 |
 | Hero hold | 1.5 s | 1.5 s |
 | Intro budget | 1,350 ms (≤ 1.4 s) | 1,350 ms |

@@ -1,6 +1,6 @@
 # Demo video — production runbook
 
-Recording runbook for **one take**, cut twice: a **master ≤ 3:00** (2:56) and a
+Recording runbook for **one take**, cut twice: a **master ≤ 3:00** (2:51) and a
 **short cut ≤ 2:00** (1:58). This is the operator document: routes, exact on-screen
 labels, the narrator lines in Venezuelan Spanish, the fallback when a piece is not
 there, and the recovery move when a click lands wrong mid-take.
@@ -136,13 +136,27 @@ all six slots (`Nivel 0: US$0`, 1–3 as above, `Nivel 4–5: TBD`); KYB badge
 | Independent proof | `Copiar comando curl (sin nuestra web)` |
 | **Transparency note (must not be cut)** | `Nota de transparencia: el evento DayClosed no publica on_time; el contador de cierres atrasados se lee directo de la cuenta MerchantProfile.` |
 
-**Intro motion, `/` only, never `/borrower/**`:** total **1,350 ms**. Rail stops
-`Fondeado` · `En custodia` · `Proveedor` · `Pagado`; a flat brass packet travels
-left to right; stop 4 turns green; wordmark `Fiapact` and tagline `El fiado que se
-paga solo.` settle; overlay fades and unmounts. Skip control `Saltar` (aria
-`Saltar presentación`), any click or key dismisses within ~150 ms, once per session
-(`fiapact.intro.seen`), replay with **`?intro=1`**, and it renders **nothing** under
+**Intro motion, `/` only, never `/borrower/**`:** total **1,350 ms** (`specs/011`
+§5.2). Rail stops `Fondeado` · `En custodia` · `Proveedor` · `Pagado`; a flat brass
+packet travels left to right; stop 4 turns green; wordmark `Fiapact` and tagline
+`El fiado que se paga solo.` settle; the overlay fades and unmounts onto the
+already-painted landing. Skip control `Saltar` (aria `Saltar presentación`); any
+click or key dismisses within ~150 ms; once per session (`fiapact.intro.seen`);
+replay with **`?intro=1`**; and it renders **nothing** under
 `prefers-reduced-motion: reduce` or `NEXT_PUBLIC_FIAPACT_DYNAMIC=off`.
+
+| Window | What moves |
+| --- | --- |
+| 0–120 ms | Flat veil present; 1 px rail draws (`pathLength` 0 → 1) |
+| 120–780 ms | Packet travels to stops at 120 / 340 / 560 / 780 ms; each label fades in as it passes |
+| 760–920 ms | Stop 4 turns green; wordmark and tagline settle (`y: 8px → 0`, tagline +80 ms) |
+| 1,040–1,120 ms | Still hold — the 80 ms the eye needs to read `Fiapact` + `Pagado` |
+| 1,120–1,350 ms | Veil fades out; `pointer-events: none` at 1,120 so the page is live before the exit ends; unmounts at 1,350 and records `fiapact.intro.seen` |
+
+Only `transform`, `opacity` and SVG `pathLength`: no glow, gradient, blur or
+`box-shadow`. **For beat 1 this means there is no separate title card in the
+primary shot** — the intro *is* the title, and it resolves onto the landing hero.
+The static card is the fallback, not the plan.
 
 **Optional level-up micro-motion, 760 ms:** hairline connector draws 0–440 ms, then
 the destination rung settles green while `AnimatedAmount` counts `US$100,00 →
@@ -286,38 +300,37 @@ provenance bar, no footer — its only disclosures are the `Pact #<ref>` and
 `DATOS DE PRUEBA` badges, which is why it can sit next to the product without
 looking like a debug view. Window ~420×680, right half of the frame.
 
-**Timing.** Master **176 s (2:56)** inside 180 s; short cut **118 s (1:58)** inside
-120 s. (Note: `specs/011` §10.1 says "master stays ≤ 2:51" — that line refers to the
-previous board's runtime. The binding requirement is ≤ 3:00, and 2:56 meets it with
-4 s of headroom.)
+**Timing.** Master **171 s (2:51)** — the runtime `specs/011` §10.1 asks for — inside
+the 180 s track ceiling, leaving 9 s of headroom. Short cut **118 s (1:58)** inside
+120 s. Both are re-derivable: each beat table in §6 and §7 sums to its stated total.
 
 ---
 
-## 6. Master cut — 2:56 (≤ 3:00)
+## 6. Master cut — 2:51 (≤ 3:00)
 
 Legend — **Modo**: `B` = fixture today (labelled), `A` = needs the §8 gate.
 **VO** is what the narrator says, in Venezuelan Spanish, `tú`, no shouting.
 
 | # | In–out | s | Route / surface | Actions, exactly | VO (Venezuelan Spanish) | Proof on screen · mode · fallback |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 0:00–0:08 | 8 | `/` with `?intro=1` → title card | Let the 1,350 ms intro play (rail `Fondeado`→`En custodia`→`Proveedor`→`Pagado`, wordmark, tagline) then hold the title card: badge `PILOTO MVP · DEVNET · DATOS DE PRUEBA`. | «Esto es Fiapact: el fiado que se paga solo. Todo lo que vas a ver es un piloto con datos de prueba.» | Tagline + badge legible for the rest of the beat. B. If `<IntroMotion />` is absent: static card for the full 8 s, log `intro: static fallback`. Never hand-animate. |
+| 1 | 0:00–0:08 | 8 | `/` with `?intro=1` | Let the 1,350 ms intro play (rail `Fondeado`→`En custodia`→`Proveedor`→`Pagado`, wordmark `Fiapact`, tagline) over the already-painted landing, then hold **on the landing hero** as the overlay unmounts — there is no separate title card in the primary shot. | «Esto es Fiapact: el fiado que se paga solo. Todo lo que vas a ver es un piloto con datos de prueba.» | Tagline + badge legible for the rest of the beat. B. If `<IntroMotion />` is absent: static card for the full 8 s, log `intro: static fallback`. Never hand-animate. |
 | 2 | 0:08–0:16 | 8 | Caption card | Numbers fade in **with their source line**, last. | «En Venezuela, 87,3 % de los adultos tiene cuenta, pero solo 13,8 % llegó a pedir prestado a una institución formal, y 25,6 % le pidió prestado a un familiar o a un amigo. Findex del Banco Mundial, 2024.» | `Findex 2024 · Venezuela` under the numbers. B. Optional sourced extras: 62,1 % pidió un préstamo (Findex 2024), 41,2 % trabaja por su cuenta (ENCOVI 2024). The gap is **TBD**, never spoken. |
 | 3 | 0:16–0:21 | 5 | `/` landing | Slow scroll across the role cards. No clicks. | «Cuatro papeles: quien compra, quien fondea, el proveedor y el oficial de cumplimiento. Cuatro pantallas, un solo rastro del dinero.» | Role cards with persona names. B. |
 | 4 | 0:21–0:33 | 12 | `/borrower/catalog` | `Elegir este producto` → set `Cuántas unidades` to **40** → total updates → open `¿Cómo funciona la custodia?`, hold 2 s → close → `Solicitar este pedido`. | «Carmen pide cuarenta forros a un proveedor verificado. El dinero no va a sus manos: va a la custodia del programa hasta que ella confirme que la mercancía llegó bien. Y si el proveedor no despacha, el dinero vuelve a quien lo fondeó.» | h1 `Comprar para vender`; total `US$80,00` (40 × US$2,00, from `lib/chain/fixtures.ts`; if the seed changes, **stop and fix this line**); popover `¿Cómo funciona la custodia?`; footer disclosure. B. Fallback: the custody sentence is already in the subtitle — cut the popover. |
 | 5 | 0:33–0:43 | 10 | `/officer` (hopper: `Oficial`) | `1 · Confirmar términos` → `Revisar términos` → dialog → `Confirmar términos`. Let the result land, then the toast. | «Las reglas proponen el nivel y el monto. Un oficial humano confirma los términos, y recién ahí el Pact queda listado. Ningún número lo inventa un modelo.» | Dialog chrome "Nada se aplica hasta que confirmes…"; toast `Términos confirmados por el comercio.`; in-page `Simulado`. B. A: the `confirm_terms` signature. |
-| 6 | 0:43–0:57 | 14 | `/login` → `/funder` (hopper: `Luis`) | `/login`: `Correo del fondeador` + `Entrar` → `Ver los Pacts disponibles` → on `/funder`, `Fondear Pact por US$80,00` → sheet → read the notice 1.5 s → `Fondear Pact`. The dock opens itself on `PactFunded`. | «Luis entra con un correo. No hay billetera, no hay frase semilla. Fondea este Pact con dólares digitales de prueba, y el pedido queda en custodia esperando el despacho.» | `Acceso demo (simulado)`; notice "El programa paga a Aurora, no a Carmen…"; toasts `Pact fondeado en dólares digitales de prueba.` / `Pedido en custodia, esperando el envío.`; dock lands on custody. B. Fallback: point at the pinned trail, stage `En custodia`. |
-| 7 | 0:57–1:08 | 11 | `/supplier` (hopper: `Aurora`) | Order card arrives → tick `Confirmo que entrego …` → optional note → `Marcar enviado`. | «Aurora ve que el dinero ya está bloqueado antes de despachar. Marca el envío, y cobra cuando quien pidió confirme que llegó.» | `KYB verificado · simulado`; state → `Enviado`; toast `Distribuidora Aurora marcó el pedido como enviado.` B. |
-| 8 | 1:08–1:29 | 21 | **HERO.** Left: `/borrower/pact` (hopper: `Carmen`). Right: pinned trail | Hold on `Confirma solo si revisaste la mercancía.` → `Llegó bien, es lo que pedí` → tick `Sí, revisé la mercancía y está como la pedí.` → submit. Watch the packet, the amounts swap, `Liberado`. **Hold 1.5 s of silence.** | «Solo Carmen puede soltar el dinero, y solo después de revisar. Toca confirmar, y el programa le paga al proveedor. En ningún momento la plata pasó por sus manos.» | `Pagado al proveedor` (borrower) / `Liberado · pagado al proveedor` (ops); dock and trail both move. B. Documented ≈1.2 s (pulse 0.4, travel 0.6, settle 700 ms), observed ≈0.8 s — hold on the settle, never on the docstring. A adds the release signature. |
-| 9 | 1:29–1:41 | 12 | `/borrower/checkout` | `Cobro con QR` → `Simular escaneo del cliente` → `Pago simulado` → `Cobrar y abonar a mi Pact`. | «Carmen vende treinta forros. Cada venta por QR se reparte en una sola operación: una parte abona sola el Pact, y el resto se queda con ella.» | Warning `este código no cobra nada de verdad.`; toast `Venta cobrada. Una parte ya se fue a devolver tu Pact.`; split legend shows both sides. B. |
-| 10 | 1:41–1:51 | 10 | `/borrower/checkout` | Tab `Pago Móvil vía Coco` → `Cobrar con Pago Móvil vía Coco (simulado)` → receipt → `Marcar como conciliado en el piloto`. | «La mayoría de las ventas de aquí no son en dólares. Pago Móvil entra por Coco, y en el piloto la conciliación es manual y simulada: no se mueve un bolívar real.» | `Simulado en piloto · En proceso (no se movieron bolívares reales)` → `Conciliado en el piloto`. B, explicitly labelled. |
-| 11 | 1:51–2:00 | 9 | `/borrower/daily-close` | Show `Hoy: <fecha>` + `Hora de Caracas` → scroll the checklist → `Cerrar el día`. If a `Tu línea está pausada.` fixture exists, 2 s here. | «Al cierre del día se abona la parte cobrada fuera del QR, con la fecha de Venezuela. Si no cierras, la línea se pausa. Ese es todo el control: cobras o no hay próximo Pact.» | `Resumen del día`, `Abona tu Pact` / `Se queda contigo`, `Cerrar el día`, `Tu línea está pausada.` B. |
-| 12 | 2:00–2:11 | 11 | **LADDER.** `/borrower`, Carmen's tab | **Primary (`levels: spec-011 live`):** `Tu camino de niveles` — read `Nivel 1 · Tope US$100`, `Nivel 2 · Tope US$250`, `Nivel 3 · Tope US$500`, then the `Niveles 4 y 5 · Tope por definir (TBD)` row; scroll the counters and stop on `Cómo subes`. **Fallback:** `Tope por Pact` + `Valor de diseño del piloto.` + the inline `¡Subiste a Nivel 2!` | «Tu nivel no lo decide nadie a mano: lo sube el programa cuando confirmas la entrega y devuelves a tiempo. Cien, doscientos cincuenta, quinientos: son valores de diseño del piloto. Y del cuarto nivel en adelante está por definir.» | Primary: rung copy with `(valor de diseño)` on each · counters · disclosure `Los topes son valores de diseño del piloto en dólares digitales de prueba.` B (fixture counters). Fallback: `Tope por Pact` + `¡Subiste a Nivel 2!` + `Ahora puedes pedir hasta US$250,00 por Pact…`, and do **not** speak `Tu camino de niveles`. |
-| 13 | 2:11–2:30 | 19 | **WOW.** `/profile#verificar-nivel` | **Primary:** pan the `Entradas que deciden el nivel` rows so two of them show their explorer proofs → click **`Verificar nivel directo en devnet`** → green `COINCIDE · NIVEL VERIFICADO` + badge `DEVNET EN VIVO · DIRECTO DESDE TU NAVEGADOR` → 2 s on `Simular cierre atrasado` → `NO COINCIDE` → `Restaurar estado real`. **Fallback:** `/audit` `Verificar` → `COINCIDE` + `NIVEL VERIFICADO`. | «Cada dato que decide el nivel tiene su comprobante en la cadena. Y esto lo hace tu propio navegador: consulta Solana devnet directo, sin servidor en medio, y recalcula el nivel desde los eventos. Si me atraso un cierre, la regla congela la línea — y el resultado deja de coincidir, en vivo.» | Primary: `COINCIDE · NIVEL VERIFICADO`; `SIMULADO · SOLO EN TU NAVEGADOR · NO MODIFICA LA CADENA` on the simulator; `NO COINCIDE` must be shown, it is the honesty proof. The `Nota de transparencia` about `DayClosed` stays in frame or is said. **A-independent:** the verifier talks to devnet from the browser even when the server is fixture — but only if pre-flight step 7 saw it. Fallback: `/audit` verification over fixture events. |
-| 14 | 2:30–2:38 | 8 | `/borrower/restock` | `¿Por qué pidió esto?`, read the agent sentence, then `Apagar reposición automática` → confirm. | «Y el agente repone solo lo que vendió, con su propio dinero, dentro de sus topes. Un botón y no pide más.» | Fixture `Vendiste 30 forros desde el último pedido; te quedan 10; pedí 30 a Distribuidora Aurora por US$60, dentro de tu tope diario.` Off copy `Reposición automática apagada. No se hará ningún pedido nuevo.` B. Fallback: drop the beat, give the 8 s to beat 13. |
-| 15 | 2:38–2:45 | 7 | `/audit` (hopper: `Auditoría`) | `Verificar en cadena` → pick the Pact → `Verificar`. If beat 13 already used the verifier on camera, show the event timeline instead. | «Esta página no pide confianza: recalcula la huella del pedido y el nivel directo de los eventos, sin backend y sin indexador.» | `COINCIDE` + `LAS DOS PRUEBAS PASAN`. B (or A per §8). |
-| 16 | 2:45–2:56 | 11 | Closing card | Wordmark, program address, repo URL, badge. Fade only. | «Fiapact. Devnet, datos de prueba, tres días de trabajo. Para producción hace falta un socio licenciado. La dirección del programa está en el README.» | Program id `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`. B. In Mode A the address is clickable to the devnet explorer. |
+| 6 | 0:43–0:56 | 13 | `/login` → `/funder` (hopper: `Luis`) | `/login`: `Correo del fondeador` + `Entrar` → `Ver los Pacts disponibles` → on `/funder`, `Fondear Pact por US$80,00` → sheet → read the notice 1.5 s → `Fondear Pact`. The dock opens itself on `PactFunded`. | «Luis entra con un correo. No hay billetera, no hay frase semilla. Fondea este Pact con dólares digitales de prueba, y el pedido queda en custodia esperando el despacho.» | `Acceso demo (simulado)`; notice "El programa paga a Aurora, no a Carmen…"; toasts `Pact fondeado en dólares digitales de prueba.` / `Pedido en custodia, esperando el envío.`; dock lands on custody. B. Fallback: point at the pinned trail, stage `En custodia`. |
+| 7 | 0:56–1:07 | 11 | `/supplier` (hopper: `Aurora`) | Order card arrives → tick `Confirmo que entrego …` → optional note → `Marcar enviado`. | «Aurora ve que el dinero ya está bloqueado antes de despachar. Marca el envío, y cobra cuando quien pidió confirme que llegó.» | `KYB verificado · simulado`; state → `Enviado`; toast `Distribuidora Aurora marcó el pedido como enviado.` B. |
+| 8 | 1:07–1:27 | 20 | **HERO.** Left: `/borrower/pact` (hopper: `Carmen`). Right: pinned trail | Hold on `Confirma solo si revisaste la mercancía.` → `Llegó bien, es lo que pedí` → tick `Sí, revisé la mercancía y está como la pedí.` → submit. Watch the packet, the amounts swap, `Liberado`. **Hold 1.5 s of silence.** | «Solo Carmen puede soltar el dinero, y solo después de revisar. Toca confirmar, y el programa le paga al proveedor. En ningún momento la plata pasó por sus manos.» | `Pagado al proveedor` (borrower) / `Liberado · pagado al proveedor` (ops); dock and trail both move. B. Documented ≈1.2 s (pulse 0.4, travel 0.6, settle 700 ms), observed ≈0.8 s — hold on the settle, never on the docstring. A adds the release signature. |
+| 9 | 1:27–1:38 | 11 | `/borrower/checkout` | `Cobro con QR` → `Simular escaneo del cliente` → `Pago simulado` → `Cobrar y abonar a mi Pact`. | «Carmen vende treinta forros. Cada venta por QR se reparte en una sola operación: una parte abona sola el Pact, y el resto se queda con ella.» | Warning `este código no cobra nada de verdad.`; toast `Venta cobrada. Una parte ya se fue a devolver tu Pact.`; split legend shows both sides. B. |
+| 10 | 1:38–1:48 | 10 | `/borrower/checkout` | Tab `Pago Móvil vía Coco` → `Cobrar con Pago Móvil vía Coco (simulado)` → receipt → `Marcar como conciliado en el piloto`. | «La mayoría de las ventas de aquí no son en dólares. Pago Móvil entra por Coco, y en el piloto la conciliación es manual y simulada: no se mueve un bolívar real.» | `Simulado en piloto · En proceso (no se movieron bolívares reales)` → `Conciliado en el piloto`. B, explicitly labelled. |
+| 11 | 1:48–1:56 | 8 | `/borrower/daily-close` | Show `Hoy: <fecha>` + `Hora de Caracas` → scroll the checklist → `Cerrar el día`. If a `Tu línea está pausada.` fixture exists, 2 s here. | «Al cierre del día se abona la parte cobrada fuera del QR, con la fecha de Venezuela. Si no cierras, la línea se pausa. Ese es todo el control: cobras o no hay próximo Pact.» | `Resumen del día`, `Abona tu Pact` / `Se queda contigo`, `Cerrar el día`, `Tu línea está pausada.` B. |
+| 12 | 1:56–2:07 | 11 | **LADDER.** `/borrower`, Carmen's tab | **Primary (`levels: spec-011 live`):** `Tu camino de niveles` — read `Nivel 1 · Tope US$100`, `Nivel 2 · Tope US$250`, `Nivel 3 · Tope US$500`, then the `Niveles 4 y 5 · Tope por definir (TBD)` row; scroll the counters and stop on `Cómo subes`. **Fallback:** `Tope por Pact` + `Valor de diseño del piloto.` + the inline `¡Subiste a Nivel 2!` | «Tu nivel no lo decide nadie a mano: lo sube el programa cuando confirmas la entrega y devuelves a tiempo. Cien, doscientos cincuenta, quinientos: son valores de diseño del piloto. Y del cuarto nivel en adelante está por definir.» | Primary: rung copy with `(valor de diseño)` on each · counters · disclosure `Los topes son valores de diseño del piloto en dólares digitales de prueba.` B (fixture counters). Fallback: `Tope por Pact` + `¡Subiste a Nivel 2!` + `Ahora puedes pedir hasta US$250,00 por Pact…`, and do **not** speak `Tu camino de niveles`. |
+| 13 | 2:07–2:26 | 19 | **WOW.** `/profile#verificar-nivel` | **Primary:** pan the `Entradas que deciden el nivel` rows so two of them show their explorer proofs → click **`Verificar nivel directo en devnet`** → green `COINCIDE · NIVEL VERIFICADO` + badge `DEVNET EN VIVO · DIRECTO DESDE TU NAVEGADOR` → 2 s on `Simular cierre atrasado` → `NO COINCIDE` → `Restaurar estado real`. **Fallback:** `/audit` `Verificar` → `COINCIDE` + `NIVEL VERIFICADO`. | «Cada dato que decide el nivel tiene su comprobante en la cadena. Y esto lo hace tu propio navegador: consulta Solana devnet directo, sin servidor en medio, y recalcula el nivel desde los eventos. Si me atraso un cierre, la regla congela la línea — y el resultado deja de coincidir, en vivo.» | Primary: `COINCIDE · NIVEL VERIFICADO`; `SIMULADO · SOLO EN TU NAVEGADOR · NO MODIFICA LA CADENA` on the simulator; `NO COINCIDE` must be shown, it is the honesty proof. The `Nota de transparencia` about `DayClosed` stays in frame or is said. **A-independent:** the verifier talks to devnet from the browser even when the server is fixture — but only if pre-flight step 7 saw it. Fallback: `/audit` verification over fixture events. |
+| 14 | 2:26–2:33 | 7 | `/borrower/restock` | `¿Por qué pidió esto?`, read the agent sentence, then `Apagar reposición automática` → confirm. | «Y el agente repone solo lo que vendió, con su propio dinero, dentro de sus topes. Un botón y no pide más.» | Fixture `Vendiste 30 forros desde el último pedido; te quedan 10; pedí 30 a Distribuidora Aurora por US$60, dentro de tu tope diario.` Off copy `Reposición automática apagada. No se hará ningún pedido nuevo.` B. Fallback: drop the beat, give the 8 s to beat 13. |
+| 15 | 2:33–2:40 | 7 | `/audit` (hopper: `Auditoría`) | `Verificar en cadena` → pick the Pact → `Verificar`. If beat 13 already used the verifier on camera, show the event timeline instead. | «Esta página no pide confianza: recalcula la huella del pedido y el nivel directo de los eventos, sin backend y sin indexador.» | `COINCIDE` + `LAS DOS PRUEBAS PASAN`. B (or A per §8). |
+| 16 | 2:40–2:51 | 11 | Closing card | Wordmark, program address, repo URL, badge. Fade only. | «Fiapact. Devnet, datos de prueba, tres días de trabajo. Para producción hace falta un socio licenciado. La dirección del programa está en el README.» | Program id `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`. B. In Mode A the address is clickable to the devnet explorer. |
 
-**Time check:** 8+8+5+12+10+14+11+21+12+10+9+11+19+8+7+11 = **176 s**.
+**Time check:** 8+8+5+12+10+13+11+20+11+10+8+11+19+7+7+11 = **171 s**.
 
 Every beat must have one **Proof on screen** value. If a beat's claim has no proof
 cell, the claim leaves the script.
@@ -343,10 +356,10 @@ recompute the level from devnet in front of them.** The rail on screen is
 | 8 | 1:14–1:25 | 11 | 9 | QR + split + repayment toast |
 | 9 | 1:25–1:31 | 6 | 10 | Coco tab, CTA, `Marcar como conciliado en el piloto` — both labels in one breath |
 | 10 | 1:31–1:37 | 6 | 12 | Ladder only: the three rungs + the `Niveles 4 y 5 · TBD` row. Fallback: `Tope por Pact` + `¡Subiste a Nivel 2!` |
-| 11 | 1:37–1:49 | 12 | 13 | The verifier: `Verificar nivel directo en devnet` → `COINCIDE · NIVEL VERIFICADO` + `DEVNET EN VIVO · DIRECTO DESDE TU NAVEGADOR`. Optional 2 s `Simular cierre atrasado` → `NO COINCIDE` if 12 s allows |
-| 12 | 1:49–1:58 | 9 | 16 | Shortened closing: devnet, test data, licensed partner, address in the README |
+| 11 | 1:37–1:47 | 10 | 13 | The verifier: `Verificar nivel directo en devnet` → `COINCIDE · NIVEL VERIFICADO` + `DEVNET EN VIVO · DIRECTO DESDE TU NAVEGADOR`. Optional 2 s `Simular cierre atrasado` → `NO COINCIDE` if the 10 s allows (drop the pan first) |
+| 12 | 1:47–1:58 | 11 | 16 | Shortened closing: devnet, test data, licensed partner, address in the README |
 
-**Time check:** 6+7+11+6+17+7+20+11+6+6+12+9 = **118 s**.
+**Time check:** 6+7+11+6+17+7+20+11+6+6+10+11 = **118 s**.
 
 Dropped on purpose: beat 3 (roles — named in the VO), beat 11 (daily close, at most
 a clause), beat 14 (restock agent), beat 15 (the audit order-hash proof, absorbed by
@@ -507,8 +520,9 @@ Mid-take rule: **one reset is cheaper than one lie.** If a beat cannot be saved 
 | Intro motion is now exact: 1,350 ms, four named stops, `Saltar`, `?intro=1` | Spec 011 §5 is a millisecond timeline. "≤1.4 s, TBD details" was enough to plan, not to record |
 | The verifier has its own gate, separate from `MODE=live` | It is browser-direct by design, so it can be genuinely live while the app is fixture — and the video must say exactly that, not more |
 | The spec's own cut order became the runbook's fallback order | Micro-motion → intro → curl → simulator → Proof 3. Following the builder's priority keeps the fallback and the build in step |
-| Master re-timed to 2:56 across 16 beats; short cut to 1:58 across 12 cuts | Room for two levels beats, with the hero hold and the ~19 s verifier untouched |
+| Master re-timed to **2:51** across 16 beats — the runtime spec 011 §10.1 asks for — and the short cut to 1:58 across 12 cuts | Room for two levels beats, with the hero hold and the ~19 s verifier untouched |
 | `DayClosed` transparency note is a required on-screen element | Spec 011 §3 and §11 #2 make it the difference between a credible demo and an overclaim |
+| Placement and the master runtime follow `specs/011` §10.1 rather than my earlier board | The spec is accepted (`13e8de0`), so its placement won: intro first, ladder after the daily close, verifier immediately before the closing card, 2:51 master. The only deviation is the VO language |
 | The short cut no longer depends on a third-party rail | That rail is not integrated; `Pago Móvil vía Coco` is, simulated and labelled |
 | Voiceover language: English → Venezuelan Spanish | The audience: the borrowers are Spanish-first |
 
