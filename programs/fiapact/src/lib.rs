@@ -539,6 +539,170 @@ pub mod fiapact {
             discount_bps: args.discount_bps,
             repay_bps: args.repay_bps,
             level: args.level,
+            purpose_kind: args.purpose_kind as u8,
+            at: now,
+        });
+
+        Ok(())
+    }
+
+    pub fn create_order(ctx: Context<CreateOrder>, qty: u32) -> Result<()> {
+        let config = &ctx.accounts.config;
+        let market = &ctx.accounts.market_config;
+        let now = Clock::get()?.unix_timestamp;
+        let merchant = ctx.accounts.merchant.key();
+
+        require!(!config.paused, FiapactError::PlatformPaused);
+        // The MVP catalog is single-line (spec review §3.5): any other
+        // configured width is a configuration defect, never a silent truncation.
+        require!(
+            market.max_order_lines == MAX_ORDER_LINES,
+            FiapactError::TooManyOrderLines
+        );
+
+        let profile = &ctx.accounts.merchant_profile;
+        require!(profile.owner == merchant, FiapactError::MerchantNotVerified);
+        require!(profile.expires_at > now, FiapactError::MerchantNotVerified);
+        require!(profile.kyc_attested, FiapactError::MerchantNotVerified);
+        require!(!profile.frozen, FiapactError::LineFrozen);
+        require!(!profile.locked, FiapactError::LineLocked);
+
+        let pact = &ctx.accounts.pact;
+        require!(
+            pact.purpose_kind == PurposeKind::CatalogOrder,
+            FiapactError::PurposeNotAllowed
+        );
+        // A catalog Pact is linked exactly once, and only while it is a Draft:
+        // an unlinked Pact can never be confirmed, listed or funded.
+        require!(pact.state == PactState::Draft, FiapactError::InvalidPactState);
+        require!(pact.order.is_none(), FiapactError::OrderAlreadyLinked);
+
+        let supplier = &ctx.accounts.supplier_profile;
+        // Buying from yourself is not a market transaction.
+        require!(supplier.owner != merchant, FiapactError::SelfDealing);
+        require!(
+            pact.supplier == supplier.owner,
+            FiapactError::WrongSupplier
+        );
+        require!(supplier.kyb_attested, FiapactError::SupplierNotVerified);
+        require!(supplier.expires_at > now, FiapactError::SupplierNotVerified);
+        require!(
+            supplier.status == SupplierStatus::Active,
+            FiapactError::SupplierFrozen
+        );
+
+        let listing = &ctx.accounts.listing;
+        require!(
+            listing.supplier == supplier.owner,
+            FiapactError::ListingSupplierMismatch
+        );
+        require!(listing.active, FiapactError::ListingInactive);
+        require!(qty > 0, FiapactError::ZeroAmount);
+        require!(
+            qty >= listing.min_order_qty,
+            FiapactError::BelowMinOrderQty
+        );
+        require!(
+            listing.qty_available >= qty,
+            FiapactError::InsufficientListingQty
+        );
+
+        let unit_price = listing.unit_price;
+        let total = (qty as u128)
+            .checked_mul(unit_price as u128)
+            .and_then(|t| u64::try_from(t).ok())
+            .ok_or(FiapactError::MathOverflow)?;
+
+        // The Pact is the funding commitment, so the order must fit both the
+        // borrower's level limit and the global cap, and match it to the unit.
+        let cap = core::cmp::min(profile.limit, config.global_pact_cap);
+        require!(total > 0 && total <= cap, FiapactError::CapExceeded);
+        require!(pact.amount == total, FiapactError::OrderTotalMismatch);
+
+        let lines_hash = order_lines_hash(
+            listing.key(),
+            listing.version,
+            qty,
+            unit_price,
+        );
+        // The Pact hash commits to this exact line: the tracker is funded against
+        // a hash a human can rebuild from the order bytes.
+        require!(
+            pact.invoice_hash == lines_hash,
+            FiapactError::OrderHashMismatch
+        );
+
+        let order_key = ctx.accounts.purchase_order.key();
+        let listing_key = listing.key();
+        let listing_version = listing.version;
+        let pact_key = pact.key();
+        let supplier_key = supplier.owner;
+        let supplier_settlement = supplier.settlement;
+        let po_index = profile.po_count;
+        // The money can only ever come from, and go back to, this Pact's vault.
+        let source_vault = Pubkey::find_program_address(
+            &[b"pact-vault", pact_key.as_ref()],
+            ctx.program_id,
+        )
+        .0;
+
+        let order = &mut ctx.accounts.purchase_order;
+        order.merchant = merchant;
+        order.supplier = supplier_key;
+        order.supplier_settlement = supplier_settlement;
+        order.pact = Some(pact_key);
+        order.origin = OrderOrigin::Borrower;
+        order.source_vault = source_vault;
+        order.listing = listing_key;
+        order.listing_version = listing_version;
+        order.qty = qty;
+        order.unit_price = unit_price;
+        order.lines_hash = lines_hash;
+        order.total = total;
+        order.state = OrderState::Draft;
+        order.created_at = now;
+        order.escrowed_at = 0;
+        order.shipped_at = 0;
+        order.closed_at = 0;
+        order.ship_by = 0;
+        order.confirm_by = 0;
+        order.shipment_hash = [0u8; 32];
+        order.evidence_hash = [0u8; 32];
+        order.released_amount = 0;
+        order.refunded_amount = 0;
+        order.released_by_confirmation = false;
+        order.po_index = po_index;
+        order.dispute = DisputeRecord::UNSET;
+        order.bump = ctx.bumps.purchase_order;
+        order.vault_bump = ctx.bumps.order_vault;
+
+        let listing = &mut ctx.accounts.listing;
+        listing.qty_available = listing
+            .qty_available
+            .checked_sub(qty)
+            .ok_or(FiapactError::InsufficientListingQty)?;
+
+        let profile = &mut ctx.accounts.merchant_profile;
+        profile.po_count = profile
+            .po_count
+            .checked_add(1)
+            .ok_or(FiapactError::MathOverflow)?;
+
+        let pact = &mut ctx.accounts.pact;
+        pact.order = Some(order_key);
+
+        emit!(OrderPlaced {
+            order: order_key,
+            merchant,
+            supplier: supplier_key,
+            pact: Some(pact_key),
+            listing: listing_key,
+            listing_version,
+            qty,
+            unit_price,
+            total,
+            lines_hash,
+            origin: OrderOrigin::Borrower as u8,
             at: now,
         });
 
@@ -556,6 +720,12 @@ pub mod fiapact {
             pact.state == PactState::Draft,
             FiapactError::InvalidPactState
         );
+        // A catalog Pact is confirmed only after its order exists (spec review
+        // §3.5): an unlinked catalog Pact could otherwise be listed and funded
+        // with nothing behind the hash.
+        if pact.purpose_kind == PurposeKind::CatalogOrder {
+            require!(pact.order.is_some(), FiapactError::InvalidPactState);
+        }
 
         pact.state = PactState::Listed;
 
@@ -671,6 +841,12 @@ pub mod fiapact {
         require!(
             pact.state == PactState::Funded,
             FiapactError::InvalidPactState
+        );
+        // A catalog Pact is disbursed only through its order escrow, so the
+        // borrower keeps the delivery confirmation as the release gate.
+        require!(
+            pact.purpose_kind != PurposeKind::CatalogOrder,
+            FiapactError::UseOrderEscrow
         );
         // Defense in depth: create_pact already rejects supplier == merchant.
         require!(pact.supplier != pact.merchant, FiapactError::WrongSupplier);
@@ -1808,6 +1984,81 @@ pub struct CreatePact<'info> {
     pub vault_authority: UncheckedAccount<'info>,
 
     /// Devnet USDC mint of the vault. Pinned to `Config.usdc_mint`.
+    #[account(address = config.usdc_mint)]
+    pub usdc_mint: Account<'info, Mint>,
+
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct CreateOrder<'info> {
+    #[account(mut)]
+    pub merchant: Signer<'info>,
+
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    #[account(seeds = [b"market-config"], bump = market_config.bump)]
+    pub market_config: Account<'info, MarketConfig>,
+
+    /// The borrower profile. The seed binds `owner` to the signing merchant and
+    /// `po_count` is the order index seed, so an order cannot pick its own index.
+    #[account(
+        mut,
+        seeds = [b"merchant", merchant.key().as_ref()],
+        bump = merchant_profile.bump,
+    )]
+    pub merchant_profile: Box<Account<'info, MerchantProfile>>,
+
+    #[account(
+        mut,
+        constraint = pact.merchant == merchant.key() @ FiapactError::NotThePactMerchant,
+    )]
+    pub pact: Box<Account<'info, Pact>>,
+
+    /// The supplier the Pact pays. Its owner must equal `Pact.supplier`.
+    #[account(
+        seeds = [b"supplier", pact.supplier.as_ref()],
+        bump = supplier_profile.bump,
+    )]
+    pub supplier_profile: Box<Account<'info, SupplierProfile>>,
+
+    /// The one listing this order buys. It must belong to the Pact's supplier.
+    #[account(
+        mut,
+        constraint = listing.supplier == supplier_profile.owner @ FiapactError::ListingSupplierMismatch,
+    )]
+    pub listing: Box<Account<'info, Listing>>,
+
+    #[account(
+        init,
+        payer = merchant,
+        space = 8 + PurchaseOrder::INIT_SPACE,
+        seeds = [
+            b"po",
+            merchant.key().as_ref(),
+            &merchant_profile.po_count.to_le_bytes(),
+        ],
+        bump,
+    )]
+    pub purchase_order: Box<Account<'info, PurchaseOrder>>,
+
+    /// The order's own vault. It starts empty: funds only arrive by escrow_order.
+    #[account(
+        init,
+        payer = merchant,
+        seeds = [b"order-vault", purchase_order.key().as_ref()],
+        bump,
+        token::mint = usdc_mint,
+        token::authority = order_authority,
+    )]
+    pub order_vault: Box<Account<'info, TokenAccount>>,
+
+    /// CHECK: PDA that owns the order vault. Validated by its seeds.
+    #[account(seeds = [b"order-authority", purchase_order.key().as_ref()], bump)]
+    pub order_authority: UncheckedAccount<'info>,
+
     #[account(address = config.usdc_mint)]
     pub usdc_mint: Account<'info, Mint>,
 

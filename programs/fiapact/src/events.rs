@@ -55,6 +55,8 @@ pub struct PactCreated {
     pub discount_bps: u16,
     pub repay_bps: u16,
     pub level: u8,
+    /// v4 (spec review §3.1): what the Pact is for. Append-only.
+    pub purpose_kind: u8,
     pub at: i64,
 }
 
