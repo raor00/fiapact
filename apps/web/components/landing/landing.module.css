@@ -1,0 +1,339 @@
+/*
+ * Landing showcase (spec 012) — flat styles scoped to `/`.
+ *
+ * Restraint rules are binding: hairline borders for depth, no glow, no blur, no
+ * ambient wash, no gradient, no shadow. Every animated property is a transform
+ * or an opacity produced by the components, never a layout property here.
+ *
+ * Trust Blue is declared here instead of `:root` because `app/globals.css` is
+ * shared with the routed screens and belongs to another lane (spec 012 §2.5
+ * coordination rule). Same hex values as spec 012 §2.3 A, scoped to this route.
+ */
+
+.landing {
+  --trust: #6ea8f7;
+  --trust-bg: #0e1a2b;
+  --trust-border: #4a82cf;
+  --trust-text: #b8d5fc;
+  --trust-ink: #071426;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+}
+
+.section {
+  scroll-margin-top: calc(var(--header-h) + var(--space-4));
+}
+
+/* ------------------------------------------------------------------ hero --- */
+
+.hero {
+  display: grid;
+  gap: var(--space-6) var(--space-7);
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+  align-items: start;
+}
+
+.heroCopy {
+  max-width: 62ch;
+}
+
+.title {
+  margin: 0 0 var(--space-4);
+  font-size: clamp(2.5rem, 1.4rem + 4.9vw, 4.9rem);
+  font-weight: 600;
+  line-height: 0.96;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.title em {
+  font-style: normal;
+  color: var(--signal);
+  white-space: nowrap;
+}
+
+.lede {
+  max-width: 48ch;
+  margin: 0 0 var(--space-5);
+  color: var(--fg-muted);
+  font-size: var(--step-1);
+  line-height: 1.55;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.proofPill {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: 6px var(--space-3);
+  border: 1px solid var(--trust-border);
+  border-radius: var(--radius-pill);
+  background: var(--trust-bg);
+  color: var(--trust-text);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+
+.proofPill:hover,
+.proofPill:focus-visible {
+  border-color: var(--trust);
+}
+
+.proofPill svg {
+  flex: none;
+  color: var(--trust);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-6) 0 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.facts dt {
+  margin-bottom: 2px;
+  color: var(--trust);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.facts dd {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--step--1);
+  line-height: 1.4;
+}
+
+/* --------------------------------------------------- hero custody rail ---- */
+
+.railPanel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: var(--space-4);
+}
+
+.railHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.railHeadTitle {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.railHeadState {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  color: var(--trust);
+}
+
+.railColumns {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.railGutter {
+  position: relative;
+  min-height: 100%;
+}
+
+.railSvg {
+  position: absolute;
+  inset: 0;
+  width: 12px;
+  height: 100%;
+  overflow: visible;
+}
+
+.railTrack {
+  stroke: var(--line-strong);
+  stroke-width: 0.5;
+}
+
+.railProgress {
+  fill: var(--trust-border);
+}
+
+.railPacket,
+.railPacketStatic {
+  fill: var(--signal);
+}
+
+.railPacketStatic {
+  opacity: 0.7;
+}
+
+/* Belt and braces: the travelling packet is hidden by CSS whenever the OS asks
+   for reduced motion, so it never depends on the hook having hydrated. */
+@media (prefers-reduced-motion: reduce) {
+  .railPacket {
+    display: none;
+  }
+}
+
+.stops {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stopButton {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: start;
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-left-width: 2px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.stopButton:hover,
+.stopButton:focus-visible {
+  background: var(--surface-2);
+}
+
+.stop[data-active="true"] .stopButton {
+  border-color: var(--line);
+  border-left-color: var(--signal);
+  background: var(--surface-2);
+}
+
+.stop[data-custody="true"][data-active="true"] .stopButton {
+  border-left-color: var(--trust);
+  background: var(--trust-bg);
+}
+
+.stopIndex {
+  padding-top: 1px;
+  color: var(--fg-faint);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+}
+
+.stopBody {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.stopStage {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg);
+  font-size: var(--step--1);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.stop[data-custody="true"] .stopStage svg {
+  color: var(--trust);
+}
+
+.stopMove {
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+}
+
+.stopDetail {
+  margin: 2px 0 0;
+  color: var(--fg-faint);
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+.stopAmount {
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.stop[data-active="true"] .stopAmount {
+  color: var(--fg);
+}
+
+.railCaption {
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  color: var(--fg-faint);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+/* --------------------------------------------------------------- phone ---- */
+
+@media (max-width: 900px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .title {
+    font-size: clamp(2.1rem, 1.2rem + 6vw, 3rem);
+  }
+
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .stopButton {
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+
+  .stopAmount {
+    grid-column: 2;
+  }
+}
