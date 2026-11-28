@@ -140,6 +140,7 @@ export function QuantityStepper({
   max,
   disabled = false,
   unitLabel,
+  inputLabel,
 }: {
   id: string;
   value: number;
@@ -149,6 +150,8 @@ export function QuantityStepper({
   disabled?: boolean;
   /** Plural noun announced by the buttons ("unidades"). */
   unitLabel: string;
+  /** Accessible name for the editable middle field. */
+  inputLabel: string;
 }) {
   const lower = Math.max(1, min);
   const upper = typeof max === "number" ? Math.max(lower, max) : undefined;
@@ -179,6 +182,7 @@ export function QuantityStepper({
         step={1}
         value={value}
         disabled={disabled}
+        aria-label={inputLabel}
         onChange={(event) => {
           const parsed = Number.parseInt(event.target.value, 10);
           onChange(Number.isFinite(parsed) ? parsed : lower);

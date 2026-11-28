@@ -5,6 +5,7 @@
 
 import { getChainAdapter } from "../../../lib/chain/adapter";
 import { CATALOG_SUBTITLE } from "../../../lib/borrower-copy";
+import { formatUsdc } from "../../../lib/chain/format";
 import { CatalogBrowser } from "./catalog-browser";
 
 export const metadata = {
@@ -29,7 +30,7 @@ export default async function BorrowerCatalogPage() {
             proveedor y el dinero espera hasta que confirmes que llegó bien.
           </p>
         </div>
-        <span className="pill">Tu tope: según tu nivel</span>
+        <span className="pill">Tu tope por Pact: {formatUsdc(limitBaseUnits)}</span>
       </div>
 
       <CatalogBrowser
