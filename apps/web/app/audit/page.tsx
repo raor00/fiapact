@@ -1,22 +1,58 @@
 /**
- * /audit — Auditoría pública (BUILD FIRST, spec 004 §7 / WU-6).
+ * /audit — Auditoría pública (spec 004 §7 / WU-6). Read-only, no backend, no
+ * indexer: the page is a capital-movement observatory over what the program
+ * itself emitted, and it says out loud what it cannot prove.
  *
- * Read-only. Serves the judge's proof that Fiapact requires zero trust in this
- * UI: the helper proves the order hash and the level from the event stream.
- * In fixture mode every value is labelled fixture data.
+ * The server does the deriving (`lib/audit/telemetry`); the client component only
+ * filters, expands and verifies. If a read fails, the page renders an honest
+ * unavailable state instead of a half-empty ledger.
  */
 
 import { OpsShell } from "../../components/site-shell";
+import { TelemetryStrip } from "../../components/audit/telemetry-strip";
 import { getChainAdapter } from "../../lib/chain/adapter";
 import { getConfig } from "../../lib/chain/cluster";
-import { AuditExplorer } from "./audit-explorer";
+import { clusterLabel, explorerCaveat } from "../../lib/chain/explorer";
+import {
+  buildPactRails,
+  findDataIssues,
+  groupEventsByDay,
+  summarizeEvents,
+  type DataIssue,
+} from "../../lib/audit/telemetry";
+import type {
+  AuditEvent,
+  ClusterInfo,
+  Listing,
+  PactDetail,
+  PactSummary,
+  PurchaseOrderView,
+  SupplierProfileView,
+} from "../../lib/chain/types";
+import { AuditExplorer, type VerifierEntry } from "./audit-explorer";
+import s from "../../components/audit/observatory.module.css";
 
 export const metadata = {
   title: "Auditoría pública — Fiapact",
   description: "Registro público del programa Fiapact. Datos de prueba.",
 };
 
-export default async function AuditPage() {
+type Payload = {
+  events: AuditEvent[];
+  pacts: PactSummary[];
+  details: PactDetail[];
+  listings: Listing[];
+  supplier: SupplierProfileView;
+  verifierEntries: VerifierEntry[];
+  cluster: ClusterInfo;
+  mode: "fixture" | "live";
+  disclosure: string;
+  profileLevel: number;
+  defaultPactRef: string;
+  nowUnix: number;
+};
+
+async function loadObservatory(): Promise<Payload> {
   const adapter = getChainAdapter();
   const config = getConfig();
 
@@ -31,15 +67,15 @@ export default async function AuditPage() {
       adapter.getBorrowerProfile(),
       adapter.now(),
     ]);
-  const declarations = adapter.disclosure;
+  const disclosure = adapter.disclosure;
 
   const details = (
     await Promise.all(pacts.map((pact) => adapter.getPact(pact.pactRef)))
-  ).filter((detail): detail is NonNullable<typeof detail> => detail !== null);
+  ).filter((detail): detail is PactDetail => detail !== null);
 
   // The audit page verifies the order(s) that actually exist for each Pact.
-  const verifierEntries = details.flatMap((detail) => {
-    const entries = [];
+  const verifierEntries: VerifierEntry[] = details.flatMap((detail) => {
+    const entries: VerifierEntry[] = [];
     if (detail.order) {
       entries.push({
         pactRef: detail.summary.pactRef,
@@ -56,11 +92,11 @@ export default async function AuditPage() {
 
   if (restockOrder) {
     verifierEntries.push({
-      // Agent orders are not linked to a Pact, so the Pact invoice check is not
+      // Agent orders are not linked to a Pact, so the pact invoice check is not
       // applicable: the hash proof compares against the order's own lines hash.
       pactRef: restockOrder.pactRef ?? "sin-pact",
       label: "agente",
-      order: restockOrder,
+      order: restockOrder as PurchaseOrderView,
       listingVersion:
         listings.find((listing) => listing.listingRef === restockOrder.listingRef)?.listingVersion ??
         1,
@@ -68,7 +104,7 @@ export default async function AuditPage() {
     });
   }
 
-  const busiestPact = [...events]
+  const busiestPact = events
     .filter((event) => event.pactRef !== null)
     .reduce<Record<string, number>>((counts, event) => {
       const key = event.pactRef as string;
@@ -77,6 +113,84 @@ export default async function AuditPage() {
     }, {});
   const defaultPactRef =
     Object.entries(busiestPact).sort((a, b) => b[1] - a[1])[0]?.[0] ?? pacts[0]?.pactRef ?? "1042";
+
+  return {
+    events,
+    pacts,
+    details,
+    listings,
+    supplier,
+    verifierEntries,
+    cluster,
+    mode: config.mode,
+    disclosure,
+    profileLevel: profile.level,
+    defaultPactRef,
+    nowUnix,
+  };
+}
+
+function UnavailableState({ reason }: { reason: string }) {
+  return (
+    <div className={s.frame}>
+      <div className={s.frameBody}>
+        <p className={s.panelKicker}>Registro no disponible</p>
+        <h2 style={{ marginTop: 0 }}>Esta lectura no se pudo completar</h2>
+        <p className={s.heroLede}>
+          La vista no inventa filas para cubrir el hueco: si la fuente falla, la auditoría falla con
+          ella y lo dice.
+        </p>
+        <div className={s.riskBlock} data-tone="alert" style={{ marginTop: "var(--space-4)" }}>
+          <strong>Detalle del fallo</strong>
+          <span className="mono tiny">{reason}</span>
+        </div>
+        <ul className={s.heroMeta}>
+          <li>Sin datos de respaldo</li>
+          <li>Sin cifras estimadas</li>
+          <li>Reintentá cuando la fuente responda</li>
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+export default async function AuditPage() {
+  const config = getConfig();
+
+  let payload: Payload | null = null;
+  let failure: string | null = null;
+  try {
+    payload = await loadObservatory();
+  } catch (cause) {
+    failure = cause instanceof Error ? cause.message : String(cause);
+  }
+
+  if (!payload) {
+    return (
+      <OpsShell subtitle="Auditoría pública · sin backend, sin indexador">
+        <div className="page-head">
+          <div>
+            <h1>Auditoría pública</h1>
+            <p>El registro no respondió. Nada se muestra como si existiera.</p>
+          </div>
+          <span className="pill pill-alert">{config.mode === "fixture" ? "Fixture" : "En vivo"}</span>
+        </div>
+        <UnavailableState reason={failure ?? "Motivo no informado por el adaptador."} />
+      </OpsShell>
+    );
+  }
+
+  const { events, pacts, details, verifierEntries, cluster, mode } = payload;
+  const summary = summarizeEvents(events);
+  const verifiablePactRefs = [
+    ...new Set(
+      verifierEntries.filter((entry) => entry.label !== "agente").map((entry) => entry.pactRef),
+    ),
+  ];
+  const rails = buildPactRails({ events, pacts, details, verifiablePactRefs });
+  const issues: DataIssue[] = findDataIssues({ events, pacts, details, mode });
+  const groups = groupEventsByDay(events);
+  const caveat = explorerCaveat(cluster.cluster);
 
   return (
     <OpsShell subtitle="Auditoría pública · sin backend, sin indexador">
@@ -89,23 +203,60 @@ export default async function AuditPage() {
             ficticios del piloto; montos en dólares digitales de prueba.
           </p>
         </div>
-        <span className="pill pill-accent">{config.mode === "fixture" ? "Fixture" : "En vivo"}</span>
+        <span className="pill pill-accent">{mode === "fixture" ? "Fixture" : "En vivo"}</span>
       </div>
 
-      <AuditExplorer
-        events={events}
-        pacts={pacts}
-        details={details}
-        supplier={supplier}
-        listings={listings}
-        verifierEntries={verifierEntries}
-        cluster={cluster}
-        mode={config.mode}
-        disclosure={declarations}
-        profileLevel={profile.level}
-        defaultPactRef={defaultPactRef}
-        nowUnix={nowUnix}
-      />
+      <div className={s.observatory}>
+        <section className={s.frame} aria-labelledby="observatorio">
+          <div className={s.frameBody}>
+            <p className={s.eyebrow}>Observatorio de capital</p>
+            <h2 className={s.heroTitle} id="observatorio">
+              El rastro del dinero, sin pedir confianza.
+            </h2>
+            <p className={s.heroLede}>
+              Cada cifra de esta pantalla sale de los eventos decodificados del programa. No hay
+              índice intermedio, no hay base de datos y no hay una lectura del servidor que puedas
+              sustituir por la del clúster. Las dos pruebas de abajo se recalculan en tu navegador.
+            </p>
+            <ul className={s.heroMeta}>
+              <li>{clusterLabel(cluster.cluster, cluster.rpcUrl)}</li>
+              <li className="mono">{cluster.programId}</li>
+              <li>{mode === "fixture" ? "fixture etiquetado" : "lectura del clúster"}</li>
+              <li>{pacts.length} Pacts listados</li>
+            </ul>
+
+            <div style={{ marginTop: "var(--space-5)" }}>
+              <TelemetryStrip
+                summary={summary}
+                verifiablePacts={verifiablePactRefs.length}
+                mode={mode}
+              />
+            </div>
+
+            <p className="tiny muted" style={{ marginBottom: 0 }}>
+              {payload.disclosure}
+            </p>
+            {caveat ? <p className="notice notice-warn tiny">{caveat}</p> : null}
+          </div>
+        </section>
+
+        <AuditExplorer
+          events={events}
+          groups={groups}
+          pacts={pacts}
+          details={details}
+          rails={rails}
+          issues={issues}
+          supplier={payload.supplier}
+          listings={payload.listings}
+          verifierEntries={verifierEntries}
+          cluster={cluster}
+          mode={mode}
+          profileLevel={payload.profileLevel}
+          defaultPactRef={payload.defaultPactRef}
+          nowUnix={payload.nowUnix}
+        />
+      </div>
     </OpsShell>
   );
 }
