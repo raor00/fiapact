@@ -1,22 +1,23 @@
 /**
- * Root layout — stub.
+ * Root layout for the consolidated demo app (spec 004).
  *
- * TODO(web): replace with the real shell (nav, session, devnet banner).
- * The banner text "Pilot MVP · devnet · test data" is a product requirement:
- * the funder must never mistake test tokens for real money.
+ * One Next.js app, isolated role routes. `apps/merchant` stays an untouched
+ * legacy skeleton and is never imported or built from here.
  */
-export const metadata = {
-  title: "Fiapact — funder panel (skeleton)",
-  description: "Pre-hackathon skeleton. Devnet only. Test data only.",
+
+import type { Metadata } from "next";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "Fiapact — piloto demostrativo",
+  description:
+    "Piloto Fiapact en localnet: datos de prueba, personas ficticias, dólares digitales de prueba.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body>
-        {/* TODO(web): devnet banner component */}
-        {children}
-      </body>
+    <html lang="es">
+      <body>{children}</body>
     </html>
   );
 }

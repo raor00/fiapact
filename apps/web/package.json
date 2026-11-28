@@ -2,11 +2,13 @@
   "name": "@fiapact/web",
   "version": "0.0.0",
   "private": true,
-  "description": "Fiapact funder panel (skeleton): email login, Pact marketplace, Pact detail, portfolio.",
+  "description": "Fiapact consolidated demo UI (spec 004): /audit, /borrower/*, /funder, /pact/[pactId], /supplier, /officer, /login, /portfolio, landing.",
   "scripts": {
-    "dev": "echo 'TODO: next dev after GO' && exit 0",
-    "build": "echo 'TODO: next build after GO' && exit 0",
-    "lint": "echo 'TODO: next lint' && exit 0"
+    "dev": "echo 'TODO: next dev after the dependency-pin GO' && exit 0",
+    "build": "echo 'TODO: next build after the dependency-pin GO' && exit 0",
+    "lint": "echo 'TODO: next lint after the dependency-pin GO' && exit 0",
+    "check:copy": "node scripts/check-copy.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@fiapact/sdk": "workspace:*",

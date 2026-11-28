@@ -1,0 +1,115 @@
+"use client";
+
+/**
+ * One button, one requested action, one honest result.
+ *
+ * In fixture mode the adapter answers `status: "simulated"`. This component
+ * renders that answer verbatim and never claims a confirmed chain write. The
+ * `audience` prop keeps borrower surfaces free of technical vocabulary: the
+ * borrower variant shows plain Spanish and hides instruction identifiers.
+ */
+
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { getChainAdapter } from "../lib/chain/adapter";
+import type { ActionResult, ChainAction } from "../lib/chain/types";
+
+type Props = {
+  action: ChainAction;
+  children: ReactNode;
+  audience?: "ops" | "borrower";
+  variant?: "primary" | "ghost" | "danger" | "accent";
+  disabled?: boolean;
+  disabledReason?: string;
+  /** Reports the result upward so a parent can render its own summary. */
+  onResult?: (result: ActionResult) => void;
+};
+
+const BORROWER_SIMULATED =
+  "Demostración: aquí se enviaría tu acción. Todavía no está conectada, así que no se movió dinero.";
+
+export function ActionButton({
+  action,
+  children,
+  audience = "ops",
+  variant = "primary",
+  disabled = false,
+  disabledReason,
+  onResult,
+}: Props) {
+  const [result, setResult] = useState<ActionResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const className =
+    variant === "ghost"
+      ? "ghost"
+      : variant === "danger"
+        ? "danger"
+        : variant === "accent"
+          ? "accent"
+          : undefined;
+
+  async function run() {
+    setBusy(true);
+    setError(null);
+    try {
+      const adapter = getChainAdapter();
+      const next = await adapter.submit(action);
+      setResult(next);
+      onResult?.(next);
+    } catch (cause) {
+      setError(
+        audience === "borrower"
+          ? "No se pudo enviar. Intenta de nuevo en un momento."
+          : `No se pudo enviar: ${(cause as Error).message}`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="stack">
+      <div>
+        <button
+          type="button"
+          className={className}
+          onClick={run}
+          disabled={disabled || busy}
+          aria-disabled={disabled || busy}
+          title={disabled ? disabledReason : undefined}
+        >
+          {busy ? "Enviando…" : children}
+        </button>
+        {disabled && disabledReason ? (
+          <p className="tiny muted" style={{ marginTop: "var(--space-2)" }}>
+            {disabledReason}
+          </p>
+        ) : null}
+      </div>
+
+      <div aria-live="polite">
+        {error ? <p className="notice notice-alert">{error}</p> : null}
+        {result ? (
+          <div className="action-result">
+            <p style={{ margin: "0 0 var(--space-2)" }}>
+              <strong>{result.simulated ? "Simulado" : "Enviado"}</strong>{" "}
+              {result.simulated
+                ? audience === "borrower"
+                  ? BORROWER_SIMULATED
+                  : result.message
+                : result.message}
+            </p>
+            {audience === "ops" && result.instructions.length > 0 ? (
+              <p className="tiny muted" style={{ margin: 0 }}>
+                Instrucciones que enviaría el modo en vivo:{" "}
+                <span className="mono">{result.instructions.join(" → ")}</span>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
