@@ -8,13 +8,20 @@
 
 import { getChainAdapter } from "../../../lib/chain/adapter";
 import { caracasDateFor } from "../../../lib/rails/coco/simulated-adapter";
-import { CheckoutPanel } from "./checkout-panel";
+import { CheckoutPanel, type CheckoutMode } from "./checkout-panel";
 
 export const metadata = {
   title: "Cobrar venta — Fiapact",
 };
 
-export default async function BorrowerCheckoutPage() {
+/** Spec 015 Step 7 opens this screen with `?tab=coco` so the pilot rail is one tap away. */
+type BorrowerCheckoutPageProps = {
+  searchParams?: Promise<{ tab?: string }>;
+};
+
+export default async function BorrowerCheckoutPage({ searchParams }: BorrowerCheckoutPageProps) {
+  const tab = (await searchParams)?.tab;
+  const initialMode: CheckoutMode = tab === "coco" ? "coco" : tab === "movil" ? "movil" : "qr";
   const adapter = getChainAdapter();
   const [listings, pacts, nowUnix] = await Promise.all([
     adapter.listListings(),
@@ -38,6 +45,7 @@ export default async function BorrowerCheckoutPage() {
 
       <CheckoutPanel
         listings={listings}
+        initialMode={initialMode}
         outstandingBaseUnits={detail?.outstandingBaseUnits ?? "0"}
         repaidBaseUnits={detail?.repaidBaseUnits ?? "0"}
         onHandQty={detail?.inventory.onHandQty ?? 0}

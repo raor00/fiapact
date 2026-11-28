@@ -14,7 +14,7 @@
  *    second product surface: the receipt opens below the button.
  */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "../../../components/borrower/borrower.module.css";
 import layout from "./checkout.module.css";
 import { CocoCheckoutEmbed } from "../../../components/coco/checkout-embed";
@@ -31,9 +31,13 @@ type Props = {
   pactRef: string;
   /** America/Caracas business date (yyyymmdd), resolved on the server. */
   caracasDate: string;
+  /** Spec 015 Step 7 lands here with `?tab=coco`: the pilot rail opens selected. */
+  initialMode?: CheckoutMode;
 };
 
-type Mode = "qr" | "movil" | "coco";
+export type CheckoutMode = "qr" | "movil" | "coco";
+
+type Mode = CheckoutMode;
 
 const MODES: Mode[] = ["qr", "movil", "coco"];
 
@@ -78,8 +82,9 @@ export function CheckoutPanel({
   onHandQty,
   pactRef,
   caracasDate,
+  initialMode = "qr",
 }: Props) {
-  const [mode, setMode] = useState<Mode>("qr");
+  const [mode, setMode] = useState<Mode>(initialMode);
   const sellable = listings.filter((listing) => listing.category !== "Cursos");
   const [sku, setSku] = useState(sellable[0]?.sku ?? "");
   const [qty, setQty] = useState(1);
@@ -89,6 +94,14 @@ export function CheckoutPanel({
   const tabQr = useRef<HTMLButtonElement | null>(null);
   const tabMovil = useRef<HTMLButtonElement | null>(null);
   const tabCoco = useRef<HTMLButtonElement | null>(null);
+
+  // Spec 015 Step 7: `/borrower/checkout?guided=1` -> `?tab=coco` can be a soft
+  // navigation that does not remount this panel, so the server-resolved tab is
+  // followed instead of only seeding `useState`. A manual tab choice is kept
+  // because this only runs when the prop itself changes.
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
 
   const tabRefs: Record<Mode, React.RefObject<HTMLButtonElement | null>> = {
     qr: tabQr,
