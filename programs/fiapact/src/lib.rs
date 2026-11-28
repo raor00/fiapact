@@ -1632,6 +1632,315 @@ pub mod fiapact {
         Ok(())
     }
 
+    /// The borrower confirms delivery; this is the ONLY release gate of the
+    /// catalog escrow (spec 003 §5.4, spec review §3.5 item 6).
+    ///
+    /// Signers: `PurchaseOrder.merchant`, the borrower itself. The money leaves
+    /// the order vault for `SupplierProfile.settlement` — never for the borrower,
+    /// never for the platform — and the Pact moves to `SupplierPaid` so that
+    /// `repay_split` can accept the repayment that follows.
+    pub fn confirm_delivery(
+        ctx: Context<ConfirmDelivery>,
+        evidence_hash: [u8; 32],
+    ) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+
+        let order = &ctx.accounts.purchase_order;
+        require!(order.state == OrderState::Shipped, FiapactError::WrongOrderState);
+        require!(now <= order.confirm_by, FiapactError::ConfirmWindowClosed);
+        require!(order.total > 0, FiapactError::ZeroAmount);
+        require!(
+            ctx.accounts.order_vault.amount >= order.total,
+            FiapactError::InsufficientEscrow
+        );
+
+        let order_key = order.key();
+        let merchant = order.merchant;
+        let supplier = order.supplier;
+        let listing_key = order.listing;
+        let qty = order.qty;
+        let amount = order.total;
+        let pact_key = ctx.accounts.pact.key();
+
+        // The delivery receipt must not be released twice, and only for its own
+        // Pact.
+        require!(order.pact == Some(pact_key), FiapactError::InvalidPactState);
+        require!(
+            ctx.accounts.pact.state == PactState::Funded,
+            FiapactError::InvalidPactState
+        );
+        require!(
+            ctx.accounts.pact_escrow.pact == pact_key,
+            FiapactError::InvalidPactState
+        );
+
+        let bump = [ctx.bumps.order_authority];
+        let seeds: &[&[u8]] = &[b"order-authority".as_ref(), order_key.as_ref(), &bump[..]];
+        token::transfer_checked(
+            CpiContext::new_with_signer(
+                ctx.accounts.token_program.key(),
+                TransferChecked {
+                    from: ctx.accounts.order_vault.to_account_info(),
+                    mint: ctx.accounts.usdc_mint.to_account_info(),
+                    to: ctx.accounts.supplier_settlement.to_account_info(),
+                    authority: ctx.accounts.order_authority.to_account_info(),
+                },
+                &[seeds],
+            ),
+            amount,
+            ctx.accounts.usdc_mint.decimals,
+        )?;
+
+        let order = &mut ctx.accounts.purchase_order;
+        order.state = OrderState::Released;
+        order.released_amount = amount;
+        order.released_by_confirmation = true;
+        order.closed_at = now;
+        order.evidence_hash = evidence_hash;
+
+        let pact = &mut ctx.accounts.pact;
+        pact.state = PactState::SupplierPaid;
+
+        let escrow = &mut ctx.accounts.pact_escrow;
+        escrow.released_to_supplier = escrow
+            .released_to_supplier
+            .checked_add(amount)
+            .ok_or(FiapactError::MathOverflow)?;
+
+        let inventory = &mut ctx.accounts.inventory_position;
+        if inventory.borrower == Pubkey::default() {
+            inventory.borrower = merchant;
+            inventory.listing = listing_key;
+            inventory.bump = ctx.bumps.inventory_position;
+        }
+        inventory.on_hand = inventory
+            .on_hand
+            .checked_add(qty)
+            .ok_or(FiapactError::MathOverflow)?;
+        inventory.delivered_total = inventory
+            .delivered_total
+            .checked_add(qty as u64)
+            .ok_or(FiapactError::MathOverflow)?;
+
+        let supplier_profile = &mut ctx.accounts.supplier_profile;
+        supplier_profile.orders_released = supplier_profile
+            .orders_released
+            .checked_add(1)
+            .ok_or(FiapactError::MathOverflow)?;
+
+        emit!(DeliveryConfirmed {
+            order: order_key,
+            merchant,
+            evidence_hash,
+            at: now,
+        });
+        emit!(EscrowReleased {
+            order: order_key,
+            pact: Some(pact_key),
+            supplier,
+            amount,
+            by_confirmation: true,
+            at: now,
+        });
+
+        Ok(())
+    }
+
+    /// Close an order whose window ran out (spec 003 §5.4, spec review §3.5
+    /// items 6 and 7). Permissionless crank: any signer may call it, and the
+    /// program decides by the deadlines alone.
+    ///
+    /// - not shipped inside `ship_by`: the money goes back to the funder through
+    ///   the Pact vault, in the same instruction, and the Pact is `Cancelled`;
+    /// - shipped but not confirmed inside `confirm_by`: the money is released to
+    ///   the supplier, but `released_by_confirmation` stays `false`, so
+    ///   `evaluate_pact` never levels the borrower up on a silent confirmation.
+    pub fn expire_order(ctx: Context<ExpireOrder>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+
+        let order = &ctx.accounts.purchase_order;
+        let pact_key = ctx.accounts.pact.key();
+        require!(order.pact == Some(pact_key), FiapactError::InvalidPactState);
+        require!(
+            ctx.accounts.pact_escrow.pact == pact_key,
+            FiapactError::InvalidPactState
+        );
+
+        let order_key = order.key();
+        let merchant = order.merchant;
+        let supplier = order.supplier;
+        let listing_key = order.listing;
+        let qty = order.qty;
+        let amount = order.total;
+        let state = order.state;
+        require!(
+            ctx.accounts.order_vault.amount >= amount,
+            FiapactError::InsufficientEscrow
+        );
+
+        let decimals = ctx.accounts.usdc_mint.decimals;
+
+        match state {
+            OrderState::Escrowed => {
+                require!(now > ctx.accounts.purchase_order.ship_by, FiapactError::ShipWindowOpen);
+
+                // Leg 1: order vault -> Pact vault, signed by the order authority.
+                let order_bump = [ctx.bumps.order_authority];
+                let order_seeds: &[&[u8]] = &[
+                    b"order-authority".as_ref(),
+                    order_key.as_ref(),
+                    &order_bump[..],
+                ];
+                token::transfer_checked(
+                    CpiContext::new_with_signer(
+                        ctx.accounts.token_program.key(),
+                        TransferChecked {
+                            from: ctx.accounts.order_vault.to_account_info(),
+                            mint: ctx.accounts.usdc_mint.to_account_info(),
+                            to: ctx.accounts.pact_vault.to_account_info(),
+                            authority: ctx.accounts.order_authority.to_account_info(),
+                        },
+                        &[order_seeds],
+                    ),
+                    amount,
+                    decimals,
+                )?;
+
+                // Leg 2: Pact vault -> funder, signed by the Pact authority, so
+                // the funder is made whole in the very same instruction.
+                let pact_bump = [ctx.bumps.pact_vault_authority];
+                let pact_seeds: &[&[u8]] = &[
+                    b"pact-authority".as_ref(),
+                    pact_key.as_ref(),
+                    &pact_bump[..],
+                ];
+                token::transfer_checked(
+                    CpiContext::new_with_signer(
+                        ctx.accounts.token_program.key(),
+                        TransferChecked {
+                            from: ctx.accounts.pact_vault.to_account_info(),
+                            mint: ctx.accounts.usdc_mint.to_account_info(),
+                            to: ctx.accounts.funder_ata.to_account_info(),
+                            authority: ctx.accounts.pact_vault_authority.to_account_info(),
+                        },
+                        &[pact_seeds],
+                    ),
+                    amount,
+                    decimals,
+                )?;
+
+                let order = &mut ctx.accounts.purchase_order;
+                order.state = OrderState::Refunded;
+                order.refunded_amount = amount;
+                order.released_by_confirmation = false;
+                order.closed_at = now;
+
+                let listing = &mut ctx.accounts.listing;
+                listing.qty_available = listing
+                    .qty_available
+                    .checked_add(qty)
+                    .ok_or(FiapactError::MathOverflow)?;
+
+                let pact = &mut ctx.accounts.pact;
+                pact.state = PactState::Cancelled;
+                pact.closed_at = now;
+
+                let escrow = &mut ctx.accounts.pact_escrow;
+                escrow.outstanding = 0;
+
+                let supplier_profile = &mut ctx.accounts.supplier_profile;
+                supplier_profile.orders_refunded_not_shipped = supplier_profile
+                    .orders_refunded_not_shipped
+                    .checked_add(1)
+                    .ok_or(FiapactError::MathOverflow)?;
+
+                emit!(OrderRefunded {
+                    order: order_key,
+                    pact: Some(pact_key),
+                    funder: ctx.accounts.funder.key(),
+                    amount,
+                    at: now,
+                });
+            }
+            OrderState::Shipped => {
+                require!(
+                    now > ctx.accounts.purchase_order.confirm_by,
+                    FiapactError::ConfirmWindowOpen
+                );
+
+                let order_bump = [ctx.bumps.order_authority];
+                let order_seeds: &[&[u8]] = &[
+                    b"order-authority".as_ref(),
+                    order_key.as_ref(),
+                    &order_bump[..],
+                ];
+                token::transfer_checked(
+                    CpiContext::new_with_signer(
+                        ctx.accounts.token_program.key(),
+                        TransferChecked {
+                            from: ctx.accounts.order_vault.to_account_info(),
+                            mint: ctx.accounts.usdc_mint.to_account_info(),
+                            to: ctx.accounts.supplier_settlement.to_account_info(),
+                            authority: ctx.accounts.order_authority.to_account_info(),
+                        },
+                        &[order_seeds],
+                    ),
+                    amount,
+                    decimals,
+                )?;
+
+                let order = &mut ctx.accounts.purchase_order;
+                order.state = OrderState::Released;
+                order.released_amount = amount;
+                // Never true here: a timeout is not a confirmation.
+                order.released_by_confirmation = false;
+                order.closed_at = now;
+
+                let pact = &mut ctx.accounts.pact;
+                pact.state = PactState::SupplierPaid;
+
+                let escrow = &mut ctx.accounts.pact_escrow;
+                escrow.released_to_supplier = escrow
+                    .released_to_supplier
+                    .checked_add(amount)
+                    .ok_or(FiapactError::MathOverflow)?;
+
+                let inventory = &mut ctx.accounts.inventory_position;
+                if inventory.borrower == Pubkey::default() {
+                    inventory.borrower = merchant;
+                    inventory.listing = listing_key;
+                    inventory.bump = ctx.bumps.inventory_position;
+                }
+                inventory.on_hand = inventory
+                    .on_hand
+                    .checked_add(qty)
+                    .ok_or(FiapactError::MathOverflow)?;
+                inventory.delivered_total = inventory
+                    .delivered_total
+                    .checked_add(qty as u64)
+                    .ok_or(FiapactError::MathOverflow)?;
+
+                let supplier_profile = &mut ctx.accounts.supplier_profile;
+                supplier_profile.orders_released = supplier_profile
+                    .orders_released
+                    .checked_add(1)
+                    .ok_or(FiapactError::MathOverflow)?;
+
+                emit!(EscrowReleased {
+                    order: order_key,
+                    pact: Some(pact_key),
+                    supplier,
+                    amount,
+                    by_confirmation: false,
+                    at: now,
+                });
+            }
+            _ => return Err(FiapactError::WrongOrderState.into()),
+        }
+
+        Ok(())
+    }
+
     /// Freeze a merchant line, and optionally one of its active Pacts.
     ///
     /// Signers: `Config.compliance_authority` — an officer, verified
@@ -2572,6 +2881,207 @@ pub struct MarkShipped<'info> {
         bump = purchase_order.bump,
     )]
     pub purchase_order: Box<Account<'info, PurchaseOrder>>,
+}
+
+#[derive(Accounts)]
+pub struct ConfirmDelivery<'info> {
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    /// The borrower that owns the order, and the only account that may confirm.
+    #[account(
+        mut,
+        constraint = merchant.key() == purchase_order.merchant @ FiapactError::NotOrderBorrower,
+    )]
+    pub merchant: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [
+            b"po",
+            purchase_order.merchant.as_ref(),
+            &purchase_order.po_index.to_le_bytes(),
+        ],
+        bump = purchase_order.bump,
+    )]
+    pub purchase_order: Box<Account<'info, PurchaseOrder>>,
+
+    #[account(
+        mut,
+        constraint = pact.key() == purchase_order.pact.unwrap_or_default() @ FiapactError::InvalidPactState,
+    )]
+    pub pact: Box<Account<'info, Pact>>,
+
+    #[account(
+        mut,
+        seeds = [b"pact-escrow", pact.key().as_ref()],
+        bump = pact_escrow.bump,
+    )]
+    pub pact_escrow: Box<Account<'info, PactEscrow>>,
+
+    #[account(
+        mut,
+        seeds = [b"order-vault", purchase_order.key().as_ref()],
+        bump = purchase_order.vault_bump,
+        token::mint = usdc_mint,
+        token::authority = order_authority,
+    )]
+    pub order_vault: Box<Account<'info, TokenAccount>>,
+
+    /// CHECK: PDA that signs the release. Validated by its seeds.
+    #[account(seeds = [b"order-authority", purchase_order.key().as_ref()], bump)]
+    pub order_authority: UncheckedAccount<'info>,
+
+    /// The supplier the order belongs to, for its release counter.
+    #[account(
+        mut,
+        seeds = [b"supplier", purchase_order.supplier.as_ref()],
+        bump = supplier_profile.bump,
+    )]
+    pub supplier_profile: Box<Account<'info, SupplierProfile>>,
+
+    /// The only release destination this order will accept, fixed at creation.
+    #[account(
+        mut,
+        address = purchase_order.supplier_settlement @ FiapactError::WrongReleaseDestination,
+        token::mint = usdc_mint,
+        token::authority = supplier_profile.owner,
+    )]
+    pub supplier_settlement: Box<Account<'info, TokenAccount>>,
+
+    #[account(
+        init_if_needed,
+        payer = merchant,
+        space = 8 + InventoryPosition::INIT_SPACE,
+        seeds = [
+            b"inventory",
+            merchant.key().as_ref(),
+            purchase_order.listing.as_ref(),
+        ],
+        bump,
+    )]
+    pub inventory_position: Box<Account<'info, InventoryPosition>>,
+
+    #[account(address = config.usdc_mint)]
+    pub usdc_mint: Account<'info, Mint>,
+
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct ExpireOrder<'info> {
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    /// Any signer may crank this: the program decides by the deadlines alone.
+    #[account(mut)]
+    pub caller: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [
+            b"po",
+            purchase_order.merchant.as_ref(),
+            &purchase_order.po_index.to_le_bytes(),
+        ],
+        bump = purchase_order.bump,
+    )]
+    pub purchase_order: Box<Account<'info, PurchaseOrder>>,
+
+    /// The listing whose reserved quantity comes back on a refund.
+    #[account(mut, address = purchase_order.listing)]
+    pub listing: Box<Account<'info, Listing>>,
+
+    #[account(
+        mut,
+        seeds = [b"supplier", purchase_order.supplier.as_ref()],
+        bump = supplier_profile.bump,
+    )]
+    pub supplier_profile: Box<Account<'info, SupplierProfile>>,
+
+    #[account(
+        mut,
+        constraint = pact.key() == purchase_order.pact.unwrap_or_default() @ FiapactError::InvalidPactState,
+    )]
+    pub pact: Box<Account<'info, Pact>>,
+
+    #[account(
+        mut,
+        seeds = [b"pact-escrow", pact.key().as_ref()],
+        bump = pact_escrow.bump,
+    )]
+    pub pact_escrow: Box<Account<'info, PactEscrow>>,
+
+    #[account(
+        mut,
+        seeds = [b"order-vault", purchase_order.key().as_ref()],
+        bump = purchase_order.vault_bump,
+        token::mint = usdc_mint,
+        token::authority = order_authority,
+    )]
+    pub order_vault: Box<Account<'info, TokenAccount>>,
+
+    /// CHECK: PDA that signs the order-side transfer. Validated by its seeds.
+    #[account(seeds = [b"order-authority", purchase_order.key().as_ref()], bump)]
+    pub order_authority: UncheckedAccount<'info>,
+
+    #[account(
+        mut,
+        seeds = [b"pact-vault", pact.key().as_ref()],
+        bump,
+        token::mint = usdc_mint,
+        token::authority = pact_vault_authority,
+    )]
+    pub pact_vault: Box<Account<'info, TokenAccount>>,
+
+    /// CHECK: PDA that signs the Pact-side refund. Validated by its seeds.
+    #[account(seeds = [b"pact-authority", pact.key().as_ref()], bump)]
+    pub pact_vault_authority: UncheckedAccount<'info>,
+
+    /// The only release destination this order will accept.
+    #[account(
+        mut,
+        address = purchase_order.supplier_settlement @ FiapactError::WrongReleaseDestination,
+        token::mint = usdc_mint,
+        token::authority = supplier_profile.owner,
+    )]
+    pub supplier_settlement: Box<Account<'info, TokenAccount>>,
+
+    /// CHECK: the Pact funder wallet. Enforced by `address`.
+    #[account(address = pact.funder)]
+    pub funder: UncheckedAccount<'info>,
+
+    /// The refund destination: the canonical associated account of the funder.
+    #[account(
+        mut,
+        address = anchor_spl::associated_token::get_associated_token_address(
+            &funder.key(),
+            &config.usdc_mint,
+        ) @ FiapactError::WrongRefundDestination,
+        token::mint = usdc_mint,
+        token::authority = funder,
+    )]
+    pub funder_ata: Box<Account<'info, TokenAccount>>,
+
+    #[account(
+        init_if_needed,
+        payer = caller,
+        space = 8 + InventoryPosition::INIT_SPACE,
+        seeds = [
+            b"inventory",
+            purchase_order.merchant.as_ref(),
+            purchase_order.listing.as_ref(),
+        ],
+        bump,
+    )]
+    pub inventory_position: Box<Account<'info, InventoryPosition>>,
+
+    #[account(address = config.usdc_mint)]
+    pub usdc_mint: Account<'info, Mint>,
+
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
 }
 
 #[derive(Accounts)]
