@@ -95,20 +95,84 @@ State read back from devnet after step 8: Aurora settlement **80.00**, Luis
 officer wallet **11.945373353 devnet SOL**. The escrow really moved: 80.00 out of the
 Pact vault into Aurora's settlement account.
 
-**Blocker, reported and not worked around.** Rail A needs a payer that is not the
+**Rail A, first attempt (kept as history).** Rail A needs a payer that is not the
 borrower. Run with the labelled fixture `--simulate-buyer-as-borrower` (Carmen pays
 her own sale), the program rejected `repay_split` with
 `ConstraintDuplicateMutableAccount` (Anchor error 2040, `0x7f8`) because
 `payer_ata` and `merchant_ata` are both mutable accounts of the same token account.
-So a **distinct buyer wallet** is required, and the authorised actor list for this
-seed was exactly `aurora`, `carmen`, `luis`. Consequence today, stated plainly: **no
-`SaleSplit` event, no `PactEvaluated`/`LevelChanged`, and the Pact stays `Repaying`
-with US$78.40 outstanding** — which is what the driver printed. Nothing was faked to
-hide it.
+That fixture **cannot work** against this program version; nothing was faked to hide
+it, and no account was created by the failed attempt (simulation only).
 
 Design values used by the seed (all script defaults, all documented as placeholders,
 none invented here): level ladder US$0/100/250/500/500/500, global Pact cap US$500,
 platform fee 0 bps, windows 120 s / 600 s / 600 s, `max_order_lines` 1.
+
+### Second Pilot Pact — the level-up, now on devnet
+
+`scripts/demo-catalog.ts` hardcodes **listing index 0** and listing 0's stock was
+consumed by Pact #1, so the committed driver cannot open a second Pact. Two
+workarounds were tried in order and both are recorded honestly:
+
+1. `--simulate-buyer-as-borrower` for rail A **cannot work**: the program rejects
+   `repay_split` when the payer is the merchant (`ConstraintDuplicateMutableAccount`,
+   Anchor 2040 / `0x7f8`). A distinct buyer wallet would be needed, and this phase
+   was authorised with exactly three actors.
+2. A **second batch of the same SKU line** was published at listing index 1
+   (`FRS-IP13-SIL`, 40 × US$2.00, same fixture values, signed by Aurora), and the
+   spine for Pact #2 was driven with the committed SDK builders from a temporary
+driver **outside the repository**. No script, app, spec or program file was edited
+   for this.
+
+| Item | Address / value | Signature |
+| --- | --- | --- |
+| `Listing` index 1 (batch 2, 40 × US$2.00) | `Gv7MLTUcdfDXGZBMqLJzoWVuAsMKbA637oReMTwkkM5K` | `CwLE4sd8Hx7NEAtFEXD34HDCsPd6cRF6kzdSRv35htR1HM5qKSik1nTDj71MVNqLuj5RHpCMYSSK5GuUYewsCz5` |
+| `Pact` #2 (US$80.00, `repayBps` 800) | `DfrfvB1iwWHCf2CpoEKWddXxoKraCVdSHcZYx8Vsb2JA` | see the ten steps below |
+| `PurchaseOrder` (40 units) | `G1JMHqgkwVjMqvkyCajQT3XSzgjRkaKEXZUq3BZzimUe` | idem |
+
+| # | Instruction (event count) | Time (UTC) | Signature |
+| --- | --- | --- | --- |
+| 1 | `CreatePact` (1) | 21:47:09 | `3x9FPQy9mtuWaRSaYXR65gajzVcrkEsoYz8guKh4UvSVnWtgHE55ZVrjUt7jLfUbMNQmhdsnrHLN1JhHba7i2JqC` |
+| 2 | `CreateOrder` (1) | 21:47:10 | `2QZaAxijNZ4owaqDNmHYnvPWYeQA4FsiC9X9W9iui8wcXBYai2MSWpoMbEg515EVWKuZ8aLcBshpC2LKA6XCUv6H` |
+| 3 | `ConfirmTerms` (1) | 21:47:11 | `4jFGweo852uARZHYGXxkrJCWNRiKDaWhdDLANdtpZGELJUw3baMHmavhA7bCh9rdmAppfabrVCeMKrdLbBW7ts1G` |
+| 4 | `FundPact` (1) | 21:47:13 | `3X6eiAHtSJD8govhFem6qHnj1GpzQuKeuFYbLs1dbkpoSLvde8vJNzBNb6a1pSkLmyhAnU4Uf3MvwJyvS3B5gSDm` |
+| 5 | `EscrowOrder` (1) | 21:47:14 | `44TvCGAQWvmFttDy2GF8LfUax6Fy9wygU8JPLuxD2JGrT6GLkGm8KGJx5JLZpjZRjbY46die938akHXqA6Q2xoSY` |
+| 6 | `MarkShipped` (1) | 21:47:15 | `4bgh2FLnytnVLKgpBYxHewhebm7FvTKMgAqqGjqNb7mqK28wpSMavgecPdt3CLZrZjtTUDYTPkh8cVdVMeDoNxV9` |
+| 7 | `ConfirmDelivery` (2) | 21:47:16 | `5YZh9egRRA4GxcAAqKaonbaS2ycVKRRx1zDYQxiXuS7TiJmM7xbcJWkfavLZhrJAy7dDaSDyxQ46KRLcdmUxcywW` |
+| 8 | `RecordOffchainSale` (1) | 21:47:17 | `mmS7XnjiujgYwmHUExJUpGcjG1hbgFLaT4WgfHipPoCywAxPvX7mmYgMbYMyrLVZRGBEGHMEDjvNV2X67nSRDNi` |
+| 9 | `DailyClose` (1) — settled US$80.00, `on_time true` | 21:47:19 | `3gh47QKLVxn7NCCHvzZ9PuvLQVxCiCMy9JmHykotosWsTidcsWRXwhWEfH5VMcnrLhkMpZjHjvQDj9kX9fM3xJNh` |
+| 10 | `EvaluatePact` (2) — the level-up | 21:47:22 | `23dKjAsp5SSB4vSid9UthPJJdcADogc3NM24ZkTcdwbB21KwRJRpD4eCXQyQyKCNdVTk3JZ9g5NinAFXjMpZe4Ld` |
+
+Outcome read back from devnet: Pact #2 **`Repaid`**, `evaluated true`,
+`has_late_close false`; **Carmen level 1 → 2, limit now US$250.00**. The rail-B sale
+booked for that close was **US$1,000.00 of declared accumulated Pago Móvil sales**
+— test data, and the exact volume `settlementVolumeFor(US$80.00, 800)` derives, whose
+8 % leg retires the US$80.00 principal in one close.
+
+The `SaleSplit` event needed a payer whose token account is not Carmen's. It was run
+on Pact #1 with **Aurora acting as the test buyer on devnet** (`repay_split`), a
+shortcut that uses one of the three already-authorised actors and creates no new
+key, wallet or token account:
+
+| Step | Result | Signature |
+| --- | --- | --- |
+| `RepaySplit` — rail A sale of US$80.00 paid by Aurora (`SaleSplit`, 1 event) | outstanding US$78.40 → **US$72.00**; funder leg US$6.40; Carmen leg US$73.60 | `4XfUvTS9yG2gGCc5dctf1GpMT8TtHF1Vdv4Y9C8cbkoZpFM9s6SJTZycfg39Pu9ZhbqkpLMQhazz7Zcbs7e4P5Pu` |
+| `EvaluatePact` | ran, **0 events, no effect**: the Pact is `Repaying`, not `Repaid`, so there is nothing to score | `5ntnzzqth5TR11U7osbe2uNdoZ4JFYL8haEnzdQchai8RHDTjuL4Vk9gXbUaTkLJeoMemmi1F4PcuVT8jKGHfw3e` |
+
+Balances read back afterwards: Aurora **80.00**, Carmen **1,492.00**, Luis **1,428.00**,
+fee vault **0.00** test USDC. **Aurora actúa como compradora de prueba en devnet**:
+that is a test-actor shortcut for the pilot, not a production flow, and the supplier
+and the buyer being the same fictional actor is stated here on purpose.
+
+The sale could not retire the whole obligation: at `repayBps` 800 the volume needed
+is US$980.00 (`settlementVolumeFor(US$78.40, 800)`), and the buyer held US$160.00.
+So Pact #1 stays `Repaying` with **US$72.00 outstanding** — a partial, real
+settlement. The **level-up itself comes from Pact #2**, above: `Repaid` →
+`EvaluatePact` → Carmen level 1 → 2, cap US$250.00.
+
+Remaining gaps of this seed, stated plainly: no `LevelChanged` was driven twice, no
+distinct-buyer rail-A sale exists (Aurora doubles as buyer), the restock agent is
+still off-chain only, and `demo-catalog.ts` needs a `--listing-index` flag before a
+second Pact can be driven by the committed script alone.
 
 Presenter environment values (public only, for `.env.local`, which is git-ignored):
 `NEXT_PUBLIC_FIAPACT_MODE`, `NEXT_PUBLIC_FIAPACT_PROGRAM_ID=2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`,
