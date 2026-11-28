@@ -62,7 +62,14 @@ export function ReconciledBadge() {
   );
 }
 
-/** Compact pilot badge for cards that show a provisional number. */
+/**
+ * Compact pilot badge for cards that show a provisional number.
+ *
+ * It carries a full sentence in places ("Pago Móvil vía Coco · modo piloto
+ * simulado"), and the shared `.pill` is `white-space: nowrap`: at 320px that
+ * sentence laid out 342px wide and inflated the whole layout viewport. The
+ * scoped class lets it wrap instead.
+ */
 export function PilotBadge({ children }: { children: React.ReactNode }) {
-  return <span className="pill">{children}</span>;
+  return <span className={`pill ${styles.pilotBadge}`}>{children}</span>;
 }

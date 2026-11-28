@@ -327,6 +327,19 @@
 }
 
 /*
+ * A badge may carry a full sentence, and the shared `.pill` is nowrap. Two-class
+ * specificity wins over the global rule regardless of stylesheet order, so the
+ * sentence wraps at 320px instead of widening the layout viewport.
+ */
+:global(.pill).pilotBadge {
+  white-space: normal;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  text-align: left;
+}
+
+/*
  * The shared .pill sets `white-space: nowrap`, and this badge is a full sentence:
  * at 390px a nowrap sentence is 517px wide, which both clips its right edge and
  * pushes the whole receipt (a grid) past the card. Two-class selectors win over
