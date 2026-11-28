@@ -28,15 +28,20 @@ Decision (Rafael, 2026-11-28; amends spec 004 §6 and spec 009 §2.6):
 
 ## Tasks
 
-- [ ] T1 — `lib/honesty-labels.ts`: `PILOT`, `PILOT_MODE`, `DEVNET`,
-  `LOCALNET`, `clusterChip()`, `dataSourceLabel()`, `borrowerBar()`.
-- [ ] T2 — Ops/borrower/funder/audit/profile/pact surfaces: bars, pills,
+- [x] T1 — `lib/honesty-labels.ts`: `PILOT`, `PILOT_MODE`, `DEVNET`,
+  `LOCALNET`, `PILOT_LC`, `PILOT_UPPER`, `clusterChip()`, `dataSourceLabel()`.
+  Commit `28f05d4`.
+- [x] T2 — Ops/borrower/funder/audit/profile/pact surfaces: bars, pills,
   captions, disclosures and metadata descriptions use the new labels.
-- [ ] T3 — Components: action/dialog status titles, toasts, money-trail dock,
-  level verifier, profile analysis, state pills.
-- [ ] T4 — Coco rail + shell copy (clean-tree check per file first).
-- [ ] T5 — `lib/**` rendered strings and fixture notes.
-- [ ] T6 — `scripts/check-copy.mjs`: new required Coco phrases, keep "dólares
+  Commits `28f05d4`, `10a8ca0`, `ce13449`, `4c4eade`.
+- [x] T3 — Components: action/dialog status titles, toasts, money-trail dock,
+  level verifier, profile analysis, state pills. Commits `10a8ca0`, `ce13449`,
+  `4c4eade`.
+- [x] T4 — Coco rail + shell copy, clean-tree check per file first.
+  Commit `0bde668`.
+- [x] T5 — `lib/**` rendered strings and fixture notes. Commit `4d2e651`.
+- [x] T6 — `scripts/check-copy.mjs`: new required Coco phrases, keep "dólares
   digitales de prueba", and fail when "simulad" or "datos de prueba" survives in
-  the rendered copy of `app/` and `components/`.
-- [ ] T7 — Gates: `typecheck`, `check:copy`, `build`, `test:coco`.
+  the rendered copy of `app/` and `components/`. Commit `0bde668`.
+- [x] T7 — Gates observed on the final tree: `typecheck` clean, `check:copy`
+  159 files / 0 hits, `build` 21 routes, `test:coco` 78/78.
