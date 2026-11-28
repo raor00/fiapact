@@ -201,3 +201,25 @@ pub struct ListingCreated {
     pub qty_available: u32,
     pub at: i64,
 }
+
+/// v4 (spec review §3.3): the officer released a frozen or locked line.
+#[event]
+pub struct LineReleased {
+    pub merchant: Pubkey,
+    pub pact: Option<Pubkey>,
+    pub unfrozen: bool,
+    pub unlocked: bool,
+    pub reason_code: u8,
+    pub by: Pubkey,
+    pub at: i64,
+}
+
+/// v4 (spec review §3.3): the officer wrote off a frozen Pact.
+#[event]
+pub struct PactDefaulted {
+    pub pact: Pubkey,
+    pub merchant: Pubkey,
+    pub by: Pubkey,
+    pub reason_code: u8,
+    pub at: i64,
+}

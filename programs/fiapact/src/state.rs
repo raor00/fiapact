@@ -467,6 +467,14 @@ pub struct MarketConfig {
 /// Maximum order lines the MVP accepts (spec 003 §5.1).
 pub const MAX_ORDER_LINES: u8 = 4;
 
+/// What an officer does to a line (spec review §3.3).
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum FreezeAction {
+    Freeze,
+    Release,
+    WriteOff,
+}
+
 /// One catalog item offered by a supplier (spec 003 §5.3). No PII, no photos:
 /// the title and photo live off chain behind `title_hash`.
 ///

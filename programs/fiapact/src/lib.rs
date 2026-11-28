@@ -438,6 +438,18 @@ pub mod fiapact {
             FiapactError::CapExceeded
         );
 
+        // Spec review §3.4: installments are not on chain. A percent-of-income
+        // borrower must send zeros; a fixed-installment borrower is rejected.
+        match profile.repay_mode {
+            RepayMode::PercentOfIncoming => require!(
+                args.installment_amount == 0 && args.installment_every_days == 0,
+                FiapactError::InstallmentModeMismatch
+            ),
+            RepayMode::FixedInstallments => {
+                return Err(FiapactError::KindNotAllowed.into());
+            }
+        }
+
         require!(args.term_days > 0, FiapactError::InvalidTerm);
         require!(args.discount_bps <= 10_000, FiapactError::InvalidDiscountBps);
         require!(
@@ -460,6 +472,9 @@ pub mod fiapact {
         pact.term_days = args.term_days;
         pact.discount_bps = args.discount_bps;
         pact.repay_bps = args.repay_bps;
+        pact.purpose_kind = args.purpose_kind;
+        pact.installment_amount = args.installment_amount;
+        pact.installment_every_days = args.installment_every_days;
         pact.level = args.level;
         pact.grade = args.grade;
         pact.state = PactState::Draft;
@@ -1163,46 +1178,105 @@ pub mod fiapact {
     /// rational. There is no unfreeze instruction in this MVP.
     ///
     /// This instruction never moves tokens.
-    pub fn freeze_line(ctx: Context<FreezeLine>, reason_code: u8) -> Result<()> {
+    pub fn freeze_line(
+        ctx: Context<FreezeLine>,
+        action: FreezeAction,
+        reason_code: u8,
+    ) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
+        let by = ctx.accounts.authority.key();
+        let merchant = ctx.accounts.merchant_profile.owner;
 
-        let profile = &mut ctx.accounts.merchant_profile;
-        let merchant = profile.owner;
+        match action {
+            FreezeAction::Freeze => {
+                let profile = &mut ctx.accounts.merchant_profile;
+                // Idempotent on the line: a frozen line stays frozen, so the
+                // officer can still freeze an active Pact in a second call.
+                profile.frozen = true;
 
-        // Idempotent on the line: an already frozen line stays frozen, so an
-        // officer can still freeze an active Pact in a second call.
-        profile.frozen = true;
+                let frozen_pact = match ctx.accounts.pact.as_mut() {
+                    Some(pact) => {
+                        // Only an active obligation can be frozen. `Repaid` and
+                        // `Defaulted` are facts and are never touched; `Draft`,
+                        // `Listed` and `Funded` have nothing to freeze yet.
+                        require!(
+                            matches!(
+                                pact.state,
+                                PactState::SupplierPaid | PactState::Repaying | PactState::Frozen
+                            ),
+                            FiapactError::InvalidPactState
+                        );
+                        pact.state = PactState::Frozen;
+                        Some(pact.key())
+                    }
+                    None => None,
+                };
 
-        let frozen_pact = match ctx.accounts.pact.as_mut() {
-            Some(pact) => {
-                // Only an active obligation can be frozen. `Repaid` and
-                // `Defaulted` are facts and are never touched; `Draft`, `Listed`
-                // and `Funded` have nothing to freeze yet and are rejected
-                // loudly instead of pretending the freeze happened.
+                emit!(LineFrozen {
+                    merchant,
+                    pact: frozen_pact,
+                    reason_code,
+                    by,
+                    at: now,
+                });
+            }
+            FreezeAction::Release => {
+                // Spec review §3.3: releasing clears both markers and puts a
+                // frozen Pact back to Repaying. Money still lands regardless.
+                let profile = &mut ctx.accounts.merchant_profile;
+                let was_frozen = profile.frozen;
+                let was_locked = profile.locked;
+                profile.frozen = false;
+                profile.locked = false;
+
+                let released_pact = match ctx.accounts.pact.as_mut() {
+                    Some(pact) => {
+                        if pact.state == PactState::Frozen {
+                            pact.state = PactState::Repaying;
+                        }
+                        Some(pact.key())
+                    }
+                    None => None,
+                };
+
+                emit!(LineReleased {
+                    merchant,
+                    pact: released_pact,
+                    unfrozen: was_frozen,
+                    unlocked: was_locked,
+                    reason_code,
+                    by,
+                    at: now,
+                });
+            }
+            FreezeAction::WriteOff => {
+                // Spec review §3.3: write-off is the only path to `Defaulted`.
+                // Anyone can then crank `evaluate_pact` to downgrade and lock.
+                let pact = ctx
+                    .accounts
+                    .pact
+                    .as_mut()
+                    .ok_or(FiapactError::InvalidPactState)?;
                 require!(
-                    matches!(
-                        pact.state,
-                        PactState::SupplierPaid | PactState::Repaying | PactState::Frozen
-                    ),
+                    pact.state == PactState::Frozen,
                     FiapactError::InvalidPactState
                 );
-                pact.state = PactState::Frozen;
-                Some(pact.key())
-            }
-            None => None,
-        };
+                let pact_key = pact.key();
+                pact.state = PactState::Defaulted;
+                pact.closed_at = now;
 
-        emit!(LineFrozen {
-            merchant,
-            pact: frozen_pact,
-            reason_code,
-            by: ctx.accounts.authority.key(),
-            at: now,
-        });
+                emit!(PactDefaulted {
+                    pact: pact_key,
+                    merchant,
+                    by,
+                    reason_code,
+                    at: now,
+                });
+            }
+        }
 
         Ok(())
     }
-
 
 }
 
@@ -1297,6 +1371,12 @@ pub struct CreatePactArgs {
     pub discount_bps: u16,
     /// Share of each sale routed to the funder, in basis points.
     pub repay_bps: u16,
+    /// What this Pact is for (spec 002 §3). `CatalogOrder` links it to a PO.
+    pub purpose_kind: PurposeKind,
+    /// Installment size in base units; must be 0 unless FixedInstallments.
+    pub installment_amount: u64,
+    /// Days between installments; must be 0 unless FixedInstallments.
+    pub installment_every_days: u16,
     /// Suggested level (0..=MAX_LEVEL). A human confirms it.
     pub level: u8,
     pub grade: Grade,

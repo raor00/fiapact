@@ -106,6 +106,10 @@ pub enum FiapactError {
     SupplierNotVerified = 6048,
     #[msg("Supplier is frozen or offboarded")]
     SupplierFrozen = 6049,
+    #[msg("This borrower kind or repayment mode is not allowed on chain")]
+    KindNotAllowed = 6050,
+    #[msg("Installment fields do not match the borrower's repayment mode")]
+    InstallmentModeMismatch = 6051,
 
     // --- tests / placeholders ---------------------------------------------
     #[msg("Not implemented yet (pre-hackathon skeleton)")]
