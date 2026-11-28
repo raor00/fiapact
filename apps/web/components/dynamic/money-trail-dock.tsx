@@ -162,6 +162,7 @@ export function MoneyTrailDock({
       ref={cardRef}
       className={styles.dockHost}
       data-corner={corner}
+      data-variant={variant}
       drag={canDrag && expanded}
       dragControls={controls}
       dragListener={false}

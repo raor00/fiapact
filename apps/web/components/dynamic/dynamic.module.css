@@ -365,6 +365,13 @@
 
   .dockCard {
     width: auto;
+    /* A sheet that outgrows the screen scrolls inside itself instead of
+       running off the top, where the header would clip it. */
+    max-height: calc(100vh - 88px);
+    max-height: calc(100dvh - 88px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
     border-radius: var(--radius-md) var(--radius-md) 0 0;
   }
 
@@ -560,12 +567,19 @@
 }
 
 @media (max-width: 639px) {
+  /* Bottom sheet. The borrower screens keep a fixed tab bar at the bottom, so
+     their sheet sits right above it; every other screen has nothing below and
+     the sheet is flush with the bottom edge. */
   .dockHost[data-corner] {
     left: 0;
     right: 0;
     top: auto;
     bottom: calc(76px + var(--space-2));
     align-items: stretch;
+  }
+
+  .dockHost[data-corner][data-variant="ops"] {
+    bottom: 0;
   }
 }
 
