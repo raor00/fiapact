@@ -93,3 +93,30 @@ magick -background "#0a0a0a" -density 384 icon.svg -resize 180x180 \
 
 `PNG24` keeps the apple touch icon fully opaque, which iOS requires; the mark
 itself is a full-bleed square because the OS applies the mask.
+
+## Native review preflight (RDD is on)
+
+`gentle_review inspect` was run against this slice
+(`baseRef=bf17f0e61334edcad3e39d2ce028fc9071ddae0e`, `committedOnly`, full hash).
+No lineage was created: inspect is pre-lineage and nothing was frozen.
+
+The offered candidate is **not this lane's slice**. Because the shared tree moved
+while this lane worked, the base-diff from that base reaches HEAD and therefore
+carries the landing lane's commits (`6af33a5`, `bfa9de2`) and its in-flight
+untracked files as well. `inspect` resolved the intended-untracked stop with
+`untrackedScope: "exclude"` and offered a consent-gated START
+(`--consent=relay`, `review-38ce96161adde52f`).
+
+START was deliberately not invoked: it would freeze and review another lane's
+committed work under this lane's authority, and the candidate would be stale
+within minutes. The orchestrator/human decides whether to start it, on which
+candidate, and when the tree is quiet.
+
+## Not verified (left to integration QA)
+
+- A real install on a device or a Lighthouse installability run on a deployed
+  origin: this lane has no deployed host.
+- The offline path with the network actually gone: `sw.js` is production-only by
+  design, so it cannot be exercised against `next dev`.
+- That the compressed icon PNGs look right under an aggressive Android mask and
+  on an iOS home screen: only the rendered files were inspected, not a device.
