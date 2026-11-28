@@ -1,10 +1,14 @@
 /**
- * Approved user-facing copy for the Coco rail (spec 008 §8.2).
+ * Approved user-facing copy for the edge rail (spec 008 §8.2).
  *
  * Plain Venezuelan Spanish, no crypto vocabulary, no promise of a real payment.
  * The copy gate bans the borrowing and finance words this file must never use, so
  * the four-digit receiving code is "Código de entidad" here, and amounts are
  * "dólares digitales de prueba".
+ *
+ * Surface rule (product constraint, Rafael 2026-11-28): the MVP lives entirely
+ * inside Fiapact. Nothing here offers to send anyone to another application, and
+ * `IN_APP_ONLY_NOTE` says so out loud.
  *
  * Every string below is exported as a constant (or a pure builder over a
  * non-PII reference) so a screen can only render approved text, and the
@@ -28,9 +32,29 @@ export const NO_BRIDGE_NOTICE =
 /** Supplier payout, after the Solana order is released. */
 export const SUPPLIER_PAYOUT_CTA = "Pasar liquidación a bolívares por Pago Móvil (simulado)";
 
+/**
+ * Supplier payout while the capability itself is unproven. The public docs cover
+ * a customer paying a merchant; they do not cover a platform paying a business,
+ * so this is the honest sentence until that changes.
+ */
+export const SUPPLIER_PAYOUT_UNVERIFIED =
+  "La liquidación al proveedor todavía no está verificada en este piloto: la información pública solo cubre el cobro de un cliente a un comercio. No se movió ningún monto.";
+
 /** Supplier payout while the money is still held by the program. */
 export const SUPPLIER_PAYOUT_BLOCKED =
   "Todavía no se puede pasar a bolívares: el dinero sigue en custodia del programa hasta que el comercio confirme la entrega.";
+
+/** Primary rail: the customer pays this sale without leaving Fiapact. */
+export const CUSTOMER_CHECKOUT_CTA = "Pagar esta compra (simulado)";
+
+export const CUSTOMER_CHECKOUT_NOTE = "Pago simulado · datos de prueba";
+
+/**
+ * The whole flow stays inside Fiapact. If a future live integration needs a
+ * confirmation, it opens and closes here — it is not a redirect to another app.
+ */
+export const IN_APP_ONLY_NOTE =
+  "Este flujo vive dentro de Fiapact. Si una integración futura necesita una confirmación, se abre aquí mismo y se cierra; no te lleva a otra aplicación.";
 
 export const BENEFICIARY_LABELS = {
   phone: "Teléfono Pago Móvil",
@@ -59,6 +83,9 @@ export function supplierActivityNote(opaqueReference: string): string {
   return `Fiapact · Liquidación pedido ${opaqueReference}`;
 }
 
+/** Merchant-side note for a customer payment taken inside Fiapact. */
+export const CHECKOUT_ACTIVITY_NOTE = "Fiapact · Venta y abono a tu Pact";
+
 export function borrowerCloseActivityNote(caracasDate: string): string {
   if (!/^\d{8}$/.test(caracasDate)) {
     throw new RangeError(`caracasDate must be yyyymmdd: ${JSON.stringify(caracasDate)}`);
@@ -75,6 +102,7 @@ export function funderActivityNote(pactReference: string): string {
 export const ERROR_COPY: Readonly<Record<CocoErrorCode, string>> = {
   NO_BRIDGE: "Estás fuera de la app de Coco. Puedes revisar la demostración simulada aquí.",
   MAINNET_BLOCKED_IN_PILOT: "Los pagos reales están apagados en este piloto. Solo funciona el modo simulado.",
+  RAIL_CAPABILITY_UNVERIFIED: SUPPLIER_PAYOUT_UNVERIFIED,
   SOLANA_NOT_RELEASED:
     "Este pedido todavía está en custodia del programa. Solo puedes pasarlo a bolívares cuando se libere.",
   INVALID_BENEFICIARY:

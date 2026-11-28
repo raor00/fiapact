@@ -24,6 +24,10 @@ const FORBIDDEN_TOKENS = [
   "pré" + "stamo personal",
   "crédito de " + "consumo",
   "yie" + "ld",
+  "app sto" + "re",
+  "google pl" + "ay",
+  "testfli" + "ght",
+  "descar" + "ga la app",
 ];
 
 /** The exact strings this module ships, in one place, for the audit below. */
@@ -68,6 +72,17 @@ test("the pilot is unmistakably labelled", () => {
   assert.equal(copy.SIMULATED_RECEIPT_BADGE.includes("Simulado"), true);
 });
 
+test("every surface stays inside Fiapact", () => {
+  // Product constraint: nothing offers to send anyone to another application, and
+  // the one sentence that describes a future confirmation says it happens here.
+  assert.equal(copy.IN_APP_ONLY_NOTE.includes("dentro de Fiapact"), true);
+  assert.equal(copy.IN_APP_ONLY_NOTE.includes("no te lleva a otra aplicación"), true);
+
+  for (const text of allCopyStrings()) {
+    assert.equal(/\binstal(a|ar|á)\b/i.test(text), false, `copy must not ask for an install: ${text}`);
+  }
+});
+
 test("no string claims a payment was delivered", () => {
   for (const text of allCopyStrings()) {
     assert.equal(/\benviado\b|\bpagado\b/i.test(text), false, `copy must not claim delivery: ${text}`);
@@ -88,6 +103,12 @@ test("the beneficiary labels use the approved wording", () => {
   assert.equal(copy.BENEFICIARY_LABELS.phone, "Teléfono Pago Móvil");
   assert.equal(copy.BENEFICIARY_LABELS.document, "Cédula o RIF");
   assert.equal(copy.BENEFICIARY_LABELS.institutionCode, "Código de entidad (4 dígitos)");
+});
+
+test("the blocked payout path has its own honest sentence", () => {
+  assert.equal(copy.SUPPLIER_PAYOUT_UNVERIFIED.includes("todavía no está verificada"), true);
+  assert.equal(copy.ERROR_COPY.RAIL_CAPABILITY_UNVERIFIED, copy.SUPPLIER_PAYOUT_UNVERIFIED);
+  assert.equal(copy.CUSTOMER_CHECKOUT_NOTE.includes("simulado"), true);
 });
 
 test("activity notes carry a reference and nothing personal", () => {

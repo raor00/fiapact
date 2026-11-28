@@ -2,9 +2,17 @@
  * Domain types for the Coco edge payment rail (spec 008 §7.2).
  *
  * Two spines, one truth: Solana owns custody, credit and audit; Coco is only the
- * edge Venezuelan payment surface for the last-mile USD -> Bs hop, and in the
- * pilot it is fully simulated. Nothing in this module can represent a live
- * Polygon path — that is the point, not an omission (spec 008 §3.1 #3).
+ * edge Venezuelan payment surface, and in the pilot it is fully simulated.
+ *
+ * Product constraint (Rafael, 2026-11-28): the MVP runs **entirely inside
+ * Fiapact's own web app**. No redirect to another app, no app-store product, no
+ * separate surface. The primary intent is therefore `customer_checkout` — a
+ * customer paying a merchant inside Fiapact — and a momentary confirmation
+ * dialog is the most a future live integration may add. `/coco/*` is an
+ * internal test/demo harness, not the product entry point.
+ *
+ * Nothing in this module can represent a live Polygon path — that is the point,
+ * not an omission (spec 008 §3.1 #3).
  *
  * Money is always an integer amount of USDC base units (6 decimals) carried as a
  * decimal string so a u64 survives JSON, React props and snapshots without
@@ -17,18 +25,56 @@ export const COCO_RAIL_MODES = ["off", "simulated", "bridge-readonly"] as const;
 
 export type CocoRailMode = (typeof COCO_RAIL_MODES)[number];
 
-/** What the WebView probe found. `no_bridge` is the normal desk/CI answer. */
+/** What the edge-transport probe found. `no_bridge` is the normal desk answer. */
 export const COCO_BRIDGE_STATUSES = ["available", "no_bridge", "disabled"] as const;
 
 export type CocoBridgeStatus = (typeof COCO_BRIDGE_STATUSES)[number];
 
+/**
+ * How a real integration could reach the edge rail. The pilot assumes none of
+ * them: the domain contract is transport-agnostic on purpose, so a browser SDK,
+ * a momentary confirmation dialog inside Fiapact, or a backend API can all be
+ * wired later without rewriting the adapter.
+ */
+export const COCO_RAIL_TRANSPORTS = [
+  /** Client object injected into the page by the mobile container. */
+  "webview-bridge",
+  /** Client object a web page loads itself. */
+  "web-sdk",
+  /** A momentary confirmation dialog inside Fiapact. Declared, never opened here. */
+  "popup",
+  /** A server-to-server call from Fiapact's backend. Declared, never called here. */
+  "backend-api",
+  "none",
+] as const;
+
+export type CocoRailTransport = (typeof COCO_RAIL_TRANSPORTS)[number];
+
+/** Transports the pilot can actually detect. Nothing else is ever "available". */
+export const PILOT_IMPLEMENTED_TRANSPORTS = ["webview-bridge", "web-sdk"] as const;
+
 export const PAYMENT_INTENT_KINDS = [
-  /** MVP primary: a released Solana order becomes a Bs Pago Movil payout. */
+  /**
+   * PRIMARY rail. A customer pays a merchant for a sale inside Fiapact's own
+   * web app; nothing redirects to another product surface and the customer
+   * never leaves the app. This intent carries no beneficiary and no personal
+   * data at all: the payer is whoever is holding the phone.
+   */
+  "customer_checkout",
+  /**
+   * Merchant-side record of a counter/QR sale. The money movement for that sale
+   * is `customer_checkout`; this leg only annotates the merchant's own store.
+   */
+  "borrower_qr_sale",
+  /**
+   * BLOCKED in the pilot. Public documentation proves a customer-to-merchant
+   * Pago Movil charge; it proves nothing about a platform paying a business.
+   * Kept in the union so the refusal is typed, not silent (see
+   * `RAIL_CAPABILITY_UNVERIFIED`).
+   */
   "supplier_payout_bs",
   /** Rail B: Caracas daily close settlement. */
   "borrower_daily_close",
-  /** Rail A: counter or QR sale split. */
-  "borrower_qr_sale",
   /** Optional named-Pact funding entry. */
   "funder_funding_ramp",
 ] as const;
@@ -54,10 +100,17 @@ export const PAYMENT_INTENT_STATES = [
 
 export type PaymentIntentState = (typeof PAYMENT_INTENT_STATES)[number];
 
-/** Every deterministic failure the rail can answer with (spec 008 §10). */
+/**
+ * Every deterministic failure the rail can answer with (spec 008 §10).
+ *
+ * `RAIL_CAPABILITY_UNVERIFIED` is the pilot's honest answer for anything the
+ * public documentation does not prove — today that is the business-settlement
+ * leg. Refusing with a named code beats refusing with a shrug.
+ */
 export const COCO_ERROR_CODES = [
   "NO_BRIDGE",
   "MAINNET_BLOCKED_IN_PILOT",
+  "RAIL_CAPABILITY_UNVERIFIED",
   "SOLANA_NOT_RELEASED",
   "INVALID_BENEFICIARY",
   "QUOTE_EXPIRED",
