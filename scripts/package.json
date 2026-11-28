@@ -1,0 +1,6 @@
+{
+  "name": "@fiapact/scripts",
+  "private": true,
+  "description": "Helper scripts for the localnet/devnet pilot. Devnet only; no script here creates a keypair, deploys a program or moves real money.",
+  "type": "module"
+}

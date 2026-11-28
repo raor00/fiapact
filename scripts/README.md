@@ -8,6 +8,12 @@ Helper scripts for the **devnet** pilot. Read this before running anything.
 | --- | --- | --- | --- |
 | `setup-devnet.sh` | Prints the manual devnet setup steps. Runs nothing. | none | Yes — it only echoes text |
 | `seed-test-data.ts` | Creates fake Pact / sales fixtures for the demo | writes to a local DB or devnet, **not** yet wired | No — stub, throws |
+| `seed-restock-demo.ts` | Prints the supplier-catalog + restock-agent fixture market and one dry-run pass (Carmen and Yusmary). `--on-chain` is refused. | none | Yes — it writes nothing, reads no key |
+
+`seed-restock-demo.ts` imports the fixtures and the offline ports from
+`services/restock-agent`, so the numbers on screen are the same ones the unit
+tests assert. It creates no account, builds no transaction and contacts no
+cluster.
 
 ## What is deliberately absent
 
