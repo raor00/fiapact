@@ -942,6 +942,49 @@ if (args) {
     `offset 48: ${listing[48]} !== box index`,
   );
 
+  // create_pact (post-WU-1d): pact_id u64 | invoice_hash [u8;32] | supplier pubkey |
+  //   amount u64 | term_days u16 | discount_bps u16 | repay_bps u16 |
+  //   purpose_kind u8 | installment_amount u64 | installment_every_days u16 |
+  //   level u8 | grade u8 | terms_attestor pubkey
+  const createPact = args.encodeCreatePactArgs({
+    pactId: 1n,
+    invoiceHash: new Uint8Array(32).fill(1),
+    supplier: new Uint8Array(32).fill(2),
+    amount: 80_000_000n,
+    termDays: 30,
+    discountBps: 200,
+    repayBps: 1_000,
+    purposeKindIndex: args.PURPOSE_KIND_INDEX.catalogOrder,
+    installmentAmount: 0n,
+    installmentEveryDays: 0,
+    level: 1,
+    gradeIndex: args.GRADE_INDEX.A,
+    termsAttestor: new Uint8Array(32).fill(3),
+  });
+  check(
+    "create_pact length",
+    createPact.length === 131,
+    `expected 131 bytes, got ${createPact.length}`,
+  );
+  if (createPact.length === 131) {
+    const view = new DataView(createPact.buffer, createPact.byteOffset);
+    check(
+      "create_pact purpose_kind offset",
+      createPact[86] === args.PURPOSE_KIND_INDEX.catalogOrder,
+      `offset 86: ${createPact[86]}`,
+    );
+    check(
+      "create_pact installment_amount offset",
+      view.getBigUint64(87, true) === 0n,
+      `offset 87: ${view.getBigUint64(87, true)}`,
+    );
+    check(
+      "create_pact level offset",
+      createPact[97] === 1,
+      `offset 97: ${createPact[97]}`,
+    );
+  }
+
   // freeze_line: action u8 | reason_code u8
   const freeze = args.encodeFreezeLineArgs(
     args.FREEZE_ACTION_INDEX.release,
@@ -1027,7 +1070,7 @@ if (args) {
   } else {
     pass(
       "instruction payloads match lib.rs",
-      "8 payloads, 24 offsets (v4 args + the committed market instructions)",
+      "9 payloads, 27 offsets (v4 args + the committed market instructions)",
     );
   }
 }
@@ -1121,8 +1164,9 @@ if (instructionsModule && lib.committed) {
     })],
     ["CreatePact", (m) => m.createPact(ctx, {
       merchant: key(1), pactId: 1n, invoiceHash: bytes(2), supplier: key(3),
-      amount: 1n, termDays: 1, discountBps: 1, repayBps: 1, level: 1, grade: "A",
-      termsAttestor: key(4), usdcMint: key(5),
+      amount: 1n, termDays: 1, discountBps: 1, repayBps: 1,
+      purposeKind: "catalogOrder", installmentAmount: 0n, installmentEveryDays: 0,
+      level: 1, grade: "A", termsAttestor: key(4), usdcMint: key(5),
     })],
     ["ConfirmTerms", (m) => m.confirmTerms(ctx, { attestor: key(1), pact: key(2) })],
     ["FundPact", (m) => m.fundPact(ctx, {
@@ -1147,6 +1191,9 @@ if (instructionsModule && lib.committed) {
     })],
     ["FreezeLine", (m) => m.freezeLine(ctx, {
       authority: key(1), merchant: key(2), action: "freeze", reasonCode: 0,
+    })],
+    ["EvaluatePact", (m) => m.evaluatePact(ctx, {
+      caller: key(1), merchant: key(2), pact: key(3), dailyClose: key(4),
     })],
     ["CreateListing", (m) => m.createListing(ctx, {
       supplierOwner: key(1), listingIndex: 0, skuCode: new Uint8Array(16).fill(7),

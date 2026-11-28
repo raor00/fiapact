@@ -81,11 +81,6 @@ export function encodePayInstallmentArgs(amount: bigint): Uint8Array {
   return encodeU64(amount);
 }
 
-/** `evaluate_pact()` — spec 002 §4 #13, permissionless, no arguments. */
-export function encodeEvaluatePactArgs(): Uint8Array {
-  return new Uint8Array();
-}
-
 /** `init_reputation_mint()` — spec 002 §4 #14, optional, no arguments. */
 export function encodeInitReputationMintArgs(): Uint8Array {
   return new Uint8Array();

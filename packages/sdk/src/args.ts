@@ -24,6 +24,7 @@ import {
   FREEZE_ACTIONS,
   GRADES,
   INCOME_SOURCES,
+  PURPOSE_KINDS,
   REPAY_MODES,
   SALE_METHODS,
   VERIFICATION_KINDS,
@@ -49,6 +50,7 @@ export const SUPPLIER_CATEGORY_INDEX = enumIndexTable(SUPPLIER_CATEGORIES);
 export const SUPPLIER_STATUS_INDEX = enumIndexTable(SUPPLIER_STATUSES);
 export const LISTING_UNIT_INDEX = enumIndexTable(LISTING_UNITS);
 export const FREEZE_ACTION_INDEX = enumIndexTable(FREEZE_ACTIONS);
+export const PURPOSE_KIND_INDEX = enumIndexTable(PURPOSE_KINDS);
 
 export interface InitializePlatformPayload {
   complianceAuthority: Uint8Array;
@@ -255,6 +257,13 @@ export function encodeCreateListingArgs(args: CreateListingPayload): Uint8Array 
   );
 }
 
+/**
+ * `create_pact` arguments, post-WU-1d. The purpose and the installment terms sit
+ * between `repay_bps` and `level`, exactly as `CreatePactArgs` declares them.
+ *
+ * The program requires the installment fields to be zero unless the borrower's
+ * `repay_mode` is `fixedInstallments`, and non-zero when it is.
+ */
 export interface CreatePactPayload {
   pactId: bigint;
   invoiceHash: Uint8Array;
@@ -263,6 +272,12 @@ export interface CreatePactPayload {
   termDays: number;
   discountBps: number;
   repayBps: number;
+  /** Index of `PurposeKind`: closedOrder, invoice, quote or catalogOrder. */
+  purposeKindIndex: number;
+  /** 0 unless the borrower repays in fixed installments. */
+  installmentAmount: bigint;
+  /** 0 unless the borrower repays in fixed installments. */
+  installmentEveryDays: number;
   level: number;
   gradeIndex: number;
   termsAttestor: Uint8Array;
@@ -277,10 +292,18 @@ export function encodeCreatePactArgs(args: CreatePactPayload): Uint8Array {
     encodeU16(args.termDays),
     encodeU16(args.discountBps),
     encodeU16(args.repayBps),
+    encodeU8(args.purposeKindIndex),
+    encodeU64(args.installmentAmount),
+    encodeU16(args.installmentEveryDays),
     encodeU8(args.level),
     encodeU8(args.gradeIndex),
     encodeFixedBytes(args.termsAttestor, 32),
   );
+}
+
+/** `evaluate_pact()` — WU-1c: permissionless, idempotent, no arguments. */
+export function encodeEvaluatePactArgs(): Uint8Array {
+  return new Uint8Array();
 }
 
 export function encodeConfirmTermsArgs(): Uint8Array {

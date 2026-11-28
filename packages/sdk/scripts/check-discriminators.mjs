@@ -86,8 +86,8 @@ function parseProgramHandlers(source) {
 
 /**
  * The instructions the core lanes have committed, in program order. `initialize_market`
- * joined in G11, the supplier pair in G12, `create_listing` in G13, and `update_score`
- * left with the `Score` retirement (WU-1a). A further committed handler must be
+ * joined in G11, the supplier pair in G12, `create_listing` in G13, `evaluate_pact`
+ * in WU-1c, and `update_score` left with the `Score` retirement (WU-1a). A further committed handler must be
  * added here or the "program declares every instruction" step fails in this lane.
  */
 const EXPECTED_INSTRUCTIONS = [
@@ -105,6 +105,7 @@ const EXPECTED_INSTRUCTIONS = [
   "repay_split",
   "record_offchain_sale",
   "daily_close",
+  "evaluate_pact",
   "freeze_line",
 ];
 

@@ -35,7 +35,6 @@ import {
   encodeConfirmDeliveryArgs,
   encodeCreateOrderArgs,
   encodeEscrowOrderArgs,
-  encodeEvaluatePactArgs,
   encodeExpireOrderArgs,
   encodeFundRestockReserveArgs,
   encodeInitReputationMintArgs,
@@ -83,9 +82,9 @@ import type { DisputeReason } from "./market-types";
  * These are PENDING: none of them exists in `programs/fiapact/src/lib.rs` yet.
  */
 export const PENDING_INSTRUCTION_NAMES = {
-  // v4 (spec 002 §4)
+  // v4 (spec 002 §4). `evaluate_pact` (WU-1c) is promoted and lives in
+  // INSTRUCTION_NAMES with its committed account order.
   payInstallment: "pay_installment",
-  evaluatePact: "evaluate_pact",
   initReputationMint: "init_reputation_mint",
   // v5 (spec 003 §7). `initialize_market` (G11), `register_supplier` /
   // `set_supplier_status` (G12) and `create_listing` (G13) are promoted: they live
@@ -178,34 +177,6 @@ export function payInstallment(
       meta(options.feeVault, false, true),
       meta(options.usdcMint, false, false),
       tokenProgram(),
-    ],
-  );
-}
-
-export interface EvaluatePactOptions {
-  /** Permissionless crank: any wallet may pay for the evaluation. */
-  caller: PublicKey;
-  pact: PublicKey;
-  /** The borrower profile the level rules are written to. */
-  borrower: PublicKey;
-}
-
-/** `evaluate_pact()` — spec 002 §4 #13, deterministic and idempotent. PROVISIONAL. */
-export function evaluatePact(
-  ctx: MarketContext,
-  options: EvaluatePactOptions,
-): Promise<TransactionInstruction> {
-  const [config] = configPda(ctx.programId);
-  const [borrowerProfile] = merchantProfilePda(ctx.programId, options.borrower);
-  return buildPending(
-    ctx,
-    PENDING_INSTRUCTION_NAMES.evaluatePact,
-    encodeEvaluatePactArgs(),
-    [
-      meta(options.caller, true, true),
-      meta(config, false, false),
-      meta(options.pact, false, true),
-      meta(borrowerProfile, false, true),
     ],
   );
 }

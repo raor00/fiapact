@@ -47,7 +47,7 @@ verified against the IDL, and the thirteen builders in `instructions.ts` match t
 
 **Provisional** — the rest of `market-*`: `Listing`, `PurchaseOrder`,
 `InventoryPosition`, `RestockPolicy` and the instructions the core lane has not
-committed (19 names as of the WU-1a freeze). For anything still spec-only, the
+committed (18 names as of WU-1c). For anything still spec-only, the
 account order is this package's reading of the spec, not compiler evidence. The rules that keep that
 honest:
 

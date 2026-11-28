@@ -34,6 +34,7 @@ import {
   encodeConfirmTermsArgs,
   encodeCreatePactArgs,
   encodeDailyCloseArgs,
+  encodeEvaluatePactArgs,
   encodeFreezeLineArgs,
   encodeFundPactArgs,
   encodeInitializeMarketArgs,
@@ -51,6 +52,7 @@ import {
   GRADE_INDEX,
   INCOME_SOURCE_INDEX,
   LISTING_UNIT_INDEX,
+  PURPOSE_KIND_INDEX,
   REPAY_MODE_INDEX,
   SALE_METHOD_INDEX,
   SUPPLIER_CATEGORY_INDEX,
@@ -82,6 +84,7 @@ import type {
   Grade,
   IncomeSource,
   ListingUnit,
+  PurposeKind,
   RepayMode,
   SaleMethod,
   SupplierCategory,
@@ -110,6 +113,7 @@ export const INSTRUCTION_NAMES = {
   repaySplit: "repay_split",
   recordOffchainSale: "record_offchain_sale",
   dailyClose: "daily_close",
+  evaluatePact: "evaluate_pact",
   freezeLine: "freeze_line",
 } as const;
 
@@ -482,6 +486,12 @@ export interface CreatePactOptions {
   termDays: number;
   discountBps: number;
   repayBps: number;
+  /** What the Pact is for (WU-1d). A catalog Pact is linked later by `create_order`. */
+  purposeKind: PurposeKind;
+  /** 0 unless the borrower repays in fixed installments. */
+  installmentAmount: bigint;
+  /** 0 unless the borrower repays in fixed installments. */
+  installmentEveryDays: number;
   level: number;
   grade: Grade;
   termsAttestor: PublicKey;
@@ -513,6 +523,9 @@ export function createPact(
       termDays: options.termDays,
       discountBps: options.discountBps,
       repayBps: options.repayBps,
+      purposeKindIndex: PURPOSE_KIND_INDEX[options.purposeKind],
+      installmentAmount: options.installmentAmount,
+      installmentEveryDays: options.installmentEveryDays,
       level: options.level,
       gradeIndex: GRADE_INDEX[options.grade],
       termsAttestor: options.termsAttestor.toBytes(),
@@ -803,6 +816,49 @@ export function dailyClose(
       meta(options.feeVault, false, true),
       meta(options.usdcMint, false, false),
       tokenProgram(),
+    ],
+  );
+}
+
+export interface EvaluatePactOptions {
+  /** Permissionless crank: any wallet may pay for the evaluation. */
+  caller: PublicKey;
+  /** The borrower profile the deterministic level rules are written to. */
+  merchant: PublicKey;
+  pact: PublicKey;
+  /**
+   * The open `DailyClose` to audit, when the caller has one. The program marks it
+   * `Overdue`, sets `pact.has_late_close`, freezes the Pact and the line when the
+   * close is still open past its Caracas day end. Absent, `evaluate_pact` only
+   * scores a terminal Pact.
+   */
+  dailyClose?: PublicKey;
+}
+
+/**
+ * evaluate_pact — WU-1c, deterministic and idempotent.
+ *
+ * Account order from `EvaluatePact` in `lib.rs`: config, merchant_profile, pact,
+ * optional daily_close. No signers: the caller only pays the fee, and the outcome
+ * depends on chain state alone. The optional account uses Anchor's convention, so
+ * an absent `dailyClose` is passed as the program id.
+ */
+export function evaluatePact(
+  ctx: ProgramContext,
+  options: EvaluatePactOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [merchantProfile] = merchantProfilePda(ctx.programId, options.merchant);
+  const optionalDailyClose = options.dailyClose ?? ctx.programId;
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.evaluatePact,
+    encodeEvaluatePactArgs(),
+    [
+      meta(config, false, false),
+      meta(merchantProfile, false, true),
+      meta(options.pact, false, true),
+      meta(optionalDailyClose, false, Boolean(options.dailyClose)),
     ],
   );
 }
