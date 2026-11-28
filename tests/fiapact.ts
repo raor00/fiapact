@@ -186,6 +186,64 @@ const setSupplierStatusIx = (
     ]),
   });
 
+const listingPda = (supplier: PublicKey, index: number) => {
+  const b = Buffer.alloc(2);
+  b.writeUInt16LE(index);
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("listing"), supplier.toBuffer(), b],
+    PROGRAM_ID,
+  )[0];
+};
+
+const createListingIx = (args: {
+  supplier: PublicKey;
+  skuCode: string;
+  titleHash: Uint8Array;
+  unit: number;
+  unitPrice: bigint;
+  qtyAvailable: number;
+  minOrderQty: number;
+  leadTimeHours: number;
+  listingIndex: number;
+}) => {
+  const sku = Buffer.alloc(16);
+  sku.write(args.skuCode, 0, "ascii");
+  const u32 = (v: number) => {
+    const b = Buffer.alloc(4);
+    b.writeUInt32LE(v);
+    return b;
+  };
+  const u16 = (v: number) => {
+    const b = Buffer.alloc(2);
+    b.writeUInt16LE(v);
+    return b;
+  };
+  return new TransactionInstruction({
+    programId: PROGRAM_ID,
+    keys: [
+      { pubkey: sdk.configPda(PROGRAM_ID)[0], isSigner: false, isWritable: false },
+      { pubkey: args.supplier, isSigner: true, isWritable: true },
+      { pubkey: supplierPda(args.supplier), isSigner: false, isWritable: true },
+      {
+        pubkey: listingPda(args.supplier, args.listingIndex),
+        isSigner: false,
+        isWritable: true,
+      },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.concat([
+      disc("create_listing"),
+      sku,
+      Buffer.from(args.titleHash),
+      Buffer.from([args.unit]),
+      u64le(args.unitPrice),
+      u32(args.qtyAvailable),
+      u32(args.minOrderQty),
+      u16(args.leadTimeHours),
+    ]),
+  });
+};
+
 const initializeMarketIx = (
   authority: PublicKey,
   shipWindow: bigint,
@@ -828,6 +886,74 @@ const readProfileRaw = async (owner: PublicKey) => {
     );
     const frozen = await readSupplierRaw(aurora.publicKey);
     assert.equal(frozen!.status, 1, "Frozen");
+  });
+
+  it("create_listing publishes a listing and advances the supplier counter", async () => {
+    const aurora = Keypair.generate();
+    await airdrop(aurora);
+    const ata = await getOrCreateAssociatedTokenAccount(connection, governance, usdcMint, aurora.publicKey);
+    await send(
+      registerSupplierIx({
+        attestor: compliance.publicKey,
+        supplierOwner: aurora.publicKey,
+        settlement: ata.address,
+        verificationHash: Buffer.alloc(32, 51),
+        screeningHash: Buffer.alloc(32, 52),
+        category: 0,
+        expiresAt: BigInt(Math.floor(Date.now() / 1000) + 86_400 * 30),
+      }),
+      compliance,
+    );
+
+    await send(
+      createListingIx({
+        supplier: aurora.publicKey,
+        skuCode: "CASE-A01", // fixture SKU, test data
+        titleHash: Buffer.alloc(32, 53),
+        unit: 0, // Unit
+        unitPrice: BigInt(2 * USDC),
+        qtyAvailable: 200,
+        minOrderQty: 10,
+        leadTimeHours: 24,
+        listingIndex: 0,
+      }),
+      aurora,
+    );
+
+    const listing = listingPda(aurora.publicKey, 0);
+    const info = await connection.getAccountInfo(listing, "confirmed");
+    assert.isNotNull(info);
+    // Layout: supplier 32 | sku 16 | title_hash 32 | unit 1 | unit_price 8 |
+    // qty 4 | min_qty 4 | lead_time 2 | active 1 | version 4 | bump 1.
+    const d = info!.data.subarray(8);
+    const price = Buffer.from(d.subarray(81, 89)).readBigUInt64LE(0);
+    assert.equal(price, BigInt(2 * USDC));
+    const qty = Buffer.from(d.subarray(89, 93)).readUInt32LE(0);
+    assert.equal(qty, 200);
+    assert.equal(d[99], 1, "active");
+
+    const profile = await readSupplierRaw(aurora.publicKey);
+    assert.equal(profile!.listingCount, 1);
+
+    // The seeded index is taken: a second listing must use index 1.
+    await expectFailure(
+      send(
+        createListingIx({
+          supplier: aurora.publicKey,
+          skuCode: "CASE-A01",
+          titleHash: Buffer.alloc(32, 53),
+          unit: 0,
+          unitPrice: BigInt(2 * USDC),
+          qtyAvailable: 200,
+          minOrderQty: 10,
+          leadTimeHours: 24,
+          listingIndex: 0,
+        }),
+        aurora,
+      ),
+      // Anchor raises 2006 (0x7d6) for the already-initialized seeded PDA.
+      "0x7d6",
+    );
   });
 
   it("register_merchant stores the profile, the score and the cap", async () => {

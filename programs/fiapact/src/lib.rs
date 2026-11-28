@@ -230,6 +230,63 @@ pub mod fiapact {
         Ok(())
     }
 
+    /// Publish one catalog listing (spec 003 §5.3 and §7 row 18, G13).
+    ///
+    /// Signers: the supplier owner. The listing index is the supplier's
+    /// `listing_count`, so a supplier cannot choose or collide an index.
+    pub fn create_listing(
+        ctx: Context<CreateListing>,
+        args: CreateListingArgs,
+    ) -> Result<()> {
+        require!(args.unit_price > 0, FiapactError::ZeroAmount);
+        require!(args.qty_available > 0, FiapactError::ZeroAmount);
+        require!(args.min_order_qty > 0, FiapactError::ZeroAmount);
+
+        let now = Clock::get()?.unix_timestamp;
+        let supplier = &ctx.accounts.supplier_profile;
+
+        require!(supplier.kyb_attested, FiapactError::SupplierNotVerified);
+        require!(supplier.expires_at > now, FiapactError::SupplierNotVerified);
+        require!(
+            supplier.status == SupplierStatus::Active,
+            FiapactError::SupplierFrozen
+        );
+
+        let listing_key = ctx.accounts.listing.key();
+
+        let listing = &mut ctx.accounts.listing;
+        listing.supplier = supplier.owner;
+        listing.sku_code = args.sku_code;
+        listing.title_hash = args.title_hash;
+        listing.unit = args.unit;
+        listing.unit_price = args.unit_price;
+        listing.qty_available = args.qty_available;
+        listing.min_order_qty = args.min_order_qty;
+        listing.lead_time_hours = args.lead_time_hours;
+        listing.active = true;
+        listing.version = 1;
+        listing.bump = ctx.bumps.listing;
+
+        let supplier = &mut ctx.accounts.supplier_profile;
+        supplier.listing_count = supplier
+            .listing_count
+            .checked_add(1)
+            .ok_or(FiapactError::MathOverflow)?;
+
+        emit!(ListingCreated {
+            listing: listing_key,
+            supplier: supplier.owner,
+            sku_code: args.sku_code,
+            title_hash: args.title_hash,
+            unit: args.unit as u8,
+            unit_price: args.unit_price,
+            qty_available: args.qty_available,
+            at: now,
+        });
+
+        Ok(())
+    }
+
     /// Issue the merchant KYB attestation: creates `MerchantProfile` and the
     /// portable `Score` in one instruction.
     ///
@@ -1246,6 +1303,19 @@ pub struct RegisterSupplierArgs {
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
+pub struct CreateListingArgs {
+    /// Short public code, ASCII, no PII.
+    pub sku_code: [u8; 16],
+    /// SHA-256 of the off-chain title + photo + description.
+    pub title_hash: [u8; 32],
+    pub unit: ListingUnit,
+    pub unit_price: u64,
+    pub qty_available: u32,
+    pub min_order_qty: u32,
+    pub lead_time_hours: u16,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct RegisterFunderArgs {
     /// Funder wallet that will sign `fund_pact`.
     pub funder_owner: Pubkey,
@@ -1441,6 +1511,39 @@ pub struct RegisterSupplier<'info> {
         bump,
     )]
     pub supplier_profile: Account<'info, SupplierProfile>,
+
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+#[instruction(args: CreateListingArgs)]
+pub struct CreateListing<'info> {
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    /// The supplier that owns the profile and signs the listing.
+    #[account(mut)]
+    pub supplier: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [b"supplier", supplier.key().as_ref()],
+        bump = supplier_profile.bump,
+    )]
+    pub supplier_profile: Account<'info, SupplierProfile>,
+
+    #[account(
+        init,
+        payer = supplier,
+        space = 8 + Listing::INIT_SPACE,
+        seeds = [
+            b"listing",
+            supplier.key().as_ref(),
+            &supplier_profile.listing_count.to_le_bytes(),
+        ],
+        bump,
+    )]
+    pub listing: Account<'info, Listing>,
 
     pub system_program: Program<'info, System>,
 }

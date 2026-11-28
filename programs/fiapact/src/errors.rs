@@ -102,6 +102,10 @@ pub enum FiapactError {
     // --- v5 market (spec 003 §7.1, append-only) -----------------------------
     #[msg("A purchase order has more lines than the market allows")]
     TooManyOrderLines = 6047,
+    #[msg("Supplier profile is missing, not attested or expired")]
+    SupplierNotVerified = 6048,
+    #[msg("Supplier is frozen or offboarded")]
+    SupplierFrozen = 6049,
 
     // --- tests / placeholders ---------------------------------------------
     #[msg("Not implemented yet (pre-hackathon skeleton)")]

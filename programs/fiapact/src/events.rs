@@ -188,3 +188,16 @@ pub struct SupplierStatusChanged {
     pub by: Pubkey,
     pub at: i64,
 }
+
+/// v5 (spec 003 §12, event 20): a supplier published a catalog listing.
+#[event]
+pub struct ListingCreated {
+    pub listing: Pubkey,
+    pub supplier: Pubkey,
+    pub sku_code: [u8; 16],
+    pub title_hash: [u8; 32],
+    pub unit: u8,
+    pub unit_price: u64,
+    pub qty_available: u32,
+    pub at: i64,
+}

@@ -470,6 +470,32 @@ pub struct MarketConfig {
 /// Maximum order lines the MVP accepts (spec 003 §5.1).
 pub const MAX_ORDER_LINES: u8 = 4;
 
+/// One catalog item offered by a supplier (spec 003 §5.3). No PII, no photos:
+/// the title and photo live off chain behind `title_hash`.
+///
+/// Seeds: `["listing", supplier, listing_index]`
+#[account]
+#[derive(InitSpace)]
+pub struct Listing {
+    pub supplier: Pubkey,
+    /// Short public code, ASCII, no PII.
+    pub sku_code: [u8; 16],
+    /// SHA-256 of the off-chain title + photo + description.
+    pub title_hash: [u8; 32],
+    pub unit: ListingUnit,
+    /// Price per unit, stablecoin base units.
+    pub unit_price: u64,
+    /// Units available. Reserved by an order, restored on refund or cancel.
+    pub qty_available: u32,
+    pub min_order_qty: u32,
+    /// Shown to the borrower; the order's `ship_by` is capped by the market window.
+    pub lead_time_hours: u16,
+    pub active: bool,
+    /// Bumped by `update_listing`; a PO keeps the version it was priced at.
+    pub version: u32,
+    pub bump: u8,
+}
+
 /// KYB record for a supplier in the catalog (spec 003 §5.2). Hashes only, no PII.
 ///
 /// Seeds: `["supplier", owner]`
