@@ -1275,6 +1275,76 @@ if (instructionsModule && lib.committed) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// 8: canonical program error codes (HEAD errors.rs is ground truth)
+//
+// Anchor surfaces a failed instruction as `6000 + index`, and clients branch on
+// that number. A missing name means the SDK cannot explain a real failure; a
+// renumbered code means it explains the wrong one.
+// ---------------------------------------------------------------------------
+
+const errors = await readProgramSource(repoRoot, "programs/fiapact/src/errors.rs");
+const errorsNote = divergenceNote("programs/fiapact/src/errors.rs", errors);
+if (errorsNote) console.log(errorsNote);
+
+if (errors.committed) {
+  const declared = [
+    ...errors.committed.matchAll(
+      /#\[msg\("[^"]*"\)\]\s*\n\s*([A-Za-z0-9_]+)\s*=\s*(\d+)/g,
+    ),
+  ].map((match) => ({ name: match[1], code: Number(match[2]) }));
+
+  let errorsModule = null;
+  try {
+    errorsModule = await loadSdkModules("errors");
+  } catch (error) {
+    console.log(
+      `skip error table check — cannot load errors.ts (${error.code ?? error.message})`,
+    );
+  }
+
+  if (declared.length === 0) {
+    fail("error codes parse", "no `#[msg] ... = N` pairs found in errors.rs");
+  } else if (errorsModule) {
+    const sdk = errorsModule.FIAPACT_ERROR_CODES;
+    const sdkNames = Object.keys(sdk);
+    const declaredNames = declared.map((entry) => entry.name);
+    const missing = declaredNames.filter((name) => !(name in sdk));
+    const extra = sdkNames.filter((name) => !declaredNames.includes(name));
+    const renumbered = declared.filter(
+      (entry) => entry.name in sdk && sdk[entry.name] !== entry.code,
+    );
+    const codes = new Set(declared.map((entry) => entry.code));
+    const duplicated = declared
+      .map((entry) => entry.code)
+      .filter((code, index, all) => all.indexOf(code) !== index);
+
+    if (missing.length > 0) {
+      fail("SDK names every committed error", `missing: ${missing.join(", ")}`);
+    }
+    if (extra.length > 0) {
+      fail("SDK invents no error", `not in errors.rs: ${extra.join(", ")}`);
+    }
+    if (renumbered.length > 0) {
+      fail(
+        "error codes are frozen",
+        renumbered
+          .map((entry) => `${entry.name}: sdk ${sdk[entry.name]} !== errors.rs ${entry.code}`)
+          .join(", "),
+      );
+    }
+    if (duplicated.length > 0) {
+      fail("error codes are unique", duplicated.join(", "));
+    }
+    if (codes.size === declared.length && missing.length === 0 && extra.length === 0 && renumbered.length === 0) {
+      pass(
+        "error table matches HEAD's errors.rs",
+        `${declared.length} codes, frozen and unique`,
+      );
+    }
+  }
+}
+
 if (failures.length > 0) {
   console.error(`\n${failures.length} fixture check(s) failed`);
   process.exit(1);

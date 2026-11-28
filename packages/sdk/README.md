@@ -30,6 +30,7 @@ Three consumers read the same chain state and must never disagree:
 | `src/market-pdas.ts` | **PROVISIONAL** v5 market PDA seeds |
 | `src/market-args.ts` | **PROVISIONAL** v4/v5 argument payloads (spec 002 §4, spec 003 §7) |
 | `src/market-instructions.ts` | **PROVISIONAL** v4/v5 builders, `PENDING_INSTRUCTION_NAMES` |
+| `src/errors.ts` | Canonical program error codes, frozen, with reverse lookup |
 | `src/solana-pay.ts` | `solana:` URI builder and the transaction-request stubs |
 
 ## Two surfaces: grounded and provisional
@@ -80,7 +81,7 @@ the package's own `typescript` devDependency to load the `.ts` sources in memory
 | --- | --- |
 | `npm run typecheck` | The whole public surface compiles under `strict` |
 | `npm run check:discriminators` | Grounded names equal `lib.rs`, pending names are pending, all digests hash snake_case |
-| `npm run check:fixtures` | Account codecs match the generated IDL field by field, consume the whole account, and stay append-only on enums; the grounded builders match their `#[derive(Accounts)]` struct in account and signer count; provisional codecs match spec 003 §5 |
+| `npm run check:fixtures` | Account codecs match the generated IDL field by field, consume the whole account, and stay append-only on enums; the grounded builders match their `#[derive(Accounts)]` struct in account and signer count; the error table equals `errors.rs` name by name and number by number; provisional codecs match spec 003 §5 |
 
 ### The checks read the committed program, not the working tree
 
@@ -131,6 +132,9 @@ verification blockers in `docs/STATUS.md`.
   points, never for amounts.
 - **One source of truth for seeds.** If `programs/fiapact/src/lib.rs` changes a
   seed, this package changes in the same commit.
+- **Error codes are frozen.** `errors.ts` names every committed code and never
+  renumbers one; `check:fixtures` compares it with `HEAD:errors.rs`. The English
+  `#[msg]` text stays in the program and must never reach a borrower screen.
 - **No retired surface.** `MerchantProfile` is the borrower's single source of
   truth: the SDK must not resurrect `Score`, `update_score` or `fetchScore`, even if
   an old test still imports them.
