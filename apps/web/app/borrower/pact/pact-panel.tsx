@@ -40,7 +40,9 @@ const REASONS: { value: DisputeReason; label: string }[] = [
 function stageIndex(detail: PactDetail): number {
   const { state, orderState } = detail.summary;
   if (state === "Repaid") return 5;
-  if (state === "Repaying") return 5;
+  // Repaying means the goods were released and the borrower is paying back, so
+  // the delivery stages are done and the final stage is still pending.
+  if (state === "Repaying" || state === "Frozen") return 4;
   if (orderState === "Disputed") return 3;
   if (orderState === "Released") return 4;
   if (orderState === "Shipped") return 3;
