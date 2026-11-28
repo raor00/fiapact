@@ -14,6 +14,61 @@ pub const MAX_LEVEL: u8 = 5;
 /// Maximum verification tier (0..=2). Tier caps are design values, not regulatory.
 pub const MAX_TIER: u8 = 2;
 
+// ---------------------------------------------------------------------------
+// v4 model enums (spec 002 §3). New types, so no existing variant index moves.
+// Under Rafael's option B the v3 account and instruction *names* stay as they are
+// (`MerchantProfile`, `register_merchant`, `pay_supplier`, ...); these enums are
+// additions. The v4 vocabulary maps: merchant = borrower, supplier = payee.
+// ---------------------------------------------------------------------------
+
+/// Who the borrower is (spec 002 §2). Pilot level 1 cap is US$100 for all kinds.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum BorrowerKind {
+    Merchant,
+    Entrepreneur,
+    Individual,
+}
+
+/// Which attestation the compliance authority issued: business or person.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum VerificationKind {
+    Kyb,
+    Kyc,
+}
+
+/// Primary income proof used for the level (spec 002 §2).
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum IncomeSource {
+    PosHistory,
+    PaymentLinkHistory,
+    SalesRecords,
+    PaymentStatements,
+    Payroll,
+    RecurringTransfers,
+}
+
+/// How the borrower repays.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum RepayMode {
+    PercentOfIncoming,
+    FixedInstallments,
+}
+
+/// What the Pact is for: a closed order, an invoice or an accepted quote.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum PurposeKind {
+    ClosedOrder,
+    Invoice,
+    Quote,
+}
+
+/// Settlement period of the rail-B close.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum ClosePeriod {
+    Daily,
+    Weekly,
+}
+
 /// Confidence grade, mapped to a letter in the UI (A..D).
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
 pub enum Grade {
@@ -85,6 +140,11 @@ pub struct Config {
     pub global_pact_cap: u64,
     /// Platform fee in basis points, taken by `repay_split` / `daily_close`.
     pub platform_fee_bps: u16,
+    /// Per-Pact limit for each level, USDC base units (spec 002 §7.2). Index is the
+    /// level; `level_limits[0] = 0`. Set by `initialize_platform`; the pilot example
+    /// ladder (L1 100 / L2 250 / L3 500) is a design value supplied as an argument,
+    /// never hardcoded here. L4-L5 are TBD (Rafael).
+    pub level_limits: [u64; 6],
     pub bump: u8,
 }
 // TODO: `Config::LEN` must be recomputed from the real serialized layout.
@@ -113,6 +173,37 @@ pub struct MerchantProfile {
     pub cap_per_pact: u64,
     /// Attestation expiry, unix seconds.
     pub expires_at: i64,
+    // ---- v4 fields (spec 002 §3 / §7.1) ----
+    /// Borrower kind. Defaults to `Merchant` for the v3 flow.
+    pub kind: BorrowerKind,
+    /// Which attestation was issued.
+    pub verification: VerificationKind,
+    /// SHA-256 of the KYC **or** KYB file, salted. Never the ID in the clear.
+    pub verification_hash: [u8; 32],
+    /// True only after the off-chain KYC/KYB passed. Flag only, never PII.
+    pub kyc_attested: bool,
+    /// Primary income proof used for the level.
+    pub income_source: IncomeSource,
+    /// Attested incoming volume over the review window, USDC base units.
+    pub attested_income: u64,
+    /// Repayment mode of this borrower.
+    pub repay_mode: RepayMode,
+    /// Close period; ignored when `repay_mode = FixedInstallments`.
+    pub close_period: ClosePeriod,
+    /// Current per-Pact limit, always `Config.level_limits[level]` (cached for readers).
+    pub limit: u64,
+    /// Pacts repaid on time.
+    pub on_time_payments: u32,
+    /// Closes or installments paid past due.
+    pub late_payments: u32,
+    /// Pacts fully repaid.
+    pub closed_pacts: u32,
+    /// Pacts written off.
+    pub defaults: u32,
+    /// Set on default; blocks new Pacts until an officer review.
+    pub locked: bool,
+    /// SHA-256 of the off-chain history export (moved from the retired `Score`).
+    pub history_hash: [u8; 32],
     pub bump: u8,
 }
 
@@ -181,6 +272,15 @@ pub struct Pact {
     pub created_at: i64,
     pub funded_at: i64,
     pub closed_at: i64,
+    // ---- v4 fields (spec 002 §3) ----
+    /// What this Pact is for.
+    pub purpose_kind: PurposeKind,
+    /// Installment size in base units; 0 unless `repay_mode = FixedInstallments`.
+    pub installment_amount: u64,
+    /// Days between installments; 0 unless `repay_mode = FixedInstallments`.
+    pub installment_every_days: u16,
+    /// Next installment due, unix seconds; 0 unless `FixedInstallments`.
+    pub next_due_at: i64,
     /// Attestor signature over the proposed terms.
     pub terms_attestor: Pubkey,
     /// Next sale nonce for this Pact. Starts at 1 and increments on every
