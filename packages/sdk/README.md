@@ -18,7 +18,7 @@ Three consumers read the same chain state and must never disagree:
 | File | Contents |
 | --- | --- |
 | `src/types.ts` | Account and argument types, mirroring `state.rs` field by field |
-| `src/pdas.ts` | PDA seeds, devnet USDC mint, Caracas business date, split math |
+| `src/pdas.ts` | PDA seeds, devnet USDC mint, Caracas business and close-period dates, split math |
 | `src/args.ts` | Borsh argument payloads per instruction, dependency-free |
 | `src/borsh.ts` | Minimal Borsh primitives (u8/u16/u32/u64/i64, bool, fixed bytes) |
 | `src/discriminator.ts` | Anchor discriminators via Web Crypto SHA-256 |
@@ -33,7 +33,6 @@ Three consumers read the same chain state and must never disagree:
 | `src/solana-pay.ts` | `solana:` URI builder and the transaction-request stubs |
 
 ## Two surfaces: grounded and provisional
-
 Everything reachable from `src/index.ts` falls into one of two groups, and the
 difference is not cosmetic.
 
@@ -70,13 +69,26 @@ account list next to the matching `#[derive(Accounts)]` struct.
 ## Checks
 
 No install is needed for any of these; `node` is enough, and `check:fixtures` uses
-the package's own `typescript` devDependency to load the `.ts` codecs in memory.
+the package's own `typescript` devDependency to load the `.ts` sources in memory.
 
 | Command | What it proves |
 | --- | --- |
 | `npm run typecheck` | The whole public surface compiles under `strict` |
 | `npm run check:discriminators` | Grounded names equal `lib.rs`, pending names are pending, all digests hash snake_case |
-| `npm run check:fixtures` | Account codecs match the generated IDL field by field, consume the whole account, and stay append-only on enums; provisional codecs match spec 003 §5 |
+| `npm run check:fixtures` | Account codecs match the generated IDL field by field, consume the whole account, and stay append-only on enums; the twelve grounded builders match their `#[derive(Accounts)]` struct in account and signer count; provisional codecs match spec 003 §5 |
+
+### The checks read the committed program, not the working tree
+
+Other lanes edit `lib.rs` and `state.rs` in the same repository, often for hours at
+a time, and the IDL under `target/` is a build artifact of whatever they last built.
+A check that trusted the working tree would fail on their in-flight code and pass on
+layouts that never landed. So `scripts/program-source.mjs` reads `HEAD:<path>` when
+git can resolve it, and the scripts print a note whenever the working tree diverges
+or when the IDL describes an account `HEAD`'s `state.rs` does not have yet.
+
+That rule is what keeps the surface honest: the SDK mirrors what the program
+*committed*. When a core commit touches an account list or an argument set, this
+package is behind by exactly that commit, and the notes say so instead of hiding it.
 
 ## How instructions are encoded without an IDL
 
@@ -116,6 +128,11 @@ verification blockers in `docs/STATUS.md`.
   seed, this package changes in the same commit.
 - **A wrong account is an error.** Readers verify the discriminator and the
   program owner instead of decoding whatever bytes arrive.
+- **Rail-B dates are period dates.** `record_offchain_sale` takes the open period
+  (`caracasPeriodDate`), not "today": for a weekly borrower that is the Monday that
+  opens the week, and the program rejects anything else with `WrongCloseDate`.
+- **Enums are append-only.** `SaleMethod` gained `bankTransfer` at index 3, and no
+  earlier variant may move.
 
 ## Open items
 

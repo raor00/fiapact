@@ -486,18 +486,30 @@ export interface RecordOffchainSaleOptions {
   pact: PublicKey;
   nonce: bigint;
   amount: bigint;
-  /** Caracas business date, `yyyymmdd`; must be today. */
+  /**
+   * The open period this entry belongs to, in Caracas: today for a daily close or
+   * the Monday that opens the week for a weekly one. Use
+   * `caracasPeriodDate(now, profile.closePeriod)`; the program reads the same rule
+   * from `MerchantProfile.close_period` and rejects any other date.
+   */
   closeDate: number;
-  /** Pago Movil or cash only. */
+  /** Pago Movil, cash or an incoming bank transfer. */
   method: Exclude<SaleMethod, "solanaPay">;
 }
 
-/** record_offchain_sale — rail B booking; moves no tokens. */
+/**
+ * record_offchain_sale — rail B booking; moves no tokens.
+ *
+ * Account order from `RecordOffchainSale` in `lib.rs`: the borrower profile sits
+ * after `merchant`, because the program reads its close period to pick the open
+ * period (daily today, weekly the Monday that opens it).
+ */
 export function recordOffchainSale(
   ctx: ProgramContext,
   options: RecordOffchainSaleOptions,
 ): Promise<TransactionInstruction> {
   const [config] = configPda(ctx.programId);
+  const [merchantProfile] = merchantProfilePda(ctx.programId, options.merchant);
   const [pactEscrow] = pactEscrowPda(ctx.programId, options.pact);
   const [dailyClose] = dailyClosePda(
     ctx.programId,
@@ -522,6 +534,7 @@ export function recordOffchainSale(
       meta(config, false, false),
       meta(options.pact, false, true),
       meta(options.merchant, true, true),
+      meta(merchantProfile, false, false),
       meta(pactEscrow, false, true),
       meta(dailyClose, false, true),
       meta(saleReceipt, false, true),

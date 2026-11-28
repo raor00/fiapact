@@ -23,8 +23,8 @@ export type PactState =
 /** Mirrors state::CloseState. */
 export type CloseState = "open" | "settled" | "overdue";
 
-/** Mirrors state::SaleMethod. */
-export type SaleMethod = "solanaPay" | "pagoMovil" | "cash";
+/** Mirrors state::SaleMethod. Append-only: `bankTransfer` was appended in v4. */
+export type SaleMethod = "solanaPay" | "pagoMovil" | "cash" | "bankTransfer";
 
 /** Mirrors state::Grade. */
 export type Grade = "A" | "B" | "C" | "D";
@@ -265,9 +265,14 @@ export interface CreatePactArgs {
 export interface RecordOffchainSaleArgs {
   nonce: bigint;
   amount: bigint;
-  /** yyyymmdd in America/Caracas. Must be today. */
+  /**
+   * The open period the entry belongs to, in America/Caracas: today for a daily
+   * close, the Monday that opens the week for a weekly one. Use
+   * `caracasPeriodDate(now, profile.closePeriod)`; the program rejects anything
+   * else with `WrongCloseDate`.
+   */
   closeDate: number;
-  /** PagoMovil or cash only; Solana Pay belongs to repay_split. */
+  /** PagoMovil, cash or bankTransfer only; Solana Pay belongs to repay_split. */
   method: Exclude<SaleMethod, "solanaPay">;
 }
 

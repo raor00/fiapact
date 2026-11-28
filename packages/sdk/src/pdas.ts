@@ -7,6 +7,8 @@
 
 import { PublicKey } from "@solana/web3.js";
 
+import type { ClosePeriod } from "./types";
+
 /** Basis points denominator used by every split. */
 export const BPS_DENOMINATOR = 10_000n;
 
@@ -106,11 +108,49 @@ export const saleReceiptPda = (
  * a fixed offset is correct here; do not "improve" it with a timezone library.
  */
 export function caracasBusinessDate(now: Date = new Date()): number {
-  const utcMinus4 = new Date(now.getTime() - 4 * 60 * 60 * 1000);
-  const y = utcMinus4.getUTCFullYear();
-  const m = utcMinus4.getUTCMonth() + 1;
-  const d = utcMinus4.getUTCDate();
-  return y * 10_000 + m * 100 + d;
+  return civilDateFromDays(caracasDays(now));
+}
+
+/**
+ * Day number since the Unix epoch in America/Caracas, mirroring
+ * `caracas_days()` in `lib.rs`. Negative timestamps floor, like Rust's
+ * `div_euclid`, so the helper stays correct for dates before 1970 too.
+ */
+export function caracasDays(now: Date = new Date()): number {
+  const seconds = Math.floor(now.getTime() / 1000);
+  return Math.floor((seconds - 4 * 60 * 60) / 86_400);
+}
+
+/**
+ * Close-period date a rail-B entry belongs to, mirroring `caracas_period_date()`
+ * in `lib.rs` (spec 002 §3):
+ *
+ * - `daily` -> today in Caracas;
+ * - `weekly` -> the Monday that opens the week containing today.
+ *
+ * `record_offchain_sale` rejects any other `close_date` with `WrongCloseDate`, so
+ * pass this value (not `caracasBusinessDate`) whenever the profile's
+ * `closePeriod` is `weekly`.
+ */
+export function caracasPeriodDate(
+  now: Date,
+  period: ClosePeriod,
+): number {
+  const days = caracasDays(now);
+  if (period === "daily") return civilDateFromDays(days);
+  // 1970-01-01 was a Thursday: with 0 = Monday, Thursday is 3.
+  const mondayIndex = (((days + 3) % 7) + 7) % 7;
+  return civilDateFromDays(days - mondayIndex);
+}
+
+/** `yyyymmdd` for a day number since the Unix epoch. */
+function civilDateFromDays(days: number): number {
+  const date = new Date(days * 86_400_000);
+  return (
+    date.getUTCFullYear() * 10_000 +
+    (date.getUTCMonth() + 1) * 100 +
+    date.getUTCDate()
+  );
 }
 
 /**

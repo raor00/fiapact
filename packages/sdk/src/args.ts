@@ -21,15 +21,17 @@ import {
 import {
   BORROWER_KINDS,
   CLOSE_PERIODS,
+  GRADES,
   INCOME_SOURCES,
   REPAY_MODES,
+  SALE_METHODS,
   VERIFICATION_KINDS,
 } from "./account-codec";
 import { enumIndexTable, LEVEL_LIMITS_LENGTH } from "./types";
 
 /** Anchor serialises fieldless enums by variant index. Never reorder these. */
-export const GRADE_INDEX = { A: 0, B: 1, C: 2, D: 3 } as const;
-export const SALE_METHOD_INDEX = { solanaPay: 0, pagoMovil: 1, cash: 2 } as const;
+export const GRADE_INDEX = enumIndexTable(GRADES);
+export const SALE_METHOD_INDEX = enumIndexTable(SALE_METHODS);
 export const BORROWER_KIND_INDEX = enumIndexTable(BORROWER_KINDS);
 export const VERIFICATION_KIND_INDEX = enumIndexTable(VERIFICATION_KINDS);
 export const INCOME_SOURCE_INDEX = enumIndexTable(INCOME_SOURCES);

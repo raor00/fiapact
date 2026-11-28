@@ -29,7 +29,13 @@ export const PACT_STATES = [
 
 export const CLOSE_STATES = ["open", "settled", "overdue"] as const;
 
-export const SALE_METHODS = ["solanaPay", "pagoMovil", "cash"] as const;
+export const SALE_METHODS = [
+  "solanaPay",
+  "pagoMovil",
+  "cash",
+  // v4: incoming bank transfer, appended by spec 002 §3. No index moves.
+  "bankTransfer",
+] as const;
 
 export const GRADES = ["A", "B", "C", "D"] as const;
 
