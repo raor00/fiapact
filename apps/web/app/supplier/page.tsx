@@ -17,11 +17,13 @@ import { getChainAdapter } from "../../lib/chain/adapter";
 import type { PactDetail, PurchaseOrderView } from "../../lib/chain/types";
 import { explorerAddressUrl } from "../../lib/chain/explorer";
 import { formatCaracasDateTime, formatUsdc, truncateRef } from "../../lib/chain/format";
+import { BolivarPayoutCard } from "../../components/bolivar/payout-card";
 import { CustodyExplainer } from "../../components/dynamic/custody-explainer";
 import { MoneyTrailDock } from "../../components/dynamic/money-trail-dock";
 import { CUSTODY } from "../../lib/borrower-copy";
 import { PILOT_LC } from "../../lib/honesty-labels";
 import { dockFocus, dockStageLabel, dockStopsFor } from "../../lib/dynamic/dock-facts";
+import { getBolivarConfig } from "../../lib/rails/bolivar/config";
 
 export const metadata = {
   title: "Portal proveedor — Fiapact",
@@ -89,6 +91,14 @@ export default async function SupplierPage() {
   const inTransit = incoming.filter((entry) => entry.order.state === "Shipped");
   const disputed = incoming.filter((entry) => entry.order.state === "Disputed");
   const settled = details.filter((detail) => detail.order?.state === "Released");
+
+  // Bolívar payout mode (spec 014): resolved from the server environment, so the
+  // card can say "Piloto" instead of offering a call that cannot happen. Only the
+  // mode leaves this module: the key never reaches a component.
+  const bolivarMode = getBolivarConfig().mode;
+
+  // Only orders with value released can be paid out in bolívares.
+  const payableInBs = settled.filter((detail) => detail.releasedToSupplierBaseUnits !== "0");
 
   // Dock focus (spec 009 D3): the order Aurora has to act on, from data this page
   // already read; no extra adapter call.
@@ -468,6 +478,24 @@ export default async function SupplierPage() {
           </div>
         )}
       </section>
+
+      {payableInBs.length > 0 ? (
+        <section aria-labelledby="cobro-bolivares" style={{ marginTop: "var(--space-5)" }}>
+          <h2 id="cobro-bolivares" className="section-rule">
+            Pago en bolívares de las entregas liberadas
+          </h2>
+          <div className="stack" style={{ gap: "var(--space-4)" }}>
+            {payableInBs.map((detail) => (
+              <BolivarPayoutCard
+                key={detail.order?.poRef}
+                orderRef={detail.order?.poRef ?? detail.summary.pactRef}
+                usdBaseUnits={detail.releasedToSupplierBaseUnits}
+                mode={bolivarMode}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {dockDetail ? (
         <MoneyTrailDock
