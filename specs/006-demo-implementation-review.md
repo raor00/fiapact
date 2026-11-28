@@ -17,7 +17,7 @@ What the implementation got **right**:
 - `node apps/web/scripts/check-copy.mjs` exits `0` across 41 files; all five mandatory Spanish phrases are present and Andreína is strictly screen-only with disabled buttons and roadmap banners.
 
 What **blocks** a credible demo right now:
-1. **Pure-module TypeScript build fails today** (`FixtureAdapter.submit` omits required `ActionResult` fields).
+1. **`ActionButton` mislabels rejected/non-simulated writes as `"Enviado"`**, and an in-flight working-tree edit to `types.ts` adds required `ActionResult` fields not yet implemented in `FixtureAdapter.submit` (fails `tsc --noEmit` in current working tree).
 2. **`/audit` integrity verifier is mathematically wrong** (level replay violates `specs/003-execution-review.md` §3.2, hash proof skips `pact.invoice_hash`, and the `/audit` Money Trail stepper CSS grid is broken by a missing `.mark` cell).
 3. **Fixture data contradicts on-chain invariants** (impossible stock math `40 - 30 - 5 = 10`, Level 2 emitted on a `Repaying` Pact, inverted `shipByUnix`, and the only `Escrowed` order `PO-1042-R1` is hidden from both `/supplier` and `/officer`).
 4. **Borrower UX leaks raw USDC base units** (`"20000000"` input on `/borrower/restock`) and allows confirming or disputing an already-released order.
@@ -47,12 +47,11 @@ What **blocks** a credible demo right now:
 
 ### CRITICAL
 
-#### C1. Pure-module TypeScript compile failure in `FixtureAdapter.submit` + wrong non-simulated ActionButton label
+#### C1. `ActionButton` mislabels `rejected` (and upcoming `unsigned`) results as `"Enviado"` (+ in-flight `types.ts` TS break)
 - **Evidence:**
-  - `apps/web/lib/chain/types.ts:277-287` requires `signingRequired: boolean` and `prepared: PreparedInstructionView[]` on `ActionResult`.
-  - `apps/web/lib/chain/adapter.ts:196-205` returns `{ action, status: "simulated", simulated: true, instructions, message }` — omitting both fields. Verified via `npx tsc --noEmit --strict ...`: **`error TS2739` at `adapter.ts:197:5`**.
-  - `apps/web/components/action-button.tsx:97` renders `{result.simulated ? "Simulado" : "Enviado"}` — if live mode returns `status: "unsigned"` or `"rejected"` (`simulated: false`), the UI falsely displays **"Enviado"**.
-- **Fix (pre-install):** Add `signingRequired: false, prepared: []` to `FixtureAdapter.submit`, and branch `ActionButton` badge on `result.status` (`simulated` / `unsigned` / `submitted` / `rejected`).
+  - Committed `apps/web/components/action-button.tsx:97` renders `{result.simulated ? "Simulado" : "Enviado"}`. Even in committed `094623a`, `ActionResult.status` includes `"rejected"` (`simulated: false`), which causes the UI to falsely display **"Enviado"** on a rejected action — and will do the same for `"unsigned"` once the parallel live-adapter work lands.
+  - Note on working tree: an uncommitted parallel edit to `apps/web/lib/chain/types.ts:277-287` adds required `signingRequired` and `prepared` fields to `ActionResult`, causing `npx tsc --noEmit --strict` to fail with `TS2739` at `apps/web/lib/chain/adapter.ts:197` until `FixtureAdapter.submit` is updated alongside it.
+- **Fix (pre-install):** Branch `ActionButton` status badge explicitly on `result.status` (`simulated` / `unsigned` / `submitted` / `rejected`), and ensure `FixtureAdapter.submit` populates `signingRequired: false, prepared: []` when the `types.ts` change lands.
 
 #### C2. `/audit` verification model contradicts `specs/003-execution-review.md` §3.2 & `specs/004` §7
 - **Evidence:**
