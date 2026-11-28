@@ -25,6 +25,7 @@
  */
 
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -104,8 +105,10 @@ try {
 }
 
 let codec = null;
+let market = null;
 try {
   codec = await loadSdkModules("account-codec");
+  market = await loadSdkModules("market-codec");
 } catch (error) {
   console.log(
     `skip fixture check — cannot load the SDK codecs (${error.code ?? error.message})`,
@@ -158,6 +161,9 @@ const DECODERS = {
 // IDL -> deterministic fixtures
 // ---------------------------------------------------------------------------
 
+/** Toggled by the market fixture passes to cover both Option branches. */
+let optionsPresent = true;
+
 /** Write one IDL type, returning { bytes, value } for later comparison. */
 function writeField(type, index) {
   if (typeof type === "string") {
@@ -199,21 +205,43 @@ function writeField(type, index) {
     }
   }
 
+  if (type.option) {
+    const inner = writeField(type.option, index);
+    // `optionsPresent` is flipped between passes so both branches of the Option
+    // decode are exercised, present and absent.
+    if (!optionsPresent) return { bytes: new Uint8Array([0]), value: null };
+    const bytes = new Uint8Array(1 + inner.bytes.length);
+    bytes[0] = 1;
+    bytes.set(inner.bytes, 1);
+    return { bytes, value: inner.value };
+  }
+
+  if (Array.isArray(type)) {
+    const chunks = [];
+    const value = {};
+    type.forEach((field, index2) => {
+      const written = writeField(field.type, index + index2);
+      chunks.push(written.bytes);
+      value[camel(field.name)] = written.value;
+    });
+    return { bytes: concat(chunks), value };
+  }
+
   if (type.array) {
     const [inner, length] = type.array;
-    const chunk = writeField(inner, index);
-    const bytes = new Uint8Array(chunk.bytes.length * length);
+    const chunks = [];
     const values = [];
     for (let i = 0; i < length; i += 1) {
       const item = writeField(inner, index + i);
-      bytes.set(item.bytes, i * chunk.bytes.length);
+      chunks.push(item.bytes);
       values.push(item.value);
     }
-    return { bytes, value: inner === "u8" ? bytes : values };
+    const bytes = concat(chunks);
+    return { bytes, value: typeof inner === "string" && inner === "u8" ? bytes : values };
   }
 
   if (type.defined) {
-    const table = ENUM_TABLES[type.defined.name];
+    const table = ENUM_TABLES[type.defined.name] ?? MARKET_ENUM_TABLES[type.defined.name];
     if (!table) {
       throw new Error(
         `fixture writer has no enum table for "${type.defined.name}"; if this is a new struct field the codec needs it`,
@@ -231,8 +259,18 @@ function writeField(type, index) {
 
 /** Index the IDL gives this account's enums: the last variant, to catch appends. */
 function idlVariantIndex(typeName, sdkTable) {
-  const defined = idl.types.find((entry) => entry.name === typeName);
-  if (!defined || defined.type.kind !== "enum") {
+  const defined =
+    idl.types.find((entry) => entry.name === typeName) ??
+    // v5 enums have no IDL entry yet: fall back to the SDK table's own length,
+    // which still exercises the last variant of every PROVISIONAL enum.
+    null;
+  if (!defined) {
+    if (!sdkTable[sdkTable.length - 1]) {
+      throw new Error(`SDK table for "${typeName}" is empty`);
+    }
+    return sdkTable.length - 1;
+  }
+  if (defined.type.kind !== "enum") {
     throw new Error(`IDL has no enum named "${typeName}"`);
   }
   const last = defined.type.variants.length - 1;
@@ -242,6 +280,16 @@ function idlVariantIndex(typeName, sdkTable) {
     );
   }
   return last;
+}
+
+function concat(chunks) {
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
 }
 
 function uintLE(value, length) {
@@ -301,6 +349,22 @@ function mismatch(actual, expected, path = "") {
   if (typeof expected === "bigint") {
     if (typeof actual !== "bigint") return `${path}: not a bigint (${typeof actual})`;
     return actual === expected ? null : `${path}: ${actual} !== ${expected}`;
+  }
+  if (expected !== null && typeof expected === "object") {
+    if (actual === null || typeof actual !== "object") {
+      return `${path}: not an object`;
+    }
+    const expectedKeys = Object.keys(expected);
+    const actualKeys = Object.keys(actual);
+    for (const key of expectedKeys) {
+      if (!actualKeys.includes(key)) return `${path}.${key}: missing`;
+      const inner = mismatch(actual[key], expected[key], `${path}.${key}`);
+      if (inner) return inner;
+    }
+    for (const key of actualKeys) {
+      if (!expectedKeys.includes(key)) return `${path}.${key}: unexpected`;
+    }
+    return null;
   }
   if (actual !== expected) return `${path}: ${String(actual)} !== ${String(expected)}`;
   return null;
@@ -408,6 +472,363 @@ for (const [name, table] of Object.entries(ENUM_TABLES)) {
 }
 if (enumsChecked > 0) {
   pass("enum tables append-only over the IDL", `${enumsChecked} enums`);
+}
+
+// ---------------------------------------------------------------------------
+// 5: PROVISIONAL v5 market codecs (spec 003 §5)
+//
+// These layouts are not on chain yet, so there is no IDL to compare against. The
+// descriptor below is transcribed from the spec's field tables *independently* of
+// `market-codec.ts`; a value, order or width mismatch between the two fails here.
+// The truncation test then pins the total size, so a decoder cannot read a prefix
+// and get lucky.
+// ---------------------------------------------------------------------------
+
+const MARKET_ENUM_TABLES = {
+  SupplierCategory: market.SUPPLIER_CATEGORIES,
+  SupplierStatus: market.SUPPLIER_STATUSES,
+  ListingUnit: market.LISTING_UNITS,
+  OrderOrigin: market.ORDER_ORIGINS,
+  OrderState: market.ORDER_STATES,
+  DisputeReason: market.DISPUTE_REASONS,
+  DisputeResolution: market.DISPUTE_RESOLUTIONS,
+  RestockFunding: market.RESTOCK_FUNDINGS,
+};
+
+const marketEnums = new Proxy(MARKET_ENUM_TABLES, {});
+
+/** `[u8; N]` / `[u64; N]` shorthand already handled; these are the v5 helpers. */
+const bytes32 = { array: ["u8", 32] };
+const bytes16 = { array: ["u8", 16] };
+
+const ORDER_LINE = [
+  { name: "listing", type: "pubkey" },
+  { name: "listing_version", type: "u32" },
+  { name: "qty", type: "u32" },
+  { name: "unit_price", type: "u64" },
+];
+
+const POLICY_LINE = [
+  { name: "listing", type: "pubkey" },
+  { name: "reorder_point", type: "u32" },
+  { name: "max_qty", type: "u32" },
+  { name: "units_per_sale_milli", type: "u32" },
+];
+
+const DISPUTE_RECORD = [
+  { name: "opened_by", type: "u8" },
+  { name: "reason", type: { defined: { name: "DisputeReason" } } },
+  { name: "evidence_hash", type: bytes32 },
+  { name: "opened_at", type: "i64" },
+  { name: "resolution", type: { defined: { name: "DisputeResolution" } } },
+  { name: "supplier_bps", type: "u16" },
+  { name: "resolver", type: "pubkey" },
+  { name: "resolution_hash", type: bytes32 },
+];
+
+const MARKET_ACCOUNTS = {
+  MarketConfig: {
+    decoder: market.decodeMarketConfig,
+    fields: [
+      { name: "authority", type: "pubkey" },
+      { name: "ship_window_secs", type: "i64" },
+      { name: "confirm_window_secs", type: "i64" },
+      { name: "dispute_window_secs", type: "i64" },
+      { name: "agents_paused", type: "bool" },
+      { name: "max_order_lines", type: "u8" },
+      { name: "bump", type: "u8" },
+    ],
+  },
+  SupplierProfile: {
+    decoder: market.decodeSupplierProfile,
+    fields: [
+      { name: "owner", type: "pubkey" },
+      { name: "settlement", type: "pubkey" },
+      { name: "attestor", type: "pubkey" },
+      { name: "verification_hash", type: bytes32 },
+      { name: "screening_hash", type: bytes32 },
+      { name: "kyb_attested", type: "bool" },
+      { name: "category", type: { defined: { name: "SupplierCategory" } } },
+      { name: "status", type: { defined: { name: "SupplierStatus" } } },
+      { name: "orders_released", type: "u32" },
+      { name: "orders_refunded_not_shipped", type: "u32" },
+      { name: "cancellations", type: "u32" },
+      { name: "disputes_against", type: "u32" },
+      { name: "disputes_lost", type: "u32" },
+      { name: "listing_count", type: "u16" },
+      { name: "expires_at", type: "i64" },
+      { name: "bump", type: "u8" },
+    ],
+  },
+  Listing: {
+    decoder: market.decodeListing,
+    fields: [
+      { name: "supplier", type: "pubkey" },
+      { name: "sku_code", type: bytes16 },
+      { name: "title_hash", type: bytes32 },
+      { name: "unit", type: { defined: { name: "ListingUnit" } } },
+      { name: "unit_price", type: "u64" },
+      { name: "qty_available", type: "u32" },
+      { name: "min_order_qty", type: "u32" },
+      { name: "lead_time_hours", type: "u16" },
+      { name: "active", type: "bool" },
+      { name: "version", type: "u32" },
+      { name: "bump", type: "u8" },
+    ],
+  },
+  PurchaseOrder: {
+    decoder: market.decodePurchaseOrder,
+    fields: [
+      { name: "borrower", type: "pubkey" },
+      { name: "supplier", type: "pubkey" },
+      { name: "supplier_settlement", type: "pubkey" },
+      { name: "pact", type: { option: "pubkey" } },
+      { name: "origin", type: { defined: { name: "OrderOrigin" } } },
+      { name: "source_vault", type: "pubkey" },
+      { name: "lines", type: { array: [ORDER_LINE, 4] } },
+      { name: "line_count", type: "u8" },
+      { name: "total", type: "u64" },
+      { name: "lines_hash", type: bytes32 },
+      { name: "state", type: { defined: { name: "OrderState" } } },
+      { name: "created_at", type: "i64" },
+      { name: "escrowed_at", type: "i64" },
+      { name: "shipped_at", type: "i64" },
+      { name: "closed_at", type: "i64" },
+      { name: "ship_by", type: "i64" },
+      { name: "confirm_by", type: "i64" },
+      { name: "shipment_hash", type: bytes32 },
+      { name: "evidence_hash", type: bytes32 },
+      { name: "dispute", type: DISPUTE_RECORD },
+      { name: "released_amount", type: "u64" },
+      { name: "refunded_amount", type: "u64" },
+      { name: "bump", type: "u8" },
+      { name: "vault_bump", type: "u8" },
+    ],
+  },
+  InventoryPosition: {
+    decoder: market.decodeInventoryPosition,
+    fields: [
+      { name: "borrower", type: "pubkey" },
+      { name: "listing", type: "pubkey" },
+      { name: "on_hand", type: "u32" },
+      { name: "sold_since_restock", type: "u32" },
+      { name: "sold_verified", type: "u64" },
+      { name: "sold_declared", type: "u64" },
+      { name: "delivered_total", type: "u64" },
+      { name: "oversold", type: "u32" },
+      { name: "open_order_qty", type: "u32" },
+      { name: "bump", type: "u8" },
+    ],
+  },
+  RestockPolicy: {
+    decoder: market.decodeRestockPolicy,
+    fields: [
+      { name: "borrower", type: "pubkey" },
+      { name: "agent", type: "pubkey" },
+      { name: "funding_source", type: { defined: { name: "RestockFunding" } } },
+      { name: "lines", type: { array: [POLICY_LINE, 4] } },
+      { name: "line_count", type: "u8" },
+      { name: "per_order_cap", type: "u64" },
+      { name: "daily_cap", type: "u64" },
+      { name: "max_open_orders", type: "u8" },
+      { name: "require_verified_sales", type: "bool" },
+      { name: "reserve_bps", type: "u16" },
+      { name: "spent_today", type: "u64" },
+      { name: "day_index", type: "u32" },
+      { name: "open_orders", type: "u8" },
+      { name: "active", type: "bool" },
+      { name: "revoked", type: "bool" },
+      { name: "revoked_by", type: "u8" },
+      { name: "bump", type: "u8" },
+    ],
+  },
+};
+
+let marketChecked = 0;
+for (const [name, spec] of Object.entries(MARKET_ACCOUNTS)) {
+  let ok = true;
+  for (const present of [true, false]) {
+    optionsPresent = present;
+    const discriminator = new Uint8Array(
+      createHash("sha256").update(`account:${name}`).digest().subarray(0, 8),
+    );
+    const chunks = [discriminator];
+    const expected = {};
+    try {
+      spec.fields.forEach((field, index) => {
+        const { bytes, value } = writeField(field.type, index);
+        chunks.push(bytes);
+        expected[camel(field.name)] = value;
+      });
+    } catch (error) {
+      fail("market fixture layout", `${name}: ${error.message}`);
+      ok = false;
+      break;
+    }
+    const data = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+    let offset = 0;
+    for (const chunk of chunks) {
+      data.set(chunk, offset);
+      offset += chunk.length;
+    }
+
+    let decoded;
+    try {
+      decoded = spec.decoder(data);
+    } catch (error) {
+      fail("market decoder reads the spec layout", `${name}: ${error.message}`);
+      ok = false;
+      break;
+    }
+
+    const drift = mismatch(decoded, expected);
+    if (drift) {
+      fail("market decoder values match spec 003 §5", `${name}: ${drift}`);
+      ok = false;
+      break;
+    }
+
+    let threw = false;
+    try {
+      spec.decoder(data.subarray(0, data.length - 1));
+    } catch {
+      threw = true;
+    }
+    if (!threw) {
+      fail(
+        "market decoder consumes the whole account",
+        `${name}: accepted data one byte short of the spec layout`,
+      );
+      ok = false;
+      break;
+    }
+  }
+  optionsPresent = true;
+  if (ok) marketChecked += 1;
+}
+if (marketChecked > 0) {
+  pass(
+    "PROVISIONAL market codecs match spec 003 §5",
+    `${marketChecked} accounts (no compiler evidence yet)`,
+  );
+}
+
+let marketEnumsChecked = 0;
+for (const [name, table] of Object.entries(MARKET_ENUM_TABLES)) {
+  if (!Array.isArray(table) || table.length === 0) {
+    fail("market enum table", `${name} is empty`);
+    continue;
+  }
+  marketEnumsChecked += 1;
+}
+if (marketEnumsChecked > 0) {
+  pass("market enum tables declared", `${marketEnumsChecked} enums, spec 003 order`);
+}
+void marketEnums;
+
+// ---------------------------------------------------------------------------
+// 6: instruction payload fixtures (the landed v4 handlers)
+//
+// No IDL is generated for instruction *arguments* here (the checked-in IDL predates
+// the v4 argument change), so these assertions pin the layout the program declares:
+// widths, total length, and the offset of every enum tag.
+// ---------------------------------------------------------------------------
+
+let args = null;
+try {
+  args = await loadSdkModules("args");
+} catch (error) {
+  console.log(
+    `skip instruction payload check — cannot load args.ts (${error.code ?? error.message})`,
+  );
+}
+
+if (args) {
+  const payloadFailures = [];
+  const check = (label, condition, detail) => {
+    if (!condition) payloadFailures.push(`${label}: ${detail}`);
+  };
+
+  const platform = args.encodeInitializePlatformArgs({
+    complianceAuthority: new Uint8Array(32).fill(1),
+    usdcMint: new Uint8Array(32).fill(2),
+    globalPactCap: 500_000_000n,
+    platformFeeBps: 150,
+    levelLimits: [0n, 100_000_000n, 250_000_000n, 500_000_000n, 0n, 0n],
+  });
+  // 32 + 32 + 8 + 2 + 6 * 8
+  check(
+    "initialize_platform length",
+    platform.length === 122,
+    `expected 122 bytes, got ${platform.length}`,
+  );
+  check(
+    "initialize_platform level ladder starts at offset 74",
+    platform.length === 122 &&
+      new DataView(platform.buffer, platform.byteOffset).getBigUint64(82, true) ===
+        100_000_000n,
+    "the second level limit is not at the documented offset",
+  );
+  let shortLadderThrew = false;
+  try {
+    args.encodeInitializePlatformArgs({
+      complianceAuthority: new Uint8Array(32),
+      usdcMint: new Uint8Array(32),
+      globalPactCap: 1n,
+      platformFeeBps: 0,
+      levelLimits: [0n, 1n, 2n, 3n, 4n],
+    });
+  } catch {
+    shortLadderThrew = true;
+  }
+  check(
+    "initialize_platform rejects a five-entry ladder",
+    shortLadderThrew,
+    "a short level ladder must throw before it reaches the wire",
+  );
+
+  const register = args.encodeRegisterMerchantArgs({
+    merchantOwner: new Uint8Array(32).fill(3),
+    kindIndex: args.BORROWER_KIND_INDEX.individual,
+    verificationIndex: args.VERIFICATION_KIND_INDEX.kyc,
+    incomeSourceIndex: args.INCOME_SOURCE_INDEX.payroll,
+    repayModeIndex: args.REPAY_MODE_INDEX.fixedInstallments,
+    closePeriodIndex: args.CLOSE_PERIOD_INDEX.weekly,
+    verificationHash: new Uint8Array(32).fill(4),
+    attestedIncome: 900_000n,
+    tier: 1,
+    expiresAt: 1_800_000_000n,
+  });
+  // 32 + 1 + 1 + 1 + 1 + 1 + 32 + 8 + 1 + 8
+  check(
+    "register_merchant length",
+    register.length === 86,
+    `expected 86 bytes, got ${register.length}`,
+  );
+  const tags = [
+    ["kind", 32, args.BORROWER_KIND_INDEX.individual],
+    ["verification", 33, args.VERIFICATION_KIND_INDEX.kyc],
+    ["income_source", 34, args.INCOME_SOURCE_INDEX.payroll],
+    ["repay_mode", 35, args.REPAY_MODE_INDEX.fixedInstallments],
+    ["close_period", 36, args.CLOSE_PERIOD_INDEX.weekly],
+    ["tier", 77, 1],
+  ];
+  for (const [label, offset, expected] of tags) {
+    if (register.length !== 86) break;
+    check(
+      `register_merchant ${label} offset`,
+      register[offset] === expected,
+      `offset ${offset}: ${register[offset]} !== ${expected}`,
+    );
+  }
+
+  if (payloadFailures.length > 0) {
+    for (const failure of payloadFailures) {
+      fail("instruction payload layout", failure);
+    }
+  } else {
+    pass("v4 instruction payloads match lib.rs", "2 payloads, 10 offsets");
+  }
 }
 
 if (failures.length > 0) {

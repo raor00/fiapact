@@ -39,6 +39,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..", "..");
 const instructionsPath = join(repoRoot, "packages/sdk/src/instructions.ts");
+const marketInstructionsPath = join(
+  repoRoot,
+  "packages/sdk/src/market-instructions.ts",
+);
 const programPath = join(repoRoot, "programs/fiapact/src/lib.rs");
 const discriminatorPath = join(repoRoot, "packages/sdk/src/discriminator.ts");
 const idlPath = join(repoRoot, "target/idl/fiapact.json");
@@ -54,17 +58,19 @@ const hex = (bytes) => Buffer.from(bytes).toString("hex");
 const reference = (namespace, name) =>
   createHash("sha256").update(`${namespace}:${name}`).digest().subarray(0, 8).toString("hex");
 
-/** `builderKey: "preimage"` entries of the INSTRUCTION_NAMES map. */
-function parseInstructionNames(source) {
-  const start = source.indexOf("export const INSTRUCTION_NAMES");
-  if (start === -1) throw new Error("INSTRUCTION_NAMES not found in instructions.ts");
+/** `builderKey: "preimage"` entries of a `NAME: "preimage"` map. */
+function parseInstructionNames(source, mapName = "INSTRUCTION_NAMES") {
+  const start = source.indexOf(`export const ${mapName}`);
+  if (start === -1) throw new Error(`${mapName} not found in instructions.ts`);
   const end = source.indexOf("} as const", start);
-  if (end === -1) throw new Error("INSTRUCTION_NAMES map is not terminated by `} as const`");
+  if (end === -1) {
+    throw new Error(`${mapName} map is not terminated by \`} as const\``);
+  }
   const body = source.slice(start, end);
   const entries = [...body.matchAll(/([A-Za-z0-9_]+)\s*:\s*"([^"]*)"/g)].map(
     ([, key, value]) => ({ key, value }),
   );
-  if (entries.length === 0) throw new Error("INSTRUCTION_NAMES has no entries");
+  if (entries.length === 0) throw new Error(`${mapName} has no entries`);
   return entries;
 }
 
@@ -202,6 +208,80 @@ if (idl && discriminatorModule) {
       "matches the generated IDL",
       `${idl.instructions.length} instructions + ${idl.accounts.length} accounts`,
     );
+  }
+}
+
+// 6. PENDING_INSTRUCTION_NAMES: the spec's v4/v5 names, none of them on chain yet.
+//
+// These live in `market-instructions.ts` so the grounded INSTRUCTION_NAMES map keeps
+// describing exactly what the program declares. The guard has three jobs: keep them
+// snake_case and unique, and fail the moment the program starts declaring one — at
+// which point the name must be promoted into INSTRUCTION_NAMES with the real account
+// order, not left in the provisional map.
+let pendingEntries = [];
+try {
+  pendingEntries = parseInstructionNames(
+    await readFile(marketInstructionsPath, "utf8"),
+    "PENDING_INSTRUCTION_NAMES",
+  );
+} catch (error) {
+  fail("pending instruction map", error.message);
+}
+
+if (pendingEntries.length > 0) {
+  const pendingNotSnake = pendingEntries.filter(
+    (entry) => !/^[a-z][a-z0-9_]*$/.test(entry.value),
+  );
+  if (pendingNotSnake.length > 0) {
+    fail(
+      "pending preimages are snake_case",
+      pendingNotSnake.map((entry) => `${entry.key} -> "${entry.value}"`).join(", "),
+    );
+  }
+
+  const overlap = pendingEntries
+    .map((entry) => entry.value)
+    .filter((name) => preimages.includes(name));
+  if (overlap.length > 0) {
+    fail(
+      "pending and grounded maps are disjoint",
+      `declared in both: ${overlap.join(", ")}`,
+    );
+  }
+
+  const landed = pendingEntries
+    .map((entry) => entry.value)
+    .filter((name) => handlers.includes(name));
+  if (landed.length > 0) {
+    fail(
+      "pending names are absent from the program",
+      `${landed.join(", ")} now exist in lib.rs; move them into INSTRUCTION_NAMES with their real accounts and delete them from PENDING_INSTRUCTION_NAMES`,
+    );
+  }
+
+  const duplicatePending = pendingEntries
+    .map((entry) => entry.value)
+    .filter((name, index, all) => all.indexOf(name) !== index);
+  if (duplicatePending.length > 0) {
+    fail("pending names are unique", duplicatePending.join(", "));
+  }
+
+  if (discriminatorModule) {
+    let pendingMismatches = 0;
+    for (const { value: name } of pendingEntries) {
+      const ours = hex(await discriminatorModule.instructionDiscriminator(name));
+      const ref = reference("global", name);
+      if (ours !== ref) {
+        pendingMismatches += 1;
+        fail("pending discriminator digest", `${name}: ${ours} !== ${ref}`);
+      }
+    }
+    if (pendingMismatches === 0) {
+      pass(
+        "pending preimages hash as global:<snake_case>",
+        `${pendingEntries.length} pending instructions`,
+      );
+    }
   }
 }
 

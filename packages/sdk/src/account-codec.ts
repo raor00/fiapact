@@ -198,7 +198,8 @@ export interface RawSaleReceipt {
   bump: number;
 }
 
-function reader(data: Uint8Array): BorshReader {
+/** Skip the discriminator and return a reader over the account body. */
+export function accountReader(data: Uint8Array): BorshReader {
   if (data.length < ACCOUNT_DISCRIMINATOR_LENGTH) {
     throw new RangeError("fiapact: account data is shorter than a discriminator");
   }
@@ -207,7 +208,10 @@ function reader(data: Uint8Array): BorshReader {
   return r;
 }
 
-function enumAt<T extends string>(
+const reader = accountReader;
+
+/** Read one fieldless enum by variant index, throwing on an unknown index. */
+export function enumAt<T extends string>(
   variants: readonly T[],
   index: number,
   label: string,

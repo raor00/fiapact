@@ -25,7 +25,58 @@ Three consumers read the same chain state and must never disagree:
 | `src/account-codec.ts` | Account layouts mirroring `state.rs`, dependency-free |
 | `src/instructions.ts` | One builder per program instruction, explicit account metas |
 | `src/accounts.ts` | `Connection` readers that verify the discriminator and decode |
+| `src/market-types.ts` | **PROVISIONAL** v5 market types (spec 003 §5) |
+| `src/market-codec.ts` | **PROVISIONAL** v5 market account codecs |
+| `src/market-pdas.ts` | **PROVISIONAL** v5 market PDA seeds |
+| `src/market-args.ts` | **PROVISIONAL** v4/v5 argument payloads (spec 002 §4, spec 003 §7) |
+| `src/market-instructions.ts` | **PROVISIONAL** v4/v5 builders, `PENDING_INSTRUCTION_NAMES` |
 | `src/solana-pay.ts` | `solana:` URI builder and the transaction-request stubs |
+
+## Two surfaces: grounded and provisional
+
+Everything reachable from `src/index.ts` falls into one of two groups, and the
+difference is not cosmetic.
+
+**Grounded** — `types.ts`, `pdas.ts`, `args.ts`, `instructions.ts`, `accounts.ts`,
+`account-codec.ts`. These mirror `programs/fiapact/src` as it exists on disk, and
+`npm run check:fixtures` proves it against `target/idl/fiapact.json`, the layout
+`anchor build` emitted from `state.rs`. When the program gains a field, this group
+changes in the same commit.
+
+**Provisional** — `market-*`. These implement specs 002 and 003 ahead of the core
+lane: v4 borrower/purpose/level-limit fields, and the v5 supplier catalog, order
+escrow and restock agent. Nothing here exists in `state.rs` or `lib.rs` yet, so the
+account order of every builder is this package's reading of the spec, not
+compiler evidence. The rules that keep that honest:
+
+- v3 names and layouts are untouched. A v3 client that never imports a
+  `market-*` module behaves exactly as before (spec 002 option B).
+- provisional instruction names live in `PENDING_INSTRUCTION_NAMES`, never in
+  `INSTRUCTION_NAMES`. `check:discriminators` fails if one of them appears in
+  `lib.rs`, so a landing handler cannot be forgotten in the provisional map.
+- `check:fixtures` validates the provisional account decoders against a
+  spec-derived descriptor, including both `Option` branches and the full account
+  length. That proves the codec matches the spec it was written from; it cannot
+  prove the spec matches a program that does not exist.
+- every provisional module says so in its header, and every field whose type or
+  order the spec leaves open is called out inline: `update_listing`'s four
+  optionals, the counted-list encoding for `create_order` and
+  `set_restock_policy`, and `DisputeResolution`, whose variants spec 003 §8 never
+  enumerates.
+
+Before anyone signs a provisional builder against a deployed program, re-read its
+account list next to the matching `#[derive(Accounts)]` struct.
+
+## Checks
+
+No install is needed for any of these; `node` is enough, and `check:fixtures` uses
+the package's own `typescript` devDependency to load the `.ts` codecs in memory.
+
+| Command | What it proves |
+| --- | --- |
+| `npm run typecheck` | The whole public surface compiles under `strict` |
+| `npm run check:discriminators` | Grounded names equal `lib.rs`, pending names are pending, all digests hash snake_case |
+| `npm run check:fixtures` | Account codecs match the generated IDL field by field, consume the whole account, and stay append-only on enums; provisional codecs match spec 003 §5 |
 
 ## How instructions are encoded without an IDL
 
@@ -74,6 +125,13 @@ verification blockers in `docs/STATUS.md`.
 - [ ] Unit tests for `splitSaleOf`, `platformFeeOf`, `factoringFeeOf`,
       `caracasBusinessDate` and the codecs (DST-free, but boundaries still deserve
       a test).
+- [ ] Promote the provisional v5 builders once `state.rs` and `lib.rs` declare the
+      market handlers; `check:discriminators` reports the promotion as a failure
+      until then. `fundAndEscrow` (spec 003 demo notes) is still unwritten: it is
+      `fundPact` + `escrowOrder` in one transaction, and `escrowOrder` has no
+      handler yet.
+- [ ] Confirm `DisputeResolution`'s variants with the core lane; spec 003 §8 only
+      fixes the outcomes through `supplier_bps`.
 - [x] Discriminator preimages: confirmed against anchor-syn 0.30.1 — the Rust
       snake_case handler name, not the camelCase IDL name — and guarded by
       `scripts/check-discriminators.mjs`.

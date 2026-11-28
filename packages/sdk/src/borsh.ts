@@ -56,6 +56,18 @@ export function encodeFixedBytes(bytes: Uint8Array, length: number): Uint8Array 
   return bytes;
 }
 
+/**
+ * Borsh `Option<T>`: a one-byte tag (0 = none, 1 = some) followed by the value.
+ * The encoder is passed in so this stays dependency-free.
+ */
+export function encodeOption<T>(
+  value: T | null | undefined,
+  encode: (inner: T) => Uint8Array,
+): Uint8Array {
+  if (value === null || value === undefined) return encodeU8(0);
+  return concatBytes(encodeU8(1), encode(value));
+}
+
 function encodeUintLE(value: bigint, length: number): Uint8Array {
   if (value < 0n) throw new RangeError(`fiapact: ${value} is not unsigned`);
   const max = 1n << BigInt(length * 8);
@@ -120,6 +132,14 @@ export class BorshReader {
 
   fixed(length: number): Uint8Array {
     return this.take(length);
+  }
+
+  /** Borsh `Option<T>`: read the tag, then the value only when it is present. */
+  option<T>(read: () => T): T | null {
+    const tag = this.u8();
+    if (tag === 0) return null;
+    if (tag !== 1) throw new RangeError(`fiapact: invalid option tag ${tag}`);
+    return read();
   }
 
   private readUintLE(length: number): bigint {
