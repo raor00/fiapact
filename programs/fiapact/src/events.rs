@@ -223,3 +223,28 @@ pub struct PactDefaulted {
     pub reason_code: u8,
     pub at: i64,
 }
+
+/// v4 (spec review §3.2): one evaluation of a Pact's on-chain history.
+#[event]
+pub struct PactEvaluated {
+    pub pact: Pubkey,
+    pub merchant: Pubkey,
+    pub at: i64,
+}
+
+/// v4 (spec review §3.2): the borrower's level and limit changed.
+#[event]
+pub struct LevelChanged {
+    pub merchant: Pubkey,
+    pub previous_level: u8,
+    pub new_level: u8,
+    pub limit: u64,
+    pub at: i64,
+}
+
+/// v4 (spec review §3.2): the line was locked after a default.
+#[event]
+pub struct LineLocked {
+    pub merchant: Pubkey,
+    pub at: i64,
+}

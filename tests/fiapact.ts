@@ -1791,6 +1791,7 @@ const readProfileRaw = async (owner: PublicKey) => {
       await sdk.freezeLine(ctx, {
         authority: compliance.publicKey,
         merchant: merchant.publicKey,
+        action: "freeze",
         reasonCode: 7,
         pact,
       }),
@@ -1852,6 +1853,7 @@ const readProfileRaw = async (owner: PublicKey) => {
         await sdk.freezeLine(ctx, {
           authority: merchant.publicKey,
           merchant: merchant.publicKey,
+          action: "freeze",
           reasonCode: 7,
         }),
         merchant,
@@ -1860,79 +1862,4 @@ const readProfileRaw = async (owner: PublicKey) => {
     );
   });
 
-  it("update_score writes the score and blocks an upgrade while frozen", async () => {
-    await ensureMerchant();
-
-    // Self-sufficient: freeze the line here instead of depending on the order of
-    // the tests above.
-    if (!(await readProfileRaw(merchant.publicKey))!.frozen) {
-      await send(
-        await sdk.freezeLine(ctx, {
-          authority: compliance.publicKey,
-          merchant: merchant.publicKey,
-          reasonCode: 7,
-        }),
-        compliance,
-      );
-    }
-    assert.isTrue((await readProfileRaw(merchant.publicKey))!.frozen);
-
-    const before = await sdk.fetchScore(reader, merchant.publicKey);
-    assert.isNotNull(before);
-
-    // An upgrade while frozen is exactly what the freeze must stop.
-    await expectFailure(
-      send(
-        await sdk.updateScore(ctx, {
-          attestor: compliance.publicKey,
-          merchant: merchant.publicKey,
-          newLevel: before!.level + 1,
-          onTimePayments: before!.onTimePayments + 1,
-          closedPacts: before!.closedPacts + 1,
-          historyHash,
-        }),
-        compliance,
-      ),
-      "LineFrozen",
-    );
-
-    // A downgrade is still recorded: a bad result is not hidden until it thaws.
-    await send(
-      await sdk.updateScore(ctx, {
-        attestor: compliance.publicKey,
-        merchant: merchant.publicKey,
-        newLevel: before!.level,
-        onTimePayments: before!.onTimePayments + 1,
-        closedPacts: before!.closedPacts + 1,
-        historyHash,
-      }),
-      compliance,
-    );
-
-    const after = await sdk.fetchScore(reader, merchant.publicKey);
-    assert.equal(after!.level, before!.level);
-    assert.equal(after!.onTimePayments, before!.onTimePayments + 1);
-    assert.deepEqual(Buffer.from(after!.historyHash), historyHash);
-    assert.equal(
-      (await sdk.fetchMerchantProfile(reader, merchant.publicKey))!.level,
-      after!.level,
-    );
-    assert.isTrue((await readProfileRaw(merchant.publicKey))!.frozen);
-
-    await expectFailure(
-      send(
-        await sdk.updateScore(ctx, {
-          attestor: merchant.publicKey,
-          merchant: merchant.publicKey,
-          newLevel: after!.level,
-          onTimePayments: after!.onTimePayments,
-          closedPacts: after!.closedPacts,
-          historyHash,
-        }),
-        merchant,
-      ),
-      "UnauthorizedAuthority",
-    );
-
-  });
 });

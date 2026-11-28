@@ -1192,6 +1192,157 @@ pub mod fiapact {
         Ok(())
     }
 
+    /// Evaluate a Pact against its on-chain history, permissionlessly
+    /// (spec review §3.2). Deterministic and idempotent: a second call on the
+    /// same facts changes nothing.
+    ///
+    /// Case A: an open close past its Caracas day freezes the line.
+    /// Case B: a terminal `Repaid` Pact is scored once.
+    /// Case C: a terminal `Defaulted` Pact downgrades and locks.
+    /// Case D: anything else is a strict no-op.
+    pub fn evaluate_pact(ctx: Context<EvaluatePact>) -> Result<()> {
+        let config = &ctx.accounts.config;
+        let now = Clock::get()?.unix_timestamp;
+        let merchant = ctx.accounts.merchant_profile.owner;
+        let pact_key = ctx.accounts.pact.key();
+
+        // ---- Case A: unsettled close past its deadline -----------------------
+        let overdue = match ctx.accounts.daily_close.as_ref() {
+            Some(close) => {
+                require!(close.pact == pact_key, FiapactError::InvalidPactState);
+                close.state == CloseState::Open
+                    && now > caracas_day_end_unix(close.close_date)
+                    && matches!(
+                        ctx.accounts.pact.state,
+                        PactState::SupplierPaid | PactState::Repaying | PactState::Frozen
+                    )
+            }
+            None => false,
+        };
+        if overdue {
+            if let Some(close) = ctx.accounts.daily_close.as_mut() {
+                close.state = CloseState::Overdue;
+            }
+            let pact = &mut ctx.accounts.pact;
+            pact.has_late_close = true;
+            pact.state = PactState::Frozen;
+
+            let profile = &mut ctx.accounts.merchant_profile;
+            profile.frozen = true;
+            profile.late_payments = profile
+                .late_payments
+                .checked_add(1)
+                .ok_or(FiapactError::MathOverflow)?;
+
+            // `by` is the default pubkey: nobody signed this, the deadline did.
+            emit!(LineFrozen {
+                merchant,
+                pact: Some(pact_key),
+                reason_code: 0,
+                by: Pubkey::default(),
+                at: now,
+            });
+            emit!(PactEvaluated {
+                pact: pact_key,
+                merchant,
+                at: now,
+            });
+            return Ok(());
+        }
+
+        // ---- Case B: terminal Repaid, scored exactly once --------------------
+        if ctx.accounts.pact.state == PactState::Repaid && !ctx.accounts.pact.evaluated {
+            let eligible = !ctx.accounts.pact.has_late_close;
+            // A catalog Pact can only be credited once its order was released by
+            // the borrower's confirmation and no dispute was lost. That needs the
+            // PurchaseOrder account, which lands with WU-2: until then a catalog
+            // Pact fails closed (no level-up) instead of being credited blindly.
+            let catalog = ctx.accounts.pact.purpose_kind == PurposeKind::CatalogOrder;
+
+            let previous_level = ctx.accounts.merchant_profile.level;
+            {
+                let pact = &mut ctx.accounts.pact;
+                pact.evaluated = true;
+            }
+            let profile = &mut ctx.accounts.merchant_profile;
+            profile.closed_pacts = profile
+                .closed_pacts
+                .checked_add(1)
+                .ok_or(FiapactError::MathOverflow)?;
+
+            if eligible && !catalog {
+                profile.on_time_payments = profile
+                    .on_time_payments
+                    .checked_add(1)
+                    .ok_or(FiapactError::MathOverflow)?;
+                if !profile.frozen && !profile.locked && profile.level < MAX_LEVEL {
+                    profile.level = profile
+                        .level
+                        .checked_add(1)
+                        .ok_or(FiapactError::MathOverflow)?;
+                    profile.limit = config.level_limits[profile.level as usize];
+                    emit!(LevelChanged {
+                        merchant,
+                        previous_level,
+                        new_level: profile.level,
+                        limit: profile.limit,
+                        at: now,
+                    });
+                }
+            } else if !eligible {
+                profile.frozen = true;
+                profile.late_payments = profile
+                    .late_payments
+                    .checked_add(1)
+                    .ok_or(FiapactError::MathOverflow)?;
+            }
+
+            emit!(PactEvaluated {
+                pact: pact_key,
+                merchant,
+                at: now,
+            });
+            return Ok(());
+        }
+
+        // ---- Case C: terminal Defaulted, downgrade and lock ------------------
+        if ctx.accounts.pact.state == PactState::Defaulted && !ctx.accounts.pact.evaluated {
+            let previous_level = ctx.accounts.merchant_profile.level;
+            {
+                let pact = &mut ctx.accounts.pact;
+                pact.evaluated = true;
+            }
+            let profile = &mut ctx.accounts.merchant_profile;
+            profile.defaults = profile
+                .defaults
+                .checked_add(1)
+                .ok_or(FiapactError::MathOverflow)?;
+            profile.locked = true;
+            profile.level = profile.level.saturating_sub(1);
+            profile.limit = config.level_limits[profile.level as usize];
+
+            emit!(LineLocked { merchant, at: now });
+            emit!(PactEvaluated {
+                pact: pact_key,
+                merchant,
+                at: now,
+            });
+            if profile.level != previous_level {
+                emit!(LevelChanged {
+                    merchant,
+                    previous_level,
+                    new_level: profile.level,
+                    limit: profile.limit,
+                    at: now,
+                });
+            }
+            return Ok(());
+        }
+
+        // ---- Case D: strict no-op -------------------------------------------
+        Ok(())
+    }
+
     /// Freeze a merchant line, and optionally one of its active Pacts.
     ///
     /// Signers: `Config.compliance_authority` — an officer, verified
@@ -1942,6 +2093,29 @@ pub struct RecordOffchainSale<'info> {
     pub sale_receipt: Account<'info, SaleReceipt>,
 
     pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct EvaluatePact<'info> {
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    #[account(
+        mut,
+        seeds = [b"merchant", merchant_profile.owner.as_ref()],
+        bump = merchant_profile.bump,
+    )]
+    pub merchant_profile: Account<'info, MerchantProfile>,
+
+    #[account(
+        mut,
+        constraint = pact.merchant == merchant_profile.owner @ FiapactError::NotThePactMerchant,
+    )]
+    pub pact: Account<'info, Pact>,
+
+    /// The open close to audit, when the caller has one.
+    #[account(mut)]
+    pub daily_close: Option<Account<'info, DailyClose>>,
 }
 
 #[derive(Accounts)]
