@@ -10,6 +10,7 @@
  */
 
 import { BorshReader } from "./borsh";
+import { LEVEL_LIMITS_LENGTH } from "./types";
 
 export const ACCOUNT_DISCRIMINATOR_LENGTH = 8;
 
@@ -22,6 +23,8 @@ export const PACT_STATES = [
   "repaid",
   "frozen",
   "defaulted",
+  // spec 003 §5.7, appended: the supplier never shipped and the money went back.
+  "cancelled",
 ] as const;
 
 export const CLOSE_STATES = ["open", "settled", "overdue"] as const;
@@ -30,10 +33,46 @@ export const SALE_METHODS = ["solanaPay", "pagoMovil", "cash"] as const;
 
 export const GRADES = ["A", "B", "C", "D"] as const;
 
+/** state::BorrowerKind, by variant index. Append-only. */
+export const BORROWER_KINDS = ["merchant", "entrepreneur", "individual"] as const;
+
+/** state::VerificationKind, by variant index. Append-only. */
+export const VERIFICATION_KINDS = ["kyb", "kyc"] as const;
+
+/** state::IncomeSource, by variant index. Append-only. */
+export const INCOME_SOURCES = [
+  "posHistory",
+  "paymentLinkHistory",
+  "salesRecords",
+  "paymentStatements",
+  "payroll",
+  "recurringTransfers",
+] as const;
+
+/** state::RepayMode, by variant index. Append-only. */
+export const REPAY_MODES = ["percentOfIncoming", "fixedInstallments"] as const;
+
+/** state::PurposeKind, by variant index. Append-only (`catalogOrder` appended). */
+export const PURPOSE_KINDS = [
+  "closedOrder",
+  "invoice",
+  "quote",
+  "catalogOrder",
+] as const;
+
+/** state::ClosePeriod, by variant index. Append-only. */
+export const CLOSE_PERIODS = ["daily", "weekly"] as const;
+
 export type DecodedPactState = (typeof PACT_STATES)[number];
 export type DecodedCloseState = (typeof CLOSE_STATES)[number];
 export type DecodedSaleMethod = (typeof SALE_METHODS)[number];
 export type DecodedGrade = (typeof GRADES)[number];
+export type DecodedBorrowerKind = (typeof BORROWER_KINDS)[number];
+export type DecodedVerificationKind = (typeof VERIFICATION_KINDS)[number];
+export type DecodedIncomeSource = (typeof INCOME_SOURCES)[number];
+export type DecodedRepayMode = (typeof REPAY_MODES)[number];
+export type DecodedPurposeKind = (typeof PURPOSE_KINDS)[number];
+export type DecodedClosePeriod = (typeof CLOSE_PERIODS)[number];
 
 export interface RawConfig {
   authority: Uint8Array;
@@ -42,6 +81,8 @@ export interface RawConfig {
   paused: boolean;
   globalPactCap: bigint;
   platformFeeBps: number;
+  /** Exactly `LEVEL_LIMITS_LENGTH` entries, index = level. */
+  levelLimits: bigint[];
   bump: number;
 }
 
@@ -55,6 +96,21 @@ export interface RawMerchantProfile {
   attestedGmv: bigint;
   capPerPact: bigint;
   expiresAt: bigint;
+  kind: DecodedBorrowerKind;
+  verification: DecodedVerificationKind;
+  verificationHash: Uint8Array;
+  kycAttested: boolean;
+  incomeSource: DecodedIncomeSource;
+  attestedIncome: bigint;
+  repayMode: DecodedRepayMode;
+  closePeriod: DecodedClosePeriod;
+  limit: bigint;
+  onTimePayments: number;
+  latePayments: number;
+  closedPacts: number;
+  defaults: number;
+  locked: boolean;
+  historyHash: Uint8Array;
   bump: number;
 }
 
@@ -97,6 +153,10 @@ export interface RawPact {
   createdAt: bigint;
   fundedAt: bigint;
   closedAt: bigint;
+  purposeKind: DecodedPurposeKind;
+  installmentAmount: bigint;
+  installmentEveryDays: number;
+  nextDueAt: bigint;
   termsAttestor: Uint8Array;
   nextSaleNonce: bigint;
   bump: number;
@@ -161,13 +221,22 @@ function enumAt<T extends string>(
 
 export function decodeConfig(data: Uint8Array): RawConfig {
   const r = reader(data);
+  const levelLimits: bigint[] = [];
+  const authority = r.fixed(32);
+  const complianceAuthority = r.fixed(32);
+  const usdcMint = r.fixed(32);
+  const paused = r.bool();
+  const globalPactCap = r.u64();
+  const platformFeeBps = r.u16();
+  for (let i = 0; i < LEVEL_LIMITS_LENGTH; i += 1) levelLimits.push(r.u64());
   return {
-    authority: r.fixed(32),
-    complianceAuthority: r.fixed(32),
-    usdcMint: r.fixed(32),
-    paused: r.bool(),
-    globalPactCap: r.u64(),
-    platformFeeBps: r.u16(),
+    authority,
+    complianceAuthority,
+    usdcMint,
+    paused,
+    globalPactCap,
+    platformFeeBps,
+    levelLimits,
     bump: r.u8(),
   };
 }
@@ -184,6 +253,21 @@ export function decodeMerchantProfile(data: Uint8Array): RawMerchantProfile {
     attestedGmv: r.u64(),
     capPerPact: r.u64(),
     expiresAt: r.i64(),
+    kind: enumAt(BORROWER_KINDS, r.u8(), "BorrowerKind"),
+    verification: enumAt(VERIFICATION_KINDS, r.u8(), "VerificationKind"),
+    verificationHash: r.fixed(32),
+    kycAttested: r.bool(),
+    incomeSource: enumAt(INCOME_SOURCES, r.u8(), "IncomeSource"),
+    attestedIncome: r.u64(),
+    repayMode: enumAt(REPAY_MODES, r.u8(), "RepayMode"),
+    closePeriod: enumAt(CLOSE_PERIODS, r.u8(), "ClosePeriod"),
+    limit: r.u64(),
+    onTimePayments: r.u32(),
+    latePayments: r.u32(),
+    closedPacts: r.u32(),
+    defaults: r.u32(),
+    locked: r.bool(),
+    historyHash: r.fixed(32),
     bump: r.u8(),
   };
 }
@@ -235,6 +319,10 @@ export function decodePact(data: Uint8Array): RawPact {
     createdAt: r.i64(),
     fundedAt: r.i64(),
     closedAt: r.i64(),
+    purposeKind: enumAt(PURPOSE_KINDS, r.u8(), "PurposeKind"),
+    installmentAmount: r.u64(),
+    installmentEveryDays: r.u16(),
+    nextDueAt: r.i64(),
     termsAttestor: r.fixed(32),
     nextSaleNonce: r.u64(),
     bump: r.u8(),

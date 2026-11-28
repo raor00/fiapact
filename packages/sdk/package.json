@@ -7,7 +7,9 @@
   "types": "src/index.ts",
   "scripts": {
     "build": "echo 'TODO: tsc build after GO' && exit 0",
-    "check:discriminators": "node scripts/check-discriminators.mjs"
+    "typecheck": "tsc --noEmit --strict --target es2020 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --lib es2020 src/index.ts",
+    "check:discriminators": "node scripts/check-discriminators.mjs",
+    "check:fixtures": "node scripts/check-fixtures.mjs"
   },
   "devDependencies": {
     "typescript": "5.9.3"

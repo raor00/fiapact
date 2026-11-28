@@ -8,7 +8,7 @@
 
 export type PubkeyString = string;
 
-/** Mirrors state::PactState. */
+/** Mirrors state::PactState. Append-only: `cancelled` is spec 003 §5.7. */
 export type PactState =
   | "draft"
   | "listed"
@@ -17,7 +17,8 @@ export type PactState =
   | "repaying"
   | "repaid"
   | "frozen"
-  | "defaulted";
+  | "defaulted"
+  | "cancelled";
 
 /** Mirrors state::CloseState. */
 export type CloseState = "open" | "settled" | "overdue";
@@ -28,6 +29,9 @@ export type SaleMethod = "solanaPay" | "pagoMovil" | "cash";
 /** Mirrors state::Grade. */
 export type Grade = "A" | "B" | "C" | "D";
 
+/** Number of entries in `Config.level_limits` (levels 0..=5). */
+export const LEVEL_LIMITS_LENGTH = 6;
+
 /** Mirrors state::Config. */
 export interface ConfigAccount {
   authority: PubkeyString;
@@ -37,10 +41,47 @@ export interface ConfigAccount {
   /** Base units (6 decimals). */
   globalPactCap: bigint;
   platformFeeBps: number;
+  /**
+   * Per-Pact limit for each level, USDC base units (spec 002 §7.2). Always
+   * `LEVEL_LIMITS_LENGTH` entries; index is the level and `levelLimits[0]` is 0.
+   */
+  levelLimits: bigint[];
   bump: number;
 }
 
-/** Mirrors state::MerchantProfile. */
+/** Mirrors state::BorrowerKind. Append-only. */
+export type BorrowerKind = "merchant" | "entrepreneur" | "individual";
+
+/** Mirrors state::VerificationKind. Append-only. */
+export type VerificationKind = "kyb" | "kyc";
+
+/** Mirrors state::IncomeSource. Append-only. */
+export type IncomeSource =
+  | "posHistory"
+  | "paymentLinkHistory"
+  | "salesRecords"
+  | "paymentStatements"
+  | "payroll"
+  | "recurringTransfers";
+
+/** Mirrors state::RepayMode. Append-only. */
+export type RepayMode = "percentOfIncoming" | "fixedInstallments";
+
+/** Mirrors state::PurposeKind. Append-only: `catalogOrder` is spec 003 §5.7. */
+export type PurposeKind =
+  | "closedOrder"
+  | "invoice"
+  | "quote"
+  | "catalogOrder";
+
+/** Mirrors state::ClosePeriod. Append-only. */
+export type ClosePeriod = "daily" | "weekly";
+
+/**
+ * Mirrors state::MerchantProfile, which under option B (spec 002 §6) keeps the v3
+ * name and carries the v4 borrower fields. Read `merchant` as `borrower` and
+ * `kybHash` as the KYB/KYC hash.
+ */
 export interface MerchantProfileAccount {
   owner: PubkeyString;
   attestor: PubkeyString;
@@ -53,6 +94,29 @@ export interface MerchantProfileAccount {
   /** Per-Pact cap granted by the attestor. Enforced with `min(cap, globalPactCap)`. */
   capPerPact: bigint;
   expiresAt: number;
+  // ---- v4 borrower fields (spec 002 §3 / §7.1) ----
+  kind: BorrowerKind;
+  verification: VerificationKind;
+  /** SHA-256 of the KYC **or** KYB file, salted. Never the ID in the clear. */
+  verificationHash: Uint8Array;
+  /** True only after the off-chain KYC/KYB passed. Flag only, never PII. */
+  kycAttested: boolean;
+  incomeSource: IncomeSource;
+  /** Attested incoming volume over the review window, USDC base units. */
+  attestedIncome: bigint;
+  repayMode: RepayMode;
+  /** Ignored when `repayMode` is `fixedInstallments`. */
+  closePeriod: ClosePeriod;
+  /** Current per-Pact limit, always `Config.levelLimits[level]` (cached). */
+  limit: bigint;
+  onTimePayments: number;
+  latePayments: number;
+  closedPacts: number;
+  defaults: number;
+  /** Set on default; blocks new Pacts until an officer review. */
+  locked: boolean;
+  /** SHA-256 of the off-chain history export (moved from the retired `Score`). */
+  historyHash: Uint8Array;
   bump: number;
 }
 
@@ -99,6 +163,15 @@ export interface PactAccount {
   createdAt: number;
   fundedAt: number;
   closedAt: number;
+  // ---- v4 fields (spec 002 §3) ----
+  /** What this Pact is for: closed order, invoice, quote or catalog order. */
+  purposeKind: PurposeKind;
+  /** Installment size in base units; 0 unless `fixedInstallments`. */
+  installmentAmount: bigint;
+  /** Days between installments; 0 unless `fixedInstallments`. */
+  installmentEveryDays: number;
+  /** Next installment due, unix seconds; 0 unless `fixedInstallments`. */
+  nextDueAt: number;
   termsAttestor: PubkeyString;
   /** Next sale nonce. Starts at 1 and increments on every recorded sale. */
   nextSaleNonce: bigint;
