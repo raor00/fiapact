@@ -1,197 +1,140 @@
-# Spec 008: CocoWallet Venezuelan Payment Rail & Mini App Architecture (Design & Refutation)
+# Spec 008: CocoWallet Venezuelan Payment Rail Architecture (Design, Refutation & Amendment 1)
 
-**Status:** Design & refutation only — **no implementation, no credentials, no live rail wired.**
+**Status:** Design & refutation only — **Amendment 1 (binding revision, supersedes initial v1 draft). No implementation modified by this spec; no credentials; no live rail wired.**
 **Date:** 2026-11-28 (Caracas, UTC-4)
 **Authorities:** `AGENTS.md`, `docs/compliance.md`, `docs/data-model.md`, `specs/003-execution-review.md`, `specs/004-demo-experience.md`, `specs/006-demo-implementation-review.md`.
 
-> **Executive decision (lead with the answer):** Keep **Solana (localnet/devnet)** as Fiapact's sole authoritative custody, credit, delivery-escrow, and public-audit spine. Integrate **CocoWallet ("Coco")** strictly as an **edge Venezuelan payment/payout rail and mobile Mini App distribution surface** inside **`apps/web` (`/coco/*`)** behind a fail-closed, **simulated-by-default** rail adapter (`apps/web/lib/rails/coco/*`). Do **not** create a separate `apps/coco` app for the hackathon, do **not** replace Solana escrow with Coco escrow, and **hard-block** all real-money / Polygon mainnet execution until Rafael's explicit post-auth GO.
+> **Executive decision (lead with the answer — Amendment 1):**
+> 1. **Fiapact-first standalone web UX (binding product constraint from Rafael):** The hackathon MVP runs **entirely inside Fiapact's own web app (`apps/web`)**. **No redirect to Coco Wallet, no app-store or Coco catalog publication, and no separate product surface.** A momentary Coco popup/modal is acceptable *only* if a future live integration requires it.
+> 2. **Solana remains the sole authoritative custody, credit, delivery-escrow, and public-audit spine** (`localnet` / `devnet` only; zero Anchor program changes in MVP).
+> 3. **Customer checkout inside existing Fiapact flows (`/borrower/checkout`) is the primary MVP Coco rail** (simulated by default), matching Coco's documented customer → merchant `requestPagoMovilPayout` model. **Supplier payout (`supplier_payout_bs`) is demoted to `BLOCKED / UNVERIFIED`** until Coco's founders confirm a platform/business payout mechanism.
+> 4. **`/coco/*` is at most an internal test harness** — never the primary user-facing surface.
+> 5. **No fake finality:** `requestPagoMovilPayout` resolves **only `status: "processing"`** with no documented final status query or webhook; intents must terminate in honest **`processing` + `reconciliation_required`** states rather than claiming settlement finality.
+> 6. **All real-funds / mainnet actions remain hard-blocked** behind Rafael's explicit GO (§12) and founder blocker answers (§11).
 
 ---
 
-## 1. Verified Facts vs. Unverified Gaps
+## 1. Verified Facts vs. Unresolved Gaps (Updated Documentation Analysis)
 
-Every design choice in this spec rests only on verified repository facts and verified public CocoWallet facts. Everything unverified is marked **`TBD` / `[unverified]`** (`AGENTS.md` Rule 5).
+Every design choice rests strictly on verified repository facts and verified Coco documentation facts. Everything unconfirmed is marked **`TBD` / `[unverified]`** (`AGENTS.md` Rule 5).
 
-### 1.1 Verified Public CocoWallet Facts
+### 1.1 Verified CocoWallet Facts
 
-| Fact | Verified Detail | Architectural Implication |
+| Area | Verified Fact | Binding Implication for Fiapact |
 | --- | --- | --- |
-| Mini App runtime | Coco Mini Apps are **Next.js** apps rendered inside the Coco Wallet mobile WebView | Compatible in stack with `apps/web` (`next@16.4.6`, `react@19.2.9`), subject to post-GO SDK version verification |
-| Remote MCP | `https://mcp.cocowallet.app/mcp` exists; returns **HTTP `401`** without user authorization | Cannot inspect private Mini App schema/connector specs until Rafael logs in |
-| Rails supported | **USDC / USDT** and **Pago Móvil in bolívares (Bs)** | Matches Venezuela's last-mile reality, but USDT conflicts with pilot copy rules (`check-copy.mjs`) |
-| Client SDK & bridge | `@cocowallet/miniapp-sdk` inside Coco WebView; returns **`NO_BRIDGE`** outside WebView | Desktop browsers, SSR, CI, and judge machines will always hit `NO_BRIDGE` unless guarded |
-| Smart account chain | **ERC-4337 smart accounts on Polygon mainnet** with Coco paymaster | **Chain & real-money mismatch** against Fiapact's Solana localnet/devnet spine |
-| Pago Móvil payout | `requestPagoMovilPayout({ amountUsd, beneficiary, reference, batchTransactions? })` charges USD and delivers Bs via Pago Móvil with escrow | Protects only the USD→Bs payout hop; handles high-sensitivity Venezuelan PII (`beneficiary`) |
-| Activity annotation | `recordTransaction` annotates Coco wallet activity | Useful for legible receipts inside Coco; must never contain PII or compliance-banned claims |
-| Auto-swap | Payments can auto-swap via `requiredFunds` | Reduces token-selection friction for USD legs in future live mode |
-| Publication | Requires a Coco account and connector | Blocked until Rafael's explicit GO |
-
-### 1.2 Unverified Items (Do Not Assume — Confirm After Coco Auth GO)
-
-- Whether Coco offers a **testnet/sandbox** environment for `requestPagoMovilPayout` and `requiredFunds` (`[unverified, TBD]`).
-- Exact npm package availability, version, and React 19 / Next.js 16 compatibility of `@cocowallet/miniapp-sdk` (`[unverified, TBD]`).
-- Exact TypeScript signatures, error codes, field names inside `beneficiary`, and return payload of `requestPagoMovilPayout` and `recordTransaction` (`[unverified, TBD]`).
-- Whether Coco Mini App submission requires a root-path `/` app origin, specific HTTP/CSP headers, or a custom manifest (`[unverified, TBD]`).
-- Coco fees, minimum/maximum Pago Móvil limits, FX quote TTL, and settlement SLA (`[unverified, TBD]`).
-- Whether Coco's identity/KYC status can ever be reused for Fiapact `FunderProfile` or `BorrowerProfile` (`docs/onboarding-funder.md:145-146`, `[unverified, TBD]`).
+| Mini App distribution model | Public Coco Mini App docs center on a Claude Code plugin, TestFlight/dev wallet, catalog publication, and Coco-managed production deploy | **Rejected for hackathon UX** per Rafael's constraint: Fiapact stays standalone web-first inside `apps/web`, with no redirect to Coco Wallet and no catalog deployment |
+| Remote MCP | `https://mcp.cocowallet.app/mcp` exists; returns **HTTP `401`** without user authorization | Private connector/docs stay inaccessible until Rafael authenticates |
+| SDK bridge & `NO_BRIDGE` | `@cocowallet/miniapp-sdk` (v`0.4.2+` for Pago Móvil payout) works inside Coco WebView and returns **`NO_BRIDGE`** outside WebView | Standalone web browsers, SSR, CI, and judges always hit `NO_BRIDGE`; Fiapact must never crash or depend on WebView presence |
+| `requestPagoMovilPayout` semantics | Charges the **current Coco user** in USD and pays Bs to a beneficiary (`phone`, `documentId`, `bankCode`, `bankName`); positioned as **customer → merchant checkout**, *not* platform/business settlement | **Reprioritizes customer checkout as primary MVP rail** and **demotes supplier payout to `BLOCKED / UNVERIFIED`** |
+| No documented finality | `requestPagoMovilPayout` resolves **only `status: "processing"`** returning `transactionId`, `txHash`, `escrowOrderId`, `amounts`, `rate`, `reference`; **no documented final status query or webhook** | Fiapact **cannot** mark a Coco payout `settled` from the SDK response; must model honest `processing` + `reconciliation_required` states |
+| `batchTransactions` | **EVM-only** atomic batches | Cannot atomically mutate or prove Solana state (`repay_split`, `escrow_order`, `daily_close`) |
+| Chain support (contradictory) | Payments skill mentions **Polygon (`137`) and Base (`8453`)**; SDK skill says **always Polygon (`137`)** (ERC-4337 smart account + Coco paymaster) | Treat chain support as **unresolved** until founder confirmation + SDK pin; never hardcode mainnet RPCs/mints |
+| Auto-swap & annotations | Payments support `requiredFunds` auto-swap (USDC/USDT); `recordTransaction` annotates Coco wallet activity | Keep `USDT` out of pilot UI copy (`check-copy.mjs`); keep `recordTransaction` notes strictly non-PII |
+| Identity primitives | `getUserInfo`, `getAddress`, `signMessage`; **`signMessage` signs with owner EOA, NOT the smart account**; **verified identity fields are distinct from self-reported fields** | Never equate EOA `signMessage` with smart-account custody; never treat self-reported fields as KYC/KYB truth |
+| Coco UI kit | Inside Coco WebView, UI kit enforces dark `#181818`, `Poppins`, fixed tokens, green `#00AF71` primary, `44px` targets | Standalone Fiapact keeps Fiapact-first design; any future Coco popup/modal should stay visually compatible (clean modal boundary, ≥44px targets) |
 
 ---
 
 ## 2. Adversarial Refutation of Naive Integration Assumptions
 
-Before designing flows, six naive assumptions are explicitly refuted:
-
 | # | Naive Assumption | Refutation & Evidence | Binding Rule |
 | --- | --- | --- | --- |
-| R-1 | **"Replace Solana escrow with Coco's escrow so everything is in one place."** | Breaks Dev3Pack Solana hackathon qualification, violates `AGENTS.md` Rule 1 (Solana devnet only, no real money), destroys Fiapact's programmable purpose-bound invariants (single-destination supplier release, atomic `repay_split`, Caracas daily close, `evaluate_pact`, restock reserve isolation, `/audit` verification), and puts real Polygon mainnet funds at risk without a licensed partner (`docs/compliance.md` §1, §2, §9). | **Solana remains the sole custody, credit, and audit spine.** Coco's payout escrow covers **only** the last-mile USD→Bs payout hop *after* Solana settles. |
-| R-2 | **"Bridge Solana devnet USDC straight into Coco Pago Móvil automatically."** | Impossible and unsafe: Solana devnet USDC has zero monetary value (`2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`), while Coco smart accounts run on Polygon mainnet (ERC-4337). There is no trustless or valid bridge between worthless devnet tokens and real bolívares. | **Two-domain PaymentIntent boundary.** In the hackathon pilot, Coco legs are explicitly **simulated** and linked by reference only. Production cross-chain settlement requires a licensed liquidity/treasury partner (`docs/compliance.md` §9). |
-| R-3 | **"Let Carmen cash out her Pact into Bs via `requestPagoMovilPayout`."** | Directly violates `docs/compliance.md` §2 #3, #9, and §11.2 ("nobody receives cash"; funds move strictly from funder → program escrow → KYB-verified supplier). Opening a borrower cash-out destroys Fiapact's core AML argument. | **Pact credit funds NEVER route to borrower Pago Móvil.** In MVP, `requestPagoMovilPayout` is permitted **only** for a KYB-verified **supplier** after Solana `OrderState::Released`. |
-| R-4 | **"Import `@cocowallet/miniapp-sdk` directly into `/borrower/*`."** | Fails on four concrete grounds: (1) throws/returns `NO_BRIDGE` in SSR, CI, and judge desktop browsers; (2) risks accidental Polygon mainnet execution; (3) breaks `apps/web/scripts/check-copy.mjs` (which bans `wallet`, `billetera`, `transaction`, `transacción`, `tx`, `hash`, `on-chain`, `USDT`, `banco`, `bank`, and 32–44 char address-like tokens); (4) couples UI components to an unpinned, unverified SDK. | **Strict adapter isolation.** All Coco SDK calls live behind `apps/web/lib/rails/coco/*`; UI components call clean domain methods only and stay 100% `NO_BRIDGE`-safe. |
-| R-5 | **"Store Pago Móvil beneficiary data (phone, cédula/RIF, bank code) on Solana for auditability."** | Violates `docs/data-model.md` §1 ("never a person, never a document, never a business identifier in clear text") and `docs/compliance.md` §5. On-chain data is permanent and public. | **Zero Pago Móvil PII on Solana.** Beneficiary details stay strictly off-chain (masked in UI, never logged, never in URLs or `recordTransaction` notes). |
-| R-6 | **"Spin up a brand-new `apps/coco` Next.js app right now."** | Doubles build/install/CSS/adapter drift and contradicts `specs/004-demo-experience.md` §1 #1 (which consolidated the hackathon UI into `apps/web` and left `apps/merchant` unbuilt). `apps/web` is already a Next.js App Router workspace member (`pnpm-workspace.yaml`). | **Embed `/coco/*` inside `apps/web` now.** Keep a clean module seam (`lib/rails/coco/*`) so extracting a thin `apps/coco` wrapper later is trivial *only if* post-GO Coco hosting/SDK constraints demand it. |
+| R-1 | **"Replace Solana escrow with Coco escrow."** | Breaks Dev3Pack Solana qualification, violates `AGENTS.md` Rule 1 (Solana devnet only, no real money), destroys purpose-bound supplier-only escrow, `repay_split`, Caracas daily close, `evaluate_pact`, restock reserve isolation, and `/audit`. | **Solana remains the sole custody, credit, and audit spine.** |
+| R-2 | **"Ship Fiapact as a Coco Wallet Mini App / redirect users into Coco."** | Contradicts Rafael's binding product constraint (MVP runs entirely inside Fiapact's own web app; no redirect to Coco Wallet, no app-store/catalog deploy, no separate product surface). | **Fiapact-first standalone web inside `apps/web`.** Coco is an embedded payment rail; momentary modal/popup only if future live integration requires it. |
+| R-3 | **"Use `requestPagoMovilPayout` for platform → supplier Bs settlement in MVP."** | Docs show `requestPagoMovilPayout` charges the *current Coco user* in USD for customer → merchant checkout, not platform treasury disbursement, and has no final status API/webhook. | **Supplier payout is `BLOCKED / UNVERIFIED`** pending founder confirmation of a business/platform payout API. Customer checkout inside Fiapact is the primary MVP rail. |
+| R-4 | **"Mark a Pago Móvil payment `settled` when `requestPagoMovilPayout` resolves."** | SDK resolves only `status: "processing"` (`transactionId`, `txHash`, `escrowOrderId`, `amounts`, `rate`, `reference`) with no documented finality query or webhook. Marking it `settled` fabricates finality. | **Model `processing` → `reconciliation_required` explicitly.** Never show final `"Pagado"`/`"Liquidado"` without verified external reconciliation (or explicit `SIMULADO` pilot badge). |
+| R-5 | **"Use `batchTransactions` to atomically settle Coco and Solana together."** | `batchTransactions` is strictly EVM-only; it cannot execute or prove Solana Anchor instructions (`repay_split`, `record_sku_sale`, `daily_close`). | **Two-domain PaymentIntent correlation only.** Omit `batchTransactions` in MVP; never claim cross-chain atomicity. |
+| R-6 | **"Trust Coco `getUserInfo` / `signMessage` as Fiapact KYC or smart-account proof."** | `signMessage` uses the owner EOA (not the ERC-4337 smart account), verified vs. self-reported fields are distinct, and KYC reuse terms are unverified (`docs/onboarding-funder.md:145-146`). | **Keep Fiapact KYC/KYB independent.** Never accept self-reported Coco fields as verified identity or EOA signatures as smart-account custody proof. |
+| R-7 | **"Store beneficiary PII on Solana or put `wallet`/`banco`/`USDT` in borrower UI."** | Violates `docs/data-model.md` §1 (zero PII on chain) and breaks `apps/web/scripts/check-copy.mjs` (bans `wallet`, `billetera`, `transaction`, `tx`, `hash`, `USDT`, `banco`, `bank`, base58-like tokens). | **Zero Pago Móvil PII on Solana; isolate SDK mapping inside `lib/rails/coco/bridge.ts`** so UI copy & borrower files stay 100% copy-gate clean. |
 
 ---
 
-## 3. Safest Hackathon Architecture (Two-Spine Separation)
+## 3. Target Architecture (Fiapact-First Standalone Web + Two-Spine Separation)
 
 ```mermaid
 flowchart TB
-  subgraph USERS["Distribution & Browser Surfaces (apps/web — Single Next.js App)"]
-    BROWSER["Standard Browser (Desktop / Mobile / Judges)\n/borrower/* · /funder · /pact/[id] · /supplier · /officer · /audit"]
-    COCO_VIEW["Coco Wallet WebView Surface\n/coco/* (mobile-first, zero crypto jargon, NO_BRIDGE-safe)"]
+  subgraph FIAPACT_WEB["apps/web — Single Fiapact-First Next.js App (NO redirect to Coco Wallet)"]
+    PRIMARY["Primary User-Facing Fiapact Flows\n/borrower/checkout (PRIMARY Coco rail: customer checkout)\n/borrower/daily-close · /borrower/* · /funder · /pact/[id] · /supplier · /officer · /audit"]
+    HARNESS["Internal Test Harness ONLY (non-primary)\n/coco/* (bridge probe, NO_BRIDGE harness, simulated rail diagnostics)"]
+    MODAL["Optional Momentary Coco Popup / Modal\n(ONLY if future post-GO live web rail requires it; >=44px targets)"]
   end
 
-  subgraph ADAPTERS["Strict Adapter Seams (apps/web/lib/*)"]
-    CHAIN_ADAPTER["ChainAdapter (existing)\nFixtureAdapter | LiveAdapter\n(localnet / devnet ONLY — mainnet rejected in cluster.ts)"]
-    COCO_ADAPTER["CocoRailAdapter (new — fail-closed)\nSimulatedCocoRailAdapter (default)\nBridgeReadonlyAdapter (post-GO probe)\nLiveMainnetAdapter (HARD-BLOCKED in pilot)"]
+  subgraph ADAPTERS["Strict Fail-Closed Adapter Seams (apps/web/lib/*)"]
+    CHAIN["ChainAdapter (existing)\nlocalnet / devnet ONLY (mainnet rejected in cluster.ts)"]
+    COCO_ADAPTER["CocoRailAdapter (fail-closed)\nSimulatedCocoRailAdapter (default)\nBridgeReadonlyAdapter (post-GO probe)\nLiveMainnetAdapter (HARD-BLOCKED in pilot)"]
   end
 
   subgraph SOLANA["Spine 1 — Authoritative Custody, Credit & Audit (Solana Localnet / Devnet)"]
-    ANCHOR["Fiapact Anchor Program\nPact · PactEscrow · PurchaseOrder · OrderVault\nSaleReceipt · DailyClose · InventoryPosition · RestockPolicy"]
-    AUDIT["Public /audit Replayer\nRebuilds & verifies every state change from Solana signatures"]
+    ANCHOR["Fiapact Anchor Program (ZERO MVP changes)\nPact · PactEscrow · PurchaseOrder · OrderVault · SaleReceipt · DailyClose"]
+    AUDIT["Public /audit Verifier"]
   end
 
-  subgraph COCO["Spine 2 — Edge Venezuelan Payment Rail (Coco / Polygon ERC-4337 — NEVER Custody)"]
-    BRIDGE["@cocowallet/miniapp-sdk\nrequestPagoMovilPayout · recordTransaction · requiredFunds\n(Returns NO_BRIDGE outside Coco WebView)"]
-    PM["Venezuelan Pago Móvil (Bs)\nEscrowed USD→Bs payout hop ONLY"]
+  subgraph EDGE["Spine 2 — Edge Venezuelan Payment Rail (Coco EVM — NEVER Custody)"]
+    SDK["@cocowallet/miniapp-sdk >= 0.4.2 (or future web checkout)\nrequestPagoMovilPayout -> status: processing\nrecordTransaction · requiredFunds (Polygon 137 / Base 8453 UNRESOLVED)"]
   end
 
   subgraph OFFCHAIN["Off-Chain Private Boundary (Never on Solana)"]
-    INTENTS[("PaymentIntent Store\n(in-memory in pilot; encrypted DB in prod)\nIdempotency keys · Masked beneficiary refs")]
+    INTENTS[("PaymentIntent Store\nprocessing + reconciliation_required · idempotencyKey · masked beneficiary")]
   end
 
-  BROWSER --> CHAIN_ADAPTER
-  COCO_VIEW --> CHAIN_ADAPTER
-  COCO_VIEW --> COCO_ADAPTER
-  BROWSER -. "labelled simulated preview" .-> COCO_ADAPTER
+  PRIMARY --> CHAIN
+  PRIMARY --> COCO_ADAPTER
+  PRIMARY -. "future live only, if needed" .-> MODAL
+  HARNESS --> COCO_ADAPTER
 
-  CHAIN_ADAPTER <--> ANCHOR
+  CHAIN <--> ANCHOR
   ANCHOR --> AUDIT
 
   COCO_ADAPTER --> INTENTS
-  COCO_ADAPTER -. "FEATURE-FLAGGED / BLOCKED IN PILOT" .-> BRIDGE
-  BRIDGE -. "post-GO live only" .-> PM
+  COCO_ADAPTER -. "FEATURE-FLAGGED / BLOCKED IN PILOT" .-> SDK
 ```
 
-### 3.1 Non-Negotiable Invariants
+### 3.1 Surface Placement & Packaging Rules
 
-1. **Solana owns truth for money custody and credit state.** A `PurchaseOrder` is paid **only** when Solana `confirm_delivery` (or timeout/arbitration) emits `OrderReleased`. A `Pact` is funded **only** when Solana `fund_pact + escrow_order` settles. No Coco callback can mutate Solana state without an authorized Solana transaction.
-2. **No program bloat in the hackathon.** `specs/005-implementation-refutation.md` (F-13) documented that `target/deploy/fiapact.so` is already `751,808` bytes. This integration requires **zero changes to `programs/fiapact`** for the hackathon. Solana-to-Coco correlation lives off-chain in `PaymentIntent` referencing Solana PDAs and transaction signatures.
-3. **Fail-closed rail mode (`NEXT_PUBLIC_COCO_RAIL_MODE`).** Mirroring `apps/web/lib/chain/cluster.ts`, the rail mode defaults to `"simulated"`. Allowed values in the pilot codebase are `"off" | "simulated" | "bridge-readonly"`. Any `"live"` or `"mainnet"` value is **ignored and downgraded to `"simulated"` with a visible warning** until Rafael grants explicit GO and a dedicated release unlocks the live adapter.
-4. **Honest provenance everywhere.** Every simulated Pago Móvil payout or Coco activity annotation renders `MODO PILOTO · PAGO MÓVIL SIMULADO` and never displays `"Enviado"` or `"Pagado"` without an unmistakable simulation badge (aligning with `specs/006-demo-implementation-review.md` C1).
-
----
-
-## 4. Packaging Decision: `/coco/*` Inside `apps/web` vs. New `apps/coco`
-
-| Criterion | Embed `/coco/*` in `apps/web` **(CHOSEN)** | Separate `apps/coco` Next.js App |
-| --- | --- | --- |
-| Build & install overhead | **Zero new app**; reuses `apps/web` (`next@16.4.6`, `pnpm-workspace.yaml`) | Adds second Next.js workspace, config, CSS, and build pipeline |
-| Code reuse | Direct reuse of `ChainAdapter`, `borrower-copy.ts`, `format.ts`, and `check-copy.mjs` | Must extract shared UI/chain modules first or duplicate them |
-| Judge & demo resilience | Same `localhost:3000` / single deploy serves `/audit`, `/funder`, `/borrower/*`, and `/coco/*` | Requires running/deploying two apps during a 3-minute demo |
-| Isolation from ops routes | Dedicated `apps/web/app/coco/layout.tsx` (mobile WebView chrome, zero ops nav, zero jargon) | Full process isolation |
-| Extraction risk | Low — if `lib/rails/coco/*` has zero coupling to `OpsShell`, extracting a thin wrapper later is a small follow-up slice | Upfront cost before knowing Coco's real manifest/version requirements |
-
-### When to Revisit and Extract `apps/coco` (Post-GO Trigger Only)
-
-After Rafael authenticates Coco (`https://mcp.cocowallet.app/mcp`) and inspects official Mini App requirements, extract a thin `apps/coco` shell **only if** at least one of these verified blockers appears:
-1. `@cocowallet/miniapp-sdk` is incompatible with `next@16.4.6` / `react@19.2.9` and requires pinning Next 14/15.
-2. Coco's Mini App platform requires the Mini App entry point to live at root `/` on a dedicated origin with WebView-only CSP/manifest headers that conflict with `apps/web`.
-3. Coco's connector requires deploying a standalone repository/directory root.
+1. **No `apps/coco` app; no Coco app-store/catalog deployment.** Everything lives in `apps/web`.
+2. **Primary UX lives inside existing Fiapact routes** — starting with **`/borrower/checkout`** (embedded Pago Móvil / Coco checkout flow styled as Fiapact first).
+3. **`/coco/*` is strictly an internal test harness** for verifying `NO_BRIDGE` behavior, fail-closed config, and rail diagnostics — never linked as a separate user product or demo destination.
+4. **Momentary popup/modal compatibility:** Standalone Fiapact retains Fiapact's visual identity. If a future post-GO live integration requires a momentary Coco-branded modal/popup (or embedded WebView fallback), isolate that modal with ≥44px touch targets and visually compatible dark/surface tokens (`#181818` / `#00AF71` compatibility without leaking into Fiapact's main palette).
+5. **No program changes:** `programs/fiapact` stays untouched in MVP (`specs/005` F-13 already flagged `751,808` bytes).
 
 ---
 
-## 5. What Can Be Built Now vs. Feature-Flagged / Simulated
+## 4. Reprioritized Role Flows (All Fictional Pilot Personas — Test Data Only)
 
-| Capability | Build Now (Zero Credentials) | Feature-Flagged / Simulated (Post-GO) |
-| --- | --- | --- |
-| `CocoRailAdapter` contract + `SimulatedCocoRailAdapter` | **YES** (`apps/web/lib/rails/coco/adapter.ts`) | Live adapter stubbed to throw `MainnetBlockedError` |
-| WebView bridge detector (`available` / `no_bridge` / `disabled`) | **YES** (pure feature check, SSR-safe, never crashes) | Real `@cocowallet/miniapp-sdk` handshake inside Coco WebView |
-| `PaymentIntent` types, state machine, idempotency key helper | **YES** (`apps/web/lib/rails/coco/intents.ts`, unit-tested) | Persistent encrypted backend DB + webhook/poller reconciliation |
-| Venezuelan Pago Móvil beneficiary validator + PII masker | **YES** (format validation, masking, log-scrubber tests) | Binding verified beneficiary profile to KYB-attested supplier DB |
-| `/coco/*` mobile WebView routes inside `apps/web` | **YES** (`/coco`, `/coco/checkout`, `/coco/daily-close`, `/coco/supplier-payout`) | Hosting/registering URL in Coco Mini App directory |
-| `requestPagoMovilPayout` UX & simulated receipt | **YES** (simulated intent + clear `SIMULADO` pill, zero real money) | Live Polygon ERC-4337 payout delivering real Bs |
-| `recordTransaction` activity preview | **YES** (simulated non-PII payload preview & unit tests) | Writing real annotations into Coco Wallet activity feed |
-| `requiredFunds` auto-swap UX disclosure | **YES** (modeled in intent contract; hidden from pilot borrower jargon) | Live Polygon token swap via Coco paymaster |
-| Copy gate & `NO_BRIDGE` test suite | **YES** (`check-copy.mjs` extended + Node unit tests) | Real-device Android/iOS WebView E2E inside Coco Wallet |
-| `@cocowallet/miniapp-sdk` install & `mcp.cocowallet.app/mcp` calls | **NO** — blocked until dependency-pin GO + Rafael login | Unlocked after Rafael authenticates Coco & approves pin |
+All personas (**Carmen**, **Yusmary**, **Andreína**, **Distribuidora Aurora**, **Luis**) are **fictional pilot personas with test data** (`AGENTS.md` Rule 5).
 
----
+### 4.1 Primary MVP Coco Rail — Customer Checkout Inside Fiapact (`/borrower/checkout`)
 
-## 6. Exact Role Flows (All Fictional Pilot Personas — Test Data Only)
+**Why this is Primary:** `requestPagoMovilPayout` is documented as a **customer → merchant** Pago Móvil checkout flow (charging the current Coco user in USD and delivering Bs to the merchant's beneficiary details). Embedding it inside Carmen's existing `/borrower/checkout` screen aligns with both Coco's actual primitive and Rafael's Fiapact-first UX constraint.
 
-All personas below (**Carmen**, **Yusmary**, **Andreína**, **Distribuidora Aurora**, **Luis**) are **fictional pilot personas with test data**, never real people, stores, or customers (`AGENTS.md` Rule 5).
+1. **Counter checkout inside `/borrower/checkout`:** Carmen selects the SKU (`FRS-IP13-SIL`, fixture test data) and quantity. Alongside standard QR / cash declaration, the Fiapact-styled checkout offers **"Cobrar con Pago Móvil vía Coco (piloto simulado)"**.
+2. **Beneficiary & opaque reference (off-chain only):** Carmen's registered merchant Pago Móvil destination is shown masked (`0412-***-0000 · J-0000****-0 · Entidad 0102`, fictional test data) with an opaque non-PII reference (`FP-SALE-1042-1`).
+3. **Rail execution & honest non-final state:**
+   - **Pilot (`simulated`, default):** Creates a `PaymentIntent` (`kind: "customer_checkout_pm"`) and transitions `draft → quoted → simulated_processing` (with explicit user/operator step to mark `simulated_reconciled`), displaying `MODO PILOTO · PAGO MÓVIL SIMULADO` and simulated `transactionId` / `escrowOrderId` / indicative rate preview. It never claims real Bs moved.
+   - **Future post-GO (`live`, only if Coco supports standalone web popup/hosted checkout without WebView redirect):** Invokes Coco checkout (`requestPagoMovilPayout` / hosted checkout), captures the returned `status: "processing"` payload (`transactionId`, `txHash`, `escrowOrderId`, `amounts`, `rate`, `reference`), records `reconciliation_required`, and optionally calls `recordTransaction` with non-PII note `"Fiapact · Compra comercio"` — never claiming Bs finality until verified externally.
+4. **Solana repayment linkage (two-domain, never atomic via EVM batch):** In the pilot, Carmen's checkout triggers the labelled Solana demo action (`record_offchain_sale` + Caracas `daily_close`, or simulated `repay_split` + `record_sku_sale` on verified QR sales) independently of EVM `batchTransactions`. Solana remains the sole record of Pact repayment progress.
+5. **Hard AML rule preserved:** Pact credit funds **never** route to Carmen's Pago Móvil. Only customer-paid sales enter here.
+6. **Andreína (`Individual`):** Remains strictly screen-only (`SOLO PANTALLA · HOJA DE RUTA`) with zero live or simulated Coco checkout actions.
 
-### 6.1 Supplier Flow — Distribuidora Aurora (Primary Pago Móvil Payout Use Case)
+### 4.2 Secondary (Simulated Only) — Borrower Daily Close (`/borrower/daily-close`) & Funder Entry (`/funder`)
 
-**Why this is the cleanest, safest Pago Móvil leg:** Fiapact's Solana program already guarantees that funds reach Aurora **only** after Carmen confirms delivery (`confirm_delivery` → `OrderState::Released`). Converting Aurora's released settlement to bolívares via Pago Móvil never violates the purpose-bound credit invariant.
+- **Borrower daily close (`borrower_daily_close`):** Remains a secondary simulated rail option inside `/borrower/daily-close` (USD balance / `requiredFunds` auto-swap in future live mode → licensed partner settlement onto Solana `daily_close`). Never redirects out of Fiapact.
+- **Funder funding entry (`funder_funding_ramp`):** Desktop `/funder` + `/pact/[pactId]` remains primary on Solana localnet/devnet (`fundAndEscrow`). Any future Coco USD funding entry is optional, simulated in pilot, and gated behind licensed cross-chain treasury settlement (Polygon/Base → Solana `PactEscrow`).
 
-1. **Solana precondition (mandatory gate):** `PurchaseOrder` (`PO-1042-1`, `US$80.00` devnet test USDC) reaches `OrderState::Released` on Solana (`OrderReleased` event verifiable on `/audit`). If `order.state !== "Released"`, the Coco payout button is **disabled** and the adapter rejects with `SOLANA_NOT_RELEASED`.
-2. **Initiate Bs payout (`/supplier` or `/coco/supplier-payout`):** Aurora clicks **"Pasar liquidación a bolívares (Pago Móvil vía Coco)"**.
-3. **Beneficiary verification (off-chain only):** Aurora confirms her pre-registered KYB-linked Pago Móvil destination (masked display: `0412-***-0000 · J-0000****-0 · Entidad 0102`, fictional test data). Arbitrary unverified beneficiary override is blocked in production (`[policy: KYB-bound beneficiary only]`).
-4. **Intent creation & idempotency:** Fiapact creates `PaymentIntent` (`kind: "supplier_payout_bs"`, `idempotencyKey = sha256("coco:supplier_payout_bs:" + orderAccountRef + ":0")`, `amountUsdBaseUnits: "80000000"`, `reference: "FP-PO1042-1"` — opaque, zero PII).
-5. **Rail execution:**
-   - **Pilot (`simulated`):** `SimulatedCocoRailAdapter` transitions `draft → quoted → simulated_settled` after explicit user confirmation, showing `MODO PILOTO · PAGO MÓVIL SIMULADO` and an indicative Bs preview explicitly labelled **"Tasa referencial de prueba — no vinculante"** (no invented market figure; rate comes from test fixture or `TBD`).
-   - **Future post-GO (`live-mainnet`, behind licensed partner):** Invokes `requestPagoMovilPayout({ amountUsd, beneficiary, reference })` (using Coco's payout escrow for the USD→Bs leg only) and then `recordTransaction` with non-PII annotation `"Fiapact · Liquidación pedido PO-1042-1"`.
-6. **Audit separation:** `/audit` continues verifying Solana escrow release independently. The supplier view displays the Coco payout receipt strictly as an **off-chain edge-rail receipt** linked to the Solana release signature.
+### 4.3 Demoted to `BLOCKED / UNVERIFIED` — Supplier Bs Payout (`supplier_payout_bs`)
 
-### 6.2 Borrower Flow — Carmen (Merchant) & Yusmary (Entrepreneur)
-
-> **Hard AML & Compliance Guardrail:** Borrowers **NEVER** receive Pact credit funds via `requestPagoMovilPayout`. Pact funds move strictly into Solana `order-vault` and out only to a KYB-verified supplier (`docs/compliance.md` §2 #3, #9, §11.2).
-
-1. **Distribution surface (`/coco`):** Carmen opens Fiapact inside Coco on Android. She sees the same calm, jargon-free Venezuelan Spanish experience as `/borrower/*` (`Nivel 1 · Tope US$100`, catalog, active Pact status, checkout, daily close, restock kill switch).
-2. **Customer QR sale (`/coco/checkout`, Rail A):**
-   - Customer pays for SKU `FRS-IP13-SIL`. In future live Coco mode, customer USD payment can use `requiredFunds` auto-swap under the hood without exposing token/chain jargon to Carmen.
-   - In the hackathon pilot: remains explicitly simulated on screen (`Pago simulado · datos de prueba`), mapping to Solana `repay_split` + `record_sku_sale`, plus a simulated `recordTransaction` activity preview (`"Fiapact · Venta y abono a tu Pact"`).
-3. **Daily Close settlement (`/coco/daily-close`, Rail B):**
-   - Carmen recorded daytime Pago Móvil / cash sales in Bs (`record_offchain_sale`). At Caracas business date (`yyyymmdd`) close, she owes `pending_funder_amount + pending_fee_amount` (e.g., `US$5.60` fixture test data).
-   - She taps **"Cerrar el día con Coco"** (`kind: "borrower_daily_close"`).
-   - **Pilot (`simulated`):** Creates a simulated `PaymentIntent`, shows `MODO PILOTO · SIMULADO`, and maps to Solana `daily_close`.
-   - **Future post-GO (`live-mainnet`, behind licensed partner):** Charges Carmen's USD balance (with `requiredFunds` auto-swap if needed), annotates via `recordTransaction`, and triggers licensed-partner settlement onto Solana `daily_close`.
-4. **Restock Reserve deposit (`/borrower/restock` or `/coco/restock`):** Strictly Carmen's own sales money (`Tu propio dinero de ventas; nunca dinero del fondeador`), simulated in pilot, never touching a funder's line.
-5. **Andreína (`Individual`):** Remains **strictly screen-only** (`SOLO PANTALLA · HOJA DE RUTA — REQUIERE REVISIÓN LEGAL`) on `/coco` as well. Zero Coco intents, zero Solana actions.
-
-### 6.3 Funder Flow — Luis (Optional Coco Entry Ramp; Desktop `/funder` Remains Primary)
-
-1. **Hackathon primary path (unchanged):** Luis uses `/login` + `/funder` + `/pact/[pactId]` on desktop browser (Solana localnet/devnet `fundAndEscrow`). Judges never need Coco Wallet installed to verify the full Fiapact demo.
-2. **Optional Coco USD entry ramp (simulated in pilot, post-GO roadmap):**
-   - If Luis opens a named Pact card from Coco (`kind: "funder_funding_ramp"`), he reviews the exact SKU line, supplier KYB status, and custody rule (zero pool, zero yield/return language).
-   - **Pilot (`simulated`):** Explicitly explains that Coco runs on Polygon while the pilot Pact custody runs on Solana devnet; marks the funding intent `simulated_settled` without moving real funds.
-   - **Future post-GO (`live-mainnet`, behind licensed partner):** Luis's Polygon USD leg (optionally using `requiredFunds` auto-swap) settles to a licensed settlement partner, which funds the Solana `PactEscrow` via `fundAndEscrow` and records `recordTransaction` (`"Fiapact · Fondeo Pact #1042 — Distribuidora Aurora"`). `Pact` never leaves `Listed` until the Solana transaction confirms.
+- **Status:** **DEMOTED — BLOCKED / UNVERIFIED for live execution.**
+- **Reason:** Coco documentation positions `requestPagoMovilPayout` as an end-user customer → merchant checkout (charging the logged-in Coco user), **not** a platform/business disbursement API. Using it to settle Distribuidora Aurora after Solana `OrderState::Released` cannot be assumed to exist or be permitted by Coco.
+- **Pilot posture:** Do not showcase supplier Bs payout as a primary live Coco capability. If retained as a disabled/labelled roadmap card on `/supplier` or in the `/coco` internal harness, it must:
+  1. Display **"Bloqueado · Pendiente de confirmación de mecanismo empresarial con Coco"**,
+  2. Enforce `SOLANA_NOT_RELEASED` whenever `order.state !== "Released"`, and
+  3. Remain non-executable in live mode until Founder Blocker **Q-1** (§11) is resolved.
 
 ---
 
-## 7. Data Model & `PaymentIntent` State Machine
+## 5. Data Model & `PaymentIntent` State Machine (No Fake Finality)
 
-### 7.1 Strict On-Chain vs. Off-Chain Boundary
-
-| Storage Layer | What Lives There | Explicitly Forbidden |
-| --- | --- | --- |
-| **Solana Anchor Program (public, permanent)** | Existing PDAs only (`Pact`, `PurchaseOrder`, `OrderVault`, `SaleReceipt`, `DailyClose`, etc.) — **zero schema changes in MVP** | Phone numbers, cédulas, RIFs, bank/institution codes, Polygon `0x` addresses, Coco user IDs, Bs rates |
-| **Off-Chain `PaymentIntent` Store (private, deletable)** | `intentId`, `idempotencyKey`, `kind`, `mode`, `simulated`, `state`, `amountUsdBaseUnits`, `solanaPdaRef`, `solanaTxSig`, `cocoRef`, `maskedBeneficiary`, `beneficiaryHash` (salted), `caracasDate`, `createdAtUnix`, `updatedAtUnix`, `errorCode` | Raw unmasked PII in logs, raw Coco auth tokens, private keys, seed phrases |
-| **Browser Client State (ephemeral)** | In-flight form inputs cleared immediately on submit/unmount; masked display strings only | Persisting phone/cédula/RIF in `localStorage`, `sessionStorage`, URL query params, or analytics |
-
-### 7.2 `PaymentIntent` TypeScript Contract (`apps/web/lib/rails/coco/types.ts`)
+### 5.1 Honest `processing` + Reconciliation Contract (`apps/web/lib/rails/coco/types.ts`)
 
 ```ts
 export type CocoRailMode = "off" | "simulated" | "bridge-readonly"; // "live-mainnet" unrepresentable in pilot build
@@ -199,240 +142,205 @@ export type CocoRailMode = "off" | "simulated" | "bridge-readonly"; // "live-mai
 export type CocoBridgeStatus = "available" | "no_bridge" | "disabled";
 
 export type PaymentIntentKind =
-  | "supplier_payout_bs"   // MVP primary: released Solana order -> Bs Pago Movil
-  | "borrower_daily_close" // Rail B Caracas daily close settlement
-  | "borrower_qr_sale"     // Rail A counter/QR sale split
-  | "funder_funding_ramp"; // Optional named-Pact funding entry
+  | "customer_checkout_pm" // PRIMARY MVP rail: customer -> merchant checkout inside /borrower/checkout
+  | "borrower_daily_close" // Secondary (simulated): Caracas daily close settlement
+  | "funder_funding_ramp"  // Secondary (simulated): optional named-Pact USD entry
+  | "supplier_payout_bs";  // DEMOTED: BLOCKED / UNVERIFIED pending Coco business payout confirmation
 
 export type PaymentIntentState =
   | "draft"
   | "quoted"
-  | "awaiting_bridge_approval"
+  | "awaiting_coco_approval"
   | "submitted_to_coco"
-  | "coco_escrowed"
-  | "settled"
-  | "simulated_settled"
+  | "processing"              // Honest SDK resolution: requestPagoMovilPayout returns status: "processing" ONLY
+  | "reconciliation_required" // Mandatory state awaiting external proof / officer check / future webhook
+  | "settled"                 // ONLY after external verified reconciliation (never set directly from SDK response)
+  | "simulated_processing"    // Pilot mirror of SDK status: "processing"
+  | "simulated_reconciled"    // Pilot demo completion after explicit operator/UI confirmation
   | "no_bridge_blocked"
   | "rejected_by_user"
   | "quote_expired"
-  | "coco_escrow_refunded"
+  | "refunded_verified"       // Only after verified refund/escrow reversal
   | "failed_retryable"
   | "failed_terminal"
-  | "reconciliation_mismatch";
+  | "blocked_unverified";     // Enforced for demoted flows (e.g., live supplier_payout_bs)
 
-export type MaskedBeneficiary = {
-  /** Masked phone e.g. "0412-***-0000" (never raw phone in persisted UI view). */
-  phoneMasked: string;
-  /** Masked ID e.g. "J-0000****-0" (never raw cedula/RIF in persisted UI view). */
-  documentMasked: string;
-  /** 4-digit SUDEBAN entity code e.g. "0102" (use "institutionCode", not "bank"). */
-  institutionCode: string;
-  /** Salted SHA-256 hash of canonical beneficiary tuple for off-chain dedup only. */
-  beneficiaryHashHex: string;
-};
-
-export type PaymentIntent = {
-  intentId: string;
-  /** sha256(rail + kind + solanaRef + legIndex) — prevents double payouts on retries. */
-  idempotencyKey: string;
-  kind: PaymentIntentKind;
-  mode: CocoRailMode;
-  /** Always true in pilot builds; UI must render a simulation badge whenever true. */
-  simulated: boolean;
-  state: PaymentIntentState;
-  /** Integer USDC base units (6 decimals) as decimal string — never float math. */
+/** Exact fields returned when requestPagoMovilPayout resolves with status: "processing". */
+export type CocoProcessingReceipt = {
+  status: "processing";
+  transactionId: string;
+  txHash: string;
+  escrowOrderId: string;
   amountUsdBaseUnits: string;
-  /** Indicative Bs minor units (2 decimals) or null when no quote is active. */
-  indicativeBsMinorUnits: string | null;
-  /** Explicit provenance: e.g. "fixture_indicative" | "coco_quote" | "unavailable". */
-  fxQuoteSource: "fixture_indicative" | "coco_quote" | "unavailable";
-  quoteExpiresAtUnix: number | null;
-  /** Non-PII opaque reference passed to Coco (e.g. "FP-PO1042-1"). */
-  opaqueReference: string;
-  /** Authoritative Solana correlation (order PDA / pact PDA + tx signature). */
-  solanaEntityRef: string;
-  solanaTxSig: string | null;
-  /** Edge-rail receipt ID returned by Coco (or "sim-coco-..." when simulated). */
-  cocoPayoutRef: string | null;
-  cocoAnnotationRef: string | null;
-  beneficiary: MaskedBeneficiary | null;
-  /** America/Caracas business date yyyymmdd (UTC-4, no DST). */
-  caracasDate: string;
-  createdAtUnix: number;
-  updatedAtUnix: number;
-  errorCode: CocoErrorCode | null;
+  amountBsMinorUnits: string;
+  rate: string;
+  reference: string;
+  /** Always false until an external status API, webhook, or human reconciliation confirms Bs delivery. */
+  finalityVerified: false;
 };
 ```
 
-### 7.3 State Machine Transitions
+*Wire-mapping note for `check-copy.mjs`:* Internal domain types use `institutionCode` / `institutionName` (never `"bank"`/`"banco"` in UI or domain modules). Only the isolated wire-mapper in `apps/web/lib/rails/coco/bridge.ts` translates `institutionCode` / `institutionName` to Coco SDK payload keys (`bankCode` / `bankName`) when calling `requestPagoMovilPayout`, and `txHash` / `transactionId` never render on borrower-facing views.
+
+### 5.2 State Machine Transitions
 
 ```mermaid
 stateDiagram-v2
   [*] --> draft
+  draft --> blocked_unverified: kind == supplier_payout_bs (live blocked)
   draft --> quoted: fetch_indicative_quote
   draft --> no_bridge_blocked: bridge == NO_BRIDGE (non-simulated)
+
   quoted --> quote_expired: now > quoteExpiresAtUnix
-  quote_expired --> quoted: refresh_quote (new quote, same idempotencyKey)
+  quote_expired --> quoted: refresh_quote (same idempotencyKey)
 
-  quoted --> simulated_settled: mode == simulated (explicit user confirm)
-  quoted --> awaiting_bridge_approval: mode == live (post-GO only)
+  quoted --> simulated_processing: mode == simulated (explicit user confirm)
+  simulated_processing --> simulated_reconciled: explicit pilot reconciliation step
 
-  awaiting_bridge_approval --> rejected_by_user: user cancels in Coco WebView
-  awaiting_bridge_approval --> submitted_to_coco: Coco signs ERC-4337 userOp
-  awaiting_bridge_approval --> failed_retryable: paymaster / transient RPC failure
+  quoted --> awaiting_coco_approval: mode == live (post-GO only)
+  awaiting_coco_approval --> rejected_by_user: user cancels
+  awaiting_coco_approval --> failed_retryable: paymaster / transient failure
+  awaiting_coco_approval --> submitted_to_coco: user approves in Coco
 
-  submitted_to_coco --> coco_escrowed: Coco locks USD in payout escrow
-  submitted_to_coco --> reconciliation_mismatch: network drop / uncertain outcome
+  submitted_to_coco --> processing: SDK resolves status == "processing" (transactionId/txHash/escrowOrderId)
+  submitted_to_coco --> reconciliation_required: network drop / uncertain outcome
 
-  coco_escrowed --> settled: Pago Movil confirmed + recordTransaction
-  coco_escrowed --> coco_escrow_refunded: Pago Movil rejected / timeout (USD returned)
-  coco_escrowed --> reconciliation_mismatch: status divergence vs Solana
+  processing --> reconciliation_required: no documented final status query or webhook
+  reconciliation_required --> settled: verified external confirmation / officer reconciliation
+  reconciliation_required --> refunded_verified: verified Coco escrow refund
+  reconciliation_required --> failed_terminal: verified terminal failure / write-off
 
-  failed_retryable --> awaiting_bridge_approval: explicit retry (same idempotencyKey)
-  reconciliation_mismatch --> settled: human officer reconciliation
-  reconciliation_mismatch --> failed_terminal: human officer write-off / refund verified
+  failed_retryable --> awaiting_coco_approval: explicit retry (same idempotencyKey)
 ```
 
-**Critical safety rule on `NETWORK_UNCERTAIN`:** Once an intent enters `submitted_to_coco`, a dropped connection (common on Venezuelan mobile networks) **MUST NOT** automatically re-call `requestPagoMovilPayout`. The intent moves to `reconciliation_mismatch` and requires querying Coco status by `idempotencyKey` / `opaqueReference` (or human officer confirmation) before any new payout attempt.
+**Binding finality rule:** No adapter or UI action may transition `submitted_to_coco → settled` or `processing → settled` directly from the `requestPagoMovilPayout` promise resolution. Every live invocation terminates in `processing` → `reconciliation_required` until an external confirmation path (verified status API, signed webhook, or human officer check) exists.
 
 ---
 
-## 8. Honest Copy in Venezuelan Spanish & `check-copy.mjs` Reconciliation
+## 6. What Can Be Built Now vs. Blocked / Feature-Flagged
 
-### 8.1 Repo-Specific Copy-Gate Collisions Caught in Static Audit
-
-Inspecting `apps/web/scripts/check-copy.mjs` (lines 60–98) reveals **three exact lexical collisions** that naive Coco code will break:
-
-| Term in Coco Docs | `check-copy.mjs` Rule Triggered | Required Resolution in `apps/web` |
+| Capability | Build Now (Zero Credentials, Inside `apps/web`) | Feature-Flagged / Blocked (Post-GO & Founder Answers) |
 | --- | --- | --- |
-| `"Coco Wallet"`, `"wallet"`, `"billetera"`, `"transaction"`, `"transacción"`, `"tx"`, `"hash"`, `"on-chain"` | `BORROWER_JARGON` (blocks borrower surfaces) | In `/coco/*`, `/borrower/*`, and `lib/rails/coco/copy.ts`: write **`"Coco"`** or **`"tu cuenta en Coco"`** — never `"Coco Wallet"`, `"billetera"`, or `"transacción"`. Keep `@cocowallet/miniapp-sdk` imports and `recordTransaction` identifiers strictly inside `lib/rails/coco/bridge.ts` (outside borrower UI files). |
-| `"banco"`, `"bank"` | `COMPLIANCE_WORDS` (global across `apps/web/app`, `components`, `lib`!) | For Venezuelan Pago Móvil routing codes, use **`"Entidad receptora"`** / **`"Código de entidad (4 dígitos)"`** in UI copy and **`institutionCode`** in TypeScript identifiers. Never write `"banco"` or `"bank"` inside `apps/web`. |
-| `"USDT"` | `COMPLIANCE_WORDS` (global across `apps/web`; `docs/compliance.md` §11.5) | Pilot UI copy says **`"dólares digitales de prueba"`** only — never `"USDT"`. Any future Polygon token symbol mapping (`USDC`/`USDT`) stays out of UI strings and is gated behind post-GO compliance review. |
-| Polygon `0x...` (42-char hex) | Can trip `BASE58` (`[1-9A-HJ-NP-Za-km-z]{32,44}`) on borrower surfaces | Never display ERC-4337 smart-account addresses or tx hashes on `/coco/*` or `/borrower/*`. |
-
-### 8.2 Approved Venezuelan Spanish Copy Table (`lib/rails/coco/copy.ts`)
-
-| Surface / State | Approved Copy (Plain Venezuelan Spanish) | Never Say |
-| --- | --- | --- |
-| Top pilot bar on `/coco/*` | `MODO PILOTO · PAGO MÓVIL SIMULADO · DATOS DE PRUEBA` | `PRODUCCIÓN`, `MAINNET`, `DINERO REAL` |
-| Mandatory footer disclosure | `Los montos de esta pantalla son dólares digitales de prueba. No es dinero real. Personas y negocios ficticios del piloto.` | `Pago garantizado`, `dinero real` |
-| `NO_BRIDGE` outside Coco WebView | `Estás viendo la vista previa fuera de Coco. En el piloto puedes probar el flujo en modo simulado; el cobro o envío real solo funciona dentro de la app de Coco cuando el equipo lo active.` | `Error NO_BRIDGE: ERC-4337 wallet provider missing` |
-| Supplier payout CTA (after Solana release) | `Pasar liquidación a bolívares por Pago Móvil (simulado)` | `Retirar de la blockchain`, `transferir USDT al banco` |
-| Supplier payout blocked (`OrderState !== Released`) | `Todavía no se puede pasar a bolívares: el dinero sigue en custodia del programa hasta que el comercio confirme la entrega.` | `Escrow PDA locked on Solana` |
-| Pago Móvil beneficiary labels | `Teléfono Pago Móvil` · `Cédula o RIF` · `Código de entidad (4 dígitos)` | `Banco` · `Wallet destino` |
-| Indicative Bs quote disclaimer | `Monto referencial en bolívares (solo demostración, no vinculante).` | `Tasa oficial garantizada` |
-| Simulated payout receipt badge | `Simulado en piloto · No se movieron bolívares reales` | `Enviado` / `Pagado` without simulation label |
-| Borrower daily-close CTA | `Cerrar el día desde Coco (simulado)` | `Ejecutar transacción on-chain` |
-| Non-PII `recordTransaction` note (supplier) | `Fiapact · Liquidación pedido {poRef}` | Names, cédulas, phones, or `"rendimiento"` |
-| Non-PII `recordTransaction` note (borrower close) | `Fiapact · Cierre del día {caracasDate}` | `"préstamo personal"`, `"crédito de consumo"` |
-| Non-PII `recordTransaction` note (funder) | `Fiapact · Fondeo Pact {pactRef}` | `"inversión"`, `"rendimiento"`, `"interés garantizado"` |
+| Primary customer checkout rail UI inside `/borrower/checkout` | **YES** (Fiapact-first, simulated `processing` + reconciliation badge, zero redirects) | Live Coco web popup/hosted checkout (blocked on **Q-6**) |
+| `PaymentIntent` state machine with `processing` + `reconciliation_required` | **YES** (`apps/web/lib/rails/coco/`, unit-tested, idempotency keys) | Finality webhook / status poller (blocked on **Q-2**) |
+| `NO_BRIDGE` safe detector + `SimulatedCocoRailAdapter` | **YES** (SSR/browser/CI-safe; fail-closed `NEXT_PUBLIC_COCO_RAIL_MODE`) | Real SDK handshake (`@cocowallet/miniapp-sdk >= 0.4.2`, blocked on **Q-4**) |
+| `/coco/*` internal test harness | **YES** (kept internal/diagnostic only, not primary UX) | **NO Coco catalog publication or Wallet redirect** (out of scope for MVP) |
+| Beneficiary validator, PII masker, wire-mapper boundary | **YES** (validates `phone`, `documentId`, `institutionCode`, `institutionName`; never logs PII) | Real test beneficiary / sandbox validation (blocked on **Q-3**) |
+| Supplier Bs payout (`supplier_payout_bs`) | **Demoted / Blocked card only** (enforces `SOLANA_NOT_RELEASED`, labelled pending Coco business payout) | Live business/platform payout API (blocked on **Q-1**) |
+| Identity / KYC reuse (`getUserInfo`, `signMessage`) | **Not used** (keep Fiapact KYC/KYB independent) | Verified-field reuse & EOA vs. smart-account policy (blocked on **Q-7**) |
 
 ---
 
-## 9. Security & PII Constraints (Venezuelan Beneficiary Data)
+## 7. Honest Copy in Venezuelan Spanish & `check-copy.mjs` Rules
 
-| Field / Surface | Classification | Concrete Guardrails |
+All `apps/web/scripts/check-copy.mjs` constraints remain binding:
+- Zero `wallet`, `billetera`, `transaction`, `transacción`, `tx`, `hash`, `on-chain`, `pda`, `pubkey`, or 32–44 char address tokens on `/borrower/*`, `/coco/*`, `lib/borrower-copy.ts`, `lib/rails/coco/copy.ts`, or `components/action-button.tsx`.
+- Zero `banco`, `bank`, `USDT`, `yield`, `rendimiento`, `inversión`, `garantizado`, `préstamo personal`, or `crédito de consumo` anywhere in `apps/web`.
+
+| Surface / State | Approved Plain Venezuelan Spanish Copy | Never Say |
 | --- | --- | --- |
-| `beneficiary.phone` (Venezuelan mobile `04XX`) | **High PII** | Validate format (`^04\d{9}$` or E.164 `+58...`, exact allowed prefix set confirmed against Coco SDK `[TBD]`); mask immediately to `0412-***-0000` for display; **never** write to Solana, URL params, `localStorage`, `recordTransaction` notes, or logs. Pilot fixtures use obvious dummy values (`0412-000-0000`) labelled fictional. |
-| `beneficiary.documentId` (`V`/`E`/`J`/`G` + digits) | **High PII** | Normalize uppercase + strip separators; mask to `J-0000****-0`; if off-chain correlation is needed, store `sha256(canonical_doc + offchain_salt)` only (`docs/data-model.md` §3). Never on Solana. |
-| `beneficiary.institutionCode` (4-digit SUDEBAN code) | **Sensitive routing metadata** | Validate against 4-digit numeric format (`^\d{4}$`, authoritative entity list `[TBD from Coco SDK]`); keep off-chain only; label as `"Código de entidad"` (never `"banco"` in `apps/web`). |
-| `reference` passed to `requestPagoMovilPayout` | **Opaque non-PII** | Strict regex `^FP-[A-Z0-9-]{4,24}$` (e.g., `FP-PO1042-1`). Reject if it contains spaces, phone patterns, or ID numbers. |
-| `batchTransactions?` parameter | **High privilege / attack surface** | **Omitted (`undefined`) in MVP.** Never accept user-supplied `batchTransactions`. Post-GO use requires an explicit allowlist of audited contract/call targets inside the rail adapter. |
-| Beneficiary hijacking (supplier payout) | **Financial theft risk** | In production, a supplier's Pago Móvil beneficiary must be bound to her KYB-verified profile and require compliance-officer re-approval to change. In pilot simulation, editable only inside the labelled demo fixture form. |
-| Accidental Polygon mainnet / real-money execution | **Severity: Critical (`AGENTS.md` Rule 1)** | Triple lock: (1) `NEXT_PUBLIC_COCO_RAIL_MODE` defaults to `"simulated"`; (2) `"live-mainnet"` is not even a valid enum value in pilot builds; (3) no live `requestPagoMovilPayout` call path is wired before Rafael's explicit written GO. |
-| Untrusted WebView bridge messages | **Spoofing risk** | Never listen to raw `window.addEventListener("message")` for payment confirmations. Use only the official `@cocowallet/miniapp-sdk` client once pinned and audited post-GO. |
-| Secrets & `.env.example` | **Hard rule (`AGENTS.md` Rule 2)** | Any future Coco env vars (`NEXT_PUBLIC_COCO_RAIL_MODE=`, `COCO_MINIAPP_ID=`) stay **empty** in `.env.example`. Never commit OAuth tokens, MCP bearer tokens, or private keys. |
+| Embedded checkout rail pill (`/borrower/checkout`) | `Pago Móvil vía Coco · modo piloto simulado` | `Abrir Coco Wallet`, `Pagar con USDT` |
+| Honest `processing` status (live or simulated) | `En proceso en Coco · Pendiente de confirmación final` | `Pago confirmado al instante` / `Liquidado` (from SDK `processing`) |
+| Simulated pilot receipt badge | `Simulado en piloto · En proceso (no se movieron bolívares reales)` | `Enviado` / `Pagado` without simulation label |
+| `reconciliation_required` notice | `Solicitud recibida por Coco. Falta confirmar la acreditación final en bolívares antes de marcarlo completo.` | `Transacción confirmada en blockchain` |
+| `NO_BRIDGE` outside WebView (internal harness / standalone web) | `Esta pantalla funciona dentro de Fiapact sin abrir otra app. En el piloto puedes probar el flujo simulado.` | `Error NO_BRIDGE: instala Coco Wallet` |
+| Demoted supplier payout card (`/supplier`) | `Pago a proveedores en bolívares vía Coco: bloqueado hasta confirmar soporte empresarial.` | `Retirar liquidación al banco ahora` |
+| Beneficiary input labels | `Teléfono Pago Móvil` · `Cédula o RIF` · `Código de entidad (4 dígitos)` · `Nombre de la entidad` | `Banco` · `Billetera` |
+| Internal `/coco` harness header | `PANEL INTERNO DE PRUEBAS · RIEL COCO (NO ES LA PANTALLA PRINCIPAL)` | `App oficial en Coco` |
 
 ---
 
-## 10. Error States & Deterministic Recovery
+## 8. Security, Identity & PII Constraints
 
-| Error Code | Trigger | State Transition | Plain Venezuelan Spanish Copy | Recovery / Retry Rule |
+1. **Zero Pago Móvil PII on Solana:** `phone`, `documentId`, `institutionCode`/`bankCode`, and `institutionName`/`bankName` never touch Solana accounts, URL params, `localStorage`, error logs, or `recordTransaction` notes. Display masked only (`0412-***-0000`, `J-0000****-0`); correlate off-chain via salted SHA-256 hash (`docs/data-model.md` §3).
+2. **Opaque reference only:** `reference` matches `^FP-[A-Z0-9-]{4,24}$` (zero names, phones, or document IDs).
+3. **`batchTransactions` disabled in MVP:** Omitted (`undefined`). EVM-only batches cannot prove Solana state and must never accept caller-supplied targets.
+4. **Identity discipline (`getUserInfo` / `getAddress` / `signMessage`):**
+   - Never treat self-reported Coco profile fields as verified KYC/KYB; only explicitly flagged verified fields could ever be considered, and only after legal/terms review.
+   - Never treat `signMessage` (owner EOA signature) as smart-account execution authority or Solana custody proof.
+5. **No blind retries after `submitted_to_coco` / `processing`:** Because Coco provides no documented final status query or webhook and idempotency guarantees are unverified (**Q-2**), any uncertain outcome transitions to `reconciliation_required` and blocks automatic re-invocation.
+6. **Triple mainnet/real-funds lock (`AGENTS.md` Rule 1 & Rule 2):** Default `NEXT_PUBLIC_COCO_RAIL_MODE="simulated"`, `"live-mainnet"` unrepresentable in pilot builds, and all `.env.example` keys remain empty.
+
+---
+
+## 9. Error States & Deterministic Recovery
+
+| Error Code | Trigger | State Transition | Plain Venezuelan Spanish Copy | Recovery Rule |
 | --- | --- | --- | --- | --- |
-| `NO_BRIDGE` | Page opened outside Coco WebView (desktop, browser, SSR, CI) | `draft → no_bridge_blocked` (or stay in `simulated`) | `Estás fuera de la app de Coco. Puedes revisar la demostración simulada aquí.` | Never crash; auto-offer simulated preview in pilot mode |
-| `MAINNET_BLOCKED_IN_PILOT` | Config or call attempts live Polygon mainnet rail | Stays `draft` (blocked) | `Los pagos reales están apagados en este piloto. Solo funciona el modo simulado.` | Fail closed; requires Rafael's GO + release change |
-| `SOLANA_NOT_RELEASED` | Supplier requests Bs payout before `OrderState::Released` | Stays `draft` (blocked) | `Este pedido todavía está en custodia del programa. Solo puedes pasarlo a bolívares cuando se libere.` | Wait for `confirm_delivery` / timeout / arbitration on Solana |
-| `INVALID_BENEFICIARY` | Malformed phone, cédula/RIF, or 4-digit entity code | Stays `draft` | `Revisa los datos de Pago Móvil: teléfono (04XX), cédula o RIF y código de 4 dígitos.` | Fix input client-side; zero PII logged in error |
-| `QUOTE_EXPIRED` | FX quote TTL elapsed before confirmation | `quoted → quote_expired` | `La referencia en bolívares venció. Actualízala antes de confirmar.` | Refresh quote reusing same `idempotencyKey` |
-| `USER_REJECTED` | User declines signature/prompt in Coco WebView | `awaiting_bridge_approval → rejected_by_user` | `Cancelaste la operación en Coco. No se movió ningún monto.` | User may start a fresh attempt |
-| `INSUFFICIENT_FUNDS_OR_SWAP_FAILED` | Insufficient USD balance or `requiredFunds` auto-swap failed | `awaiting_bridge_approval → failed_retryable` | `No hubo saldo suficiente en Coco para completar este pago.` | Top up balance in Coco, then retry with same `idempotencyKey` |
-| `PAYMASTER_UNAVAILABLE` | Coco ERC-4337 paymaster temporarily down | `awaiting_bridge_approval → failed_retryable` | `Coco no pudo procesar la solicitud en este momento. Intenta de nuevo en unos minutos.` | Safe to retry (userOp not submitted) |
-| `COCO_ESCROW_REFUNDED` | Pago Móvil bank network rejected or timed out; Coco refunded USD | `coco_escrowed → coco_escrow_refunded` | `El Pago Móvil no se completó y Coco devolvió el monto en dólares a tu cuenta.` | Verify beneficiary details before creating a new leg |
-| `DUPLICATE_INTENT` | Same `(kind, solanaEntityRef, legIndex)` already `settled` or `submitted_to_coco` | No state change | `Este pedido ya tiene un envío en curso o completado. No se hará un cobro doble.` | Return existing intent status; block duplicate submit |
-| `NETWORK_UNCERTAIN` | Mobile connection dropped after `submitted_to_coco` | `submitted_to_coco → reconciliation_mismatch` | `Se perdió la conexión mientras se enviaba. Estamos verificando el estado antes de reintentar.` | **NEVER auto-retry payout.** Reconcile by `opaqueReference` / officer check |
+| `NO_BRIDGE` | Running in standalone web / SSR / CI without Coco WebView | `draft → no_bridge_blocked` (or stay `simulated`) | `Estás usando Fiapact en navegador web. Aquí corre el modo piloto simulado.` | Never crash; never force redirect to Coco Wallet |
+| `BLOCKED_UNVERIFIED_FLOW` | Live attempt on demoted `supplier_payout_bs` | `draft → blocked_unverified` | `El pago empresarial a proveedores por Coco todavía está bloqueado por confirmación técnica.` | Blocked until Founder Blocker **Q-1** resolved |
+| `MAINNET_BLOCKED_IN_PILOT` | Config or call attempts live real-money rail | Stays `draft` | `Los pagos reales están apagados en este piloto. Solo corre el modo simulado.` | Fail closed; requires Rafael's explicit GO |
+| `FINALITY_UNAVAILABLE` | SDK returned `status: "processing"` with no finality channel | `processing → reconciliation_required` | `Coco recibió la solicitud y está en proceso. Requiere confirmación antes de darla por cerrada.` | Reconcile externally; never auto-mark `settled` |
+| `SOLANA_NOT_RELEASED` | Supplier roadmap check before `OrderState::Released` | Stays `draft` | `El pedido sigue en custodia del programa hasta confirmar la entrega.` | Wait for Solana `OrderReleased` |
+| `INVALID_BENEFICIARY` | Malformed phone, cédula/RIF, 4-digit code, or entity name | Stays `draft` | `Revisa teléfono (04XX), cédula o RIF, código de 4 dígitos y nombre de la entidad.` | Fix input client-side; zero PII logged |
+| `QUOTE_EXPIRED` | Quote TTL elapsed before approval | `quoted → quote_expired` | `La referencia en bolívares venció. Actualízala antes de continuar.` | Refresh quote preserving `idempotencyKey` |
+| `USER_REJECTED` | User cancels in Coco prompt/modal | `awaiting_coco_approval → rejected_by_user` | `Cancelaste el pago en Coco. No se movió ningún monto.` | User may initiate a new attempt |
+| `INSUFFICIENT_FUNDS_OR_SWAP_FAILED` | Insufficient USD or `requiredFunds` auto-swap failed | `awaiting_coco_approval → failed_retryable` | `No hubo saldo suficiente en Coco para completar el pago.` | Top up and retry explicitly |
+| `DUPLICATE_INTENT` | Existing intent already `processing`, `reconciliation_required`, or `settled` | No state change | `Este cobro ya está en proceso o registrado. No se repetirá el envío.` | Return existing intent; prevent double charge |
+| `NETWORK_UNCERTAIN` | Connection dropped after `submitted_to_coco` | `submitted_to_coco → reconciliation_required` | `Se perdió la conexión al enviar. Verificaremos el estado antes de reintentar.` | **NEVER auto-retry** |
 
 ---
 
-## 11. Test Strategy (Running Without Coco Credentials & Under `NO_BRIDGE`)
+## 10. Test Strategy (Standalone Web, `NO_BRIDGE`, & Zero Credentials)
 
-All four pre-GO test layers run locally and in CI with **zero Coco account, zero MCP auth, zero network calls, and zero real funds**:
+1. **Layer 1 — State Machine, Finality & PII Unit Tests:**
+   - Verify `submitted_to_coco` / `processing` **cannot** jump directly to `settled` (must enter `reconciliation_required`).
+   - Verify `customer_checkout_pm` is the primary runnable pilot intent and `supplier_payout_bs` blocks live execution with `BLOCKED_UNVERIFIED_FLOW` (and `SOLANA_NOT_RELEASED` when not released).
+   - Verify beneficiary validation (`phone`, `documentId`, `institutionCode`, `institutionName`), masking, wire-mapper translation (`bankCode`/`bankName` isolated to `bridge.ts`), idempotency keys, and zero PII in serialized state/logs/`recordTransaction` notes.
+   - Verify fail-closed `readCocoConfig()` downgrades `live`/`mainnet` to `"simulated"`.
+2. **Layer 2 — `NO_BRIDGE` & Standalone Web Tests:**
+   - Assert SSR and desktop browsers report `bridgeStatus === "no_bridge"`, never crash, never redirect to Coco Wallet, and render Fiapact-first `/borrower/checkout` cleanly.
+3. **Layer 3 — Mocked SDK `processing` Response Tests:**
+   - Mock `requestPagoMovilPayout` resolving `{ status: "processing", transactionId, txHash, escrowOrderId, amounts, rate, reference }` and verify the intent lands in `reconciliation_required` with `finalityVerified: false` (never `settled`), plus tests for `USER_REJECTED`, `QUOTE_EXPIRED`, `NETWORK_UNCERTAIN`, `DUPLICATE_INTENT`.
+4. **Layer 4 — Static Copy & Build Gates:**
+   - `node apps/web/scripts/check-copy.mjs` exits `0` across `/borrower/*`, `/coco/*`, `lib/rails/coco/copy.ts`, and `apps/web` globally (zero `banco`/`bank`/`USDT`/`wallet`/address leaks).
+   - `pnpm --filter @fiapact/web typecheck`, unit tests, and `next build` succeed with zero credentials.
 
-1. **Layer 1 — Pure Domain & Security Unit Tests (`apps/web/lib/rails/coco/__tests__/*.test.ts`):**
-   - `PaymentIntent` state machine: assert every valid transition succeeds and every illegal transition throws (e.g., `draft → settled`, `settled → submitted_to_coco`, `supplier_payout_bs` when `order.state !== "Released"`).
-   - Idempotency: assert identical `(kind, solanaEntityRef, legIndex)` produces the exact same `idempotencyKey` and blocks duplicate execution (`DUPLICATE_INTENT`).
-   - Beneficiary validation & PII scrubbing: test valid/invalid Venezuelan mobile prefixes (`0412/0414/0416/0424/0426`), cédula/RIF (`V/E/J/G`), 4-digit institution codes; assert serialized `PaymentIntent`, error messages, and `recordTransaction` notes **never** contain raw phone numbers or raw document IDs.
-   - Integer money math: verify 6-decimal base-unit string handling (no floating-point rounding drift).
-   - Fail-closed env config: pass `NEXT_PUBLIC_COCO_RAIL_MODE=live`, `mainnet`, `polygon`, or garbage and assert `readCocoConfig()` forces `"simulated"` and emits a warning.
-2. **Layer 2 — `NO_BRIDGE` Contract Tests (Critical for Desktop, SSR & CI):**
-   - Execute `detectCocoBridge()` in Node (SSR, no `window`) and simulated browser (`window` without Coco bridge) and assert `bridgeStatus === "no_bridge"` with **zero uncaught exceptions**.
-   - Execute `BridgeReadonlyAdapter` against a stub returning `NO_BRIDGE` and assert payout calls return typed `{ ok: false, errorCode: "NO_BRIDGE" }` and never falsely report `"Enviado"` or `"Pagado"`.
-   - Render `/coco/*` components under `NO_BRIDGE` and assert the plain-Spanish fallback banner + simulated pilot badge render cleanly.
-3. **Layer 3 — Deterministic Mock WebView Bridge Tests:**
-   - Inject a fake in-memory bridge conforming to the verified SDK surface (`requestPagoMovilPayout`, `recordTransaction`, `requiredFunds` swap) to exercise happy paths AND every error state (`USER_REJECTED`, `QUOTE_EXPIRED`, `COCO_ESCROW_REFUNDED`, `NETWORK_UNCERTAIN`, `INSUFFICIENT_FUNDS_OR_SWAP_FAILED`).
-   - Verify `NETWORK_UNCERTAIN` moves the intent to `reconciliation_mismatch` and blocks automatic second invocation.
-4. **Layer 4 — Static Copy & Repo Hygiene Gates:**
-   - Extend `apps/web/scripts/check-copy.mjs` to scan `app/coco/**` and `lib/rails/coco/copy.ts` under **both** `BORROWER_JARGON` and `COMPLIANCE_WORDS` (enforcing zero `wallet`, `billetera`, `transaction`, `tx`, `hash`, `USDT`, `banco`, `bank`, `yield`, or address-like strings).
-   - Run `pnpm --filter @fiapact/web typecheck`, `pnpm --filter @fiapact/web check:copy`, and `pnpm --filter @fiapact/web build`.
-5. **Layer 5 — Post-GO Real WebView Verification (Blocked Until Rafael's GO):**
-   - Only after Rafael authenticates Coco, pins `@cocowallet/miniapp-sdk`, and confirms whether a sandbox/testnet exists: verify rendering inside real Coco Wallet WebView on Android/iOS, confirm actual bridge handshake, and test non-value-moving calls first (`bridge-readonly`) before any payout testing.
+---
+
+## 11. Founder Questions (Explicit Blockers Before Any Live Integration)
+
+No live Coco integration may proceed until Coco's founders / engineering team answer these **seven explicit blockers**:
+
+| ID | Blocker Topic | Exact Question for Coco Founders | Blocks |
+| --- | --- | --- | --- |
+| **Q-1** | **Business / platform payout** | Does Coco offer a business, treasury, or API-driven Pago Móvil payout mechanism so a platform can disburse Bs to a KYB-verified supplier — or is `requestPagoMovilPayout` strictly limited to charging the currently logged-in end-user (customer → merchant checkout)? | Unblocking `supplier_payout_bs` |
+| **Q-2** | **Finality, webhooks & idempotency** | Since `requestPagoMovilPayout` resolves only `status: "processing"`, is there an authenticated status-query endpoint or signed webhook to confirm final Bs delivery vs. escrow refund? Does Coco enforce a server-side idempotency key on `reference` or `escrowOrderId` to prevent double charges on mobile retries? | Moving past `reconciliation_required` to verified `settled` |
+| **Q-3** | **Sandbox & test beneficiary** | Is there a non-real-money testnet/sandbox for `requestPagoMovilPayout` and `requiredFunds`, along with dummy Pago Móvil beneficiary credentials (`phone`, `documentId`, `bankCode`, `bankName`) safe for hackathon demos? | Any non-simulated demo test |
+| **Q-4** | **SDK pin & compatibility** | What is the exact npm package/registry and pinned version (`>= 0.4.2`) for `@cocowallet/miniapp-sdk`, and is it verified compatible with Next.js `16.4.6` / React `19.2.9`? | Dependency-pin GO (`G-2`) |
+| **Q-5** | **Authoritative chain support** | Coco's payments docs mention Polygon (`137`) and Base (`8453`), while SDK docs say always Polygon (`137`). Which chain(s) are actually supported for smart accounts, paymaster, `requiredFunds`, and `requestPagoMovilPayout`? | Any chain/network config |
+| **Q-6** | **Standalone web popup / hosted checkout** | Can a standalone external web app (Fiapact's own domain, running outside Coco Wallet WebView) invoke Coco payment/Pago Móvil checkout via a momentary hosted modal/popup — without redirecting users into Coco Wallet's Mini App catalog? | Live checkout inside standalone Fiapact web |
+| **Q-7** | **Identity & KYC reuse terms** | Can Coco's verified identity fields (distinct from self-reported fields) be relied on contractually for Fiapact compliance, and how should apps verify smart-account ownership when `signMessage` signs with the owner EOA rather than the ERC-4337 smart account? | Any identity reuse (`docs/onboarding-funder.md:145`) |
 
 ---
 
 ## 12. Explicit Gates Requiring Rafael's Later GO
 
-Nothing in the table below may be executed by any agent without Rafael's explicit GO (`AGENTS.md` §2):
+All real-funds, mainnet, credentialed, and publication actions remain **strictly gated** (`AGENTS.md` §2):
 
-| # | Gated Action | Why It Is Blocked | Prerequisite Before Requesting GO |
+| # | Gated Action | Why Blocked | Prerequisite |
 | --- | --- | --- | --- |
-| G-1 | **Coco account login & MCP auth (`https://mcp.cocowallet.app/mcp`)** | Returns `401`; requires Rafael's personal/team Coco account | This spec approved |
-| G-2 | **Coco connector install & `@cocowallet/miniapp-sdk` dependency pin** | External tool/dependency install (`AGENTS.md` Rule 6); SDK version & Next 16 compatibility unverified | G-1 completed + official SDK docs inspected |
-| G-3 | **Confirm Coco sandbox/testnet vs. mainnet-only posture** | Public facts confirm ERC-4337 on Polygon **mainnet**; testnet support is `[unverified]` | G-1 completed |
-| G-4 | **Public HTTPS deployment & Coco Mini App publication** | Public exposure + Coco account publication (`AGENTS.md` Rule 3) | Pre-GO test layers 1–4 green + G-2 verified |
-| G-5 | **Any real-funds / Polygon mainnet execution (`requestPagoMovilPayout`, `requiredFunds`, paymaster)** | Hard-blocked by `AGENTS.md` Rule 1 & `docs/compliance.md` §2, §9 (requires licensed partner & legal review for real operations) | Explicit written product/legal decision outside hackathon pilot |
-| G-6 | **KYC/KYB reuse from Coco (`identity.verified`)** | Coco terms unverified (`docs/onboarding-funder.md:145-146`) | G-1 + legal/terms check |
-| G-7 | **`git push` / GitHub PR / Dev3Pack submission** | Hard-blocked by `AGENTS.md` Rule 3 | Separate explicit GO from Rafael |
+| G-1 | **Coco login & MCP auth (`https://mcp.cocowallet.app/mcp`)** | Returns `401`; requires Rafael's account | Spec approved |
+| G-2 | **Connector install & `@cocowallet/miniapp-sdk >= 0.4.2` pin** | External install (`AGENTS.md` Rule 6) | G-1 + **Q-4** answered |
+| G-3 | **Standalone web modal/popup vs. WebView live wiring** | Must satisfy Rafael's Fiapact-first standalone web constraint (no Coco Wallet redirect / no catalog deploy) | **Q-3**, **Q-5**, **Q-6** answered |
+| G-4 | **Any real-funds / Polygon or Base mainnet execution** | Hard-blocked by `AGENTS.md` Rule 1 & `docs/compliance.md` §2, §9 (licensed partner required for real operations) | Written post-pilot legal/product GO + **Q-1**, **Q-2**, **Q-3** |
+| G-5 | **External deployment / `git push` / hackathon submission** | Hard-blocked by `AGENTS.md` Rule 3 | Separate explicit GO from Rafael |
 
 ---
 
-## 13. Acceptance Criteria
+## 13. Acceptance Criteria & Alignment Implementation Order (Pre-GO)
 
-This design is ready for implementation — and the pre-GO simulated slice is complete — only when **every** criterion below is observed:
+### Acceptance Criteria
+- [ ] **Fiapact-first standalone web UX:** Primary Coco flow is embedded inside `/borrower/checkout` (no redirect to Coco Wallet, no app-store/catalog deployment, no separate product surface).
+- [ ] **`/coco/*` demoted to internal harness:** Clearly labelled internal test harness only; not presented as a standalone product.
+- [ ] **Supplier payout demoted:** `supplier_payout_bs` is marked `blocked_unverified` for live wiring until **Q-1** is answered, and still checks `SOLANA_NOT_RELEASED`.
+- [ ] **Honest non-final state machine:** Live/mocked `requestPagoMovilPayout` (`status: "processing"`) transitions to `processing` → `reconciliation_required` (`finalityVerified: false`), never jumping directly to `settled`.
+- [ ] **Solana spine intact:** Zero changes to Solana custody/credit/audit invariants (`programs/fiapact` untouched; `/audit` independent).
+- [ ] **`NO_BRIDGE`, PII, & copy gates green:** Layer 1–4 tests, `check-copy.mjs` (zero `wallet`/`billetera`/`banco`/`bank`/`USDT`/address leaks), `typecheck`, and `next build` pass with zero credentials.
+- [ ] **Founder blockers & Rafael GO gates preserved:** **Q-1**–**Q-7** and **G-1**–**G-5** remain enforced with no real-funds/mainnet path active.
 
-- [ ] **Solana spine intact:** Zero changes to Solana escrow custody invariants; `/audit` still verifies all Solana events independently; `programs/fiapact` untouched for MVP.
-- [ ] **Fail-closed mode:** `readCocoConfig()` defaults to `"simulated"`, rejects `"live"`/`"mainnet"` in pilot builds, and surfaces a visible warning if misconfigured.
-- [ ] **`NO_BRIDGE` resilience:** Opening `/coco/*` in SSR, desktop Chrome/Safari, or CI produces zero runtime crashes, reports `bridgeStatus = "no_bridge"`, and shows honest Spanish fallback copy.
-- [ ] **Purpose-bound AML boundary enforced:** `supplier_payout_bs` fails closed (`SOLANA_NOT_RELEASED`) unless Solana `OrderState === "Released"`; no borrower credit cash-out path exists anywhere in types or UI.
-- [ ] **Idempotency & uncertain-network safety:** Duplicate payout submission returns `DUPLICATE_INTENT`; `NETWORK_UNCERTAIN` transitions to `reconciliation_mismatch` and blocks blind retry.
-- [ ] **Zero PII leaks:** Unit tests prove raw phone numbers, cédulas, and RIFs never appear in Solana payloads, URLs, logs, `recordTransaction` notes, or persisted UI state.
-- [ ] **Copy gate passes (`0` failures):** `node apps/web/scripts/check-copy.mjs` scans `app/coco/**` and `lib/rails/coco/copy.ts` and exits `0` (zero `wallet`, `billetera`, `USDT`, `banco`, `bank`, `tx`, `hash`, or address tokens; all pilot disclaimers present).
-- [ ] **Build & tests green:** `typecheck`, unit tests (Layers 1–3), `check:copy`, and `next build` succeed with zero Coco credentials and zero network access.
-- [ ] **No unauthorized external actions:** No Coco login, no MCP auth, no `@cocowallet/miniapp-sdk` install, no deployment, no `git push`.
-
----
-
-## 14. Small Work-Unit Implementation Order (Pre-GO Slices)
-
-Follow `work-unit-commits`: each slice is independently reviewable, <400 changed lines, and ships with its own tests and copy checks. **Stop after WU-C4** until Rafael grants G-1 / G-2.
-
-1. **WU-C1 — Rail domain model, config & state machine (`apps/web/lib/rails/coco/`):**
-   - Add `types.ts`, `config.ts` (fail-closed `readCocoConfig`), `beneficiary.ts` (Venezuelan Pago Móvil validator + masker + salted hash), `intents.ts` (state machine + idempotency key), and Layer-1 unit tests.
-2. **WU-C2 — Bridge detector, `CocoRailAdapter`, `SimulatedCocoRailAdapter` & `NO_BRIDGE` tests:**
-   - Add `bridge.ts` (SSR-safe `NO_BRIDGE` detector, zero SDK package dependency yet), `adapter.ts`, `simulated-adapter.ts`, `copy.ts`, and Layer-2/Layer-3 unit tests (`NO_BRIDGE`, `SOLANA_NOT_RELEASED`, `NETWORK_UNCERTAIN`, `DUPLICATE_INTENT`).
-3. **WU-C3 — Copy-gate extension & `/coco` mobile WebView shell (`apps/web/app/coco/`):**
-   - Extend `apps/web/scripts/check-copy.mjs` to cover `app/coco/**` and `lib/rails/coco/copy.ts`.
-   - Add `app/coco/layout.tsx` (`MODO PILOTO · PAGO MÓVIL SIMULADO · DATOS DE PRUEBA`), `/coco` home, and `NO_BRIDGE` preview banner reusing `ChainAdapter` and `borrower-copy.ts`.
-4. **WU-C4 — Simulated supplier Bs payout & borrower daily-close Coco panels:**
-   - Add `/coco/supplier-payout` (and optional simulated Coco panel on `/supplier` gated on `OrderState::Released`) + `/coco/daily-close` + `/coco/checkout` reusing existing components, with unmistakable `Simulado en piloto` receipts and `recordTransaction` non-PII preview.
-   - Verify `typecheck`, unit tests, `check:copy`, and `next build`.
-5. **STOP — Await Rafael's explicit GO (G-1 → G-5):**
-   - Only after Rafael authenticates Coco (`https://mcp.cocowallet.app/mcp`), reviews SDK/Next compatibility, and approves dependency pin: wire `@cocowallet/miniapp-sdk` behind `BridgeReadonlyAdapter` first (read-only WebView check), verify on device, and evaluate whether `apps/coco` extraction is needed.
+### Alignment Implementation Order (Small Work Units, Pre-GO)
+1. **WU-C5 — Align `PaymentIntent` state machine & types (`apps/web/lib/rails/coco/`):** Replace direct `settled` assumption with `processing` + `reconciliation_required` (`CocoProcessingReceipt`, `finalityVerified: false`), make `customer_checkout_pm` primary, mark `supplier_payout_bs` `blocked_unverified` for live execution, isolate `bankCode`/`bankName` mapping strictly inside `bridge.ts`, and update unit tests.
+2. **WU-C6 — Embed primary simulated Coco checkout rail inside `/borrower/checkout`:** Add Fiapact-first Pago Móvil via Coco checkout option with honest `En proceso (simulado)` + reconciliation state and zero Coco Wallet redirect.
+3. **WU-C7 — Demote `/coco/*` & `/supplier` copy:** Relabel `/coco/*` as internal test harness only and mark supplier Bs payout as blocked/pending Coco business payout confirmation; re-run `check-copy.mjs`, unit tests, `typecheck`, and `next build`.
+4. **STOP — Await Founder Blockers (`Q-1`–`Q-7`) & Rafael's Explicit GO (`G-1`–`G-5`).**
