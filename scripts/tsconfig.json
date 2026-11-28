@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "es2020",
+    "lib": ["es2020"],
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "types": ["node"],
+    "esModuleInterop": true,
+    "strict": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  // `seed-restock-demo.ts` is deliberately absent: it is ESM TypeScript that
+  // imports `services/restock-agent` (which uses explicit `.ts` specifiers and
+  // top-level await), so it is typechecked by that package's own tsconfig and
+  // run with plain `node`. Mixing it into this CommonJS project would break both.
+  "include": ["seed-catalog.ts", "demo-catalog.ts", "lib/*.ts"]
+}

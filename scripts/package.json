@@ -1,6 +1,8 @@
 {
   "name": "@fiapact/scripts",
   "private": true,
-  "description": "Helper scripts for the localnet/devnet pilot. Devnet only; no script here creates a keypair, deploys a program or moves real money.",
-  "type": "module"
+  "description": "Helper scripts for the localnet/devnet pilot. Devnet/localnet only; no script here creates a keypair, deploys a program or moves real money. SDK-facing scripts run with ts-node; seed-restock-demo.ts is ESM and runs with node. See README.md.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
 }
