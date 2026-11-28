@@ -123,10 +123,15 @@ const recordOffchainSaleIx = (args: {
   });
 };
 
-/** Fixture windows for the local demo (design values TBD; test data here). */
-const SHIP_WINDOW = 120n;
-const CONFIRM_WINDOW = 120n;
-const DISPUTE_WINDOW = 120n;
+/**
+ * Fixture windows (design values TBD; test data here). They are short so the
+ * timeout paths of `expire_order` can be observed inside one test run: a ship
+ * window long enough for the normal flow, a confirm window long enough to
+ * confirm or dispute right after shipping.
+ */
+const SHIP_WINDOW = 20n;
+const CONFIRM_WINDOW = 40n;
+const DISPUTE_WINDOW = 40n;
 // Single-line MVP (spec review §3.5): the market accepts exactly one line.
 const MAX_ORDER_LINES = 1;
 
@@ -251,6 +256,272 @@ const createListingIx = (args: {
     ]),
   });
 };
+
+// ---------------------------------------------------------------------------
+// v5 catalog + delivery escrow: raw builders
+//
+// The SDK lane has not mirrored the single-line order yet, so the exact account
+// order of programs/fiapact/src/lib.rs is encoded here, one builder per
+// instruction, with no shared helper that could hide a mismatched account.
+// ---------------------------------------------------------------------------
+
+const u32le = (v: number) => {
+  const b = Buffer.alloc(4);
+  b.writeUInt32LE(v);
+  return b;
+};
+
+const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+
+const poPda = (merchant: PublicKey, index: number) =>
+  PublicKey.findProgramAddressSync(
+    [Buffer.from("po"), merchant.toBuffer(), u32le(index)],
+    PROGRAM_ID,
+  )[0];
+
+const orderVaultPda = (po: PublicKey) =>
+  PublicKey.findProgramAddressSync([Buffer.from("order-vault"), po.toBuffer()], PROGRAM_ID)[0];
+
+const orderAuthorityPda = (po: PublicKey) =>
+  PublicKey.findProgramAddressSync([Buffer.from("order-authority"), po.toBuffer()], PROGRAM_ID)[0];
+
+const inventoryPda = (merchant: PublicKey, listing: PublicKey) =>
+  PublicKey.findProgramAddressSync(
+    [Buffer.from("inventory"), merchant.toBuffer(), listing.toBuffer()],
+    PROGRAM_ID,
+  )[0];
+
+const ix = (name: string, keys: { pubkey: PublicKey; isSigner?: boolean; isWritable?: boolean }[], data: Buffer[]) =>
+  new TransactionInstruction({
+    programId: PROGRAM_ID,
+    keys: keys.map((k) => ({ pubkey: k.pubkey, isSigner: !!k.isSigner, isWritable: !!k.isWritable })),
+    data: Buffer.concat([disc(name), ...data]),
+  });
+
+const createOrderIx = (args: {
+  merchant: PublicKey;
+  pact: PublicKey;
+  supplier: PublicKey;
+  listing: PublicKey;
+  poIndex: number;
+  qty: number;
+  usdcMint: PublicKey;
+}) => {
+  const po = poPda(args.merchant, args.poIndex);
+  return ix(
+    "create_order",
+    [
+      { pubkey: args.merchant, isSigner: true, isWritable: true },
+      { pubkey: sdk.configPda(PROGRAM_ID)[0] },
+      { pubkey: marketConfigPda() },
+      { pubkey: sdk.merchantProfilePda(PROGRAM_ID, args.merchant)[0], isWritable: true },
+      { pubkey: args.pact, isWritable: true },
+      { pubkey: supplierPda(args.supplier) },
+      { pubkey: args.listing, isWritable: true },
+      { pubkey: po, isWritable: true },
+      { pubkey: orderVaultPda(po), isWritable: true },
+      { pubkey: orderAuthorityPda(po) },
+      { pubkey: args.usdcMint },
+      { pubkey: TOKEN_PROGRAM_ID },
+      { pubkey: SystemProgram.programId },
+    ],
+    [u32le(args.qty)],
+  );
+};
+
+/** escrow_order is permissionless: no signer at all. */
+const escrowOrderIx = (args: {
+  pact: PublicKey;
+  merchant: PublicKey;
+  poIndex: number;
+  listing: PublicKey;
+  usdcMint: PublicKey;
+}) => {
+  const po = poPda(args.merchant, args.poIndex);
+  return ix(
+    "escrow_order",
+    [
+      { pubkey: sdk.configPda(PROGRAM_ID)[0] },
+      { pubkey: marketConfigPda() },
+      { pubkey: args.pact },
+      { pubkey: po, isWritable: true },
+      { pubkey: args.listing },
+      { pubkey: sdk.pactVaultPda(PROGRAM_ID, args.pact)[0], isWritable: true },
+      { pubkey: sdk.vaultAuthorityPda(PROGRAM_ID, args.pact)[0] },
+      { pubkey: orderVaultPda(po), isWritable: true },
+      { pubkey: orderAuthorityPda(po) },
+      { pubkey: args.usdcMint },
+      { pubkey: TOKEN_PROGRAM_ID },
+    ],
+    [],
+  );
+};
+
+const markShippedIx = (args: {
+  supplier: PublicKey;
+  merchant: PublicKey;
+  poIndex: number;
+  shipmentHash: Uint8Array;
+}) =>
+  ix(
+    "mark_shipped",
+    [
+      { pubkey: sdk.configPda(PROGRAM_ID)[0] },
+      { pubkey: marketConfigPda() },
+      { pubkey: args.supplier, isSigner: true },
+      { pubkey: poPda(args.merchant, args.poIndex), isWritable: true },
+    ],
+    [Buffer.from(args.shipmentHash)],
+  );
+
+const confirmDeliveryIx = (args: {
+  merchant: PublicKey;
+  /** Owner of the order, when the signer is deliberately the wrong account. */
+  poMerchant?: PublicKey;
+  supplierOwner: PublicKey;
+  pact: PublicKey;
+  poIndex: number;
+  listing: PublicKey;
+  settlement: PublicKey;
+  evidenceHash: Uint8Array;
+  usdcMint: PublicKey;
+}) => {
+  const owner = args.poMerchant ?? args.merchant;
+  const po = poPda(owner, args.poIndex);
+  return ix(
+    "confirm_delivery",
+    [
+      { pubkey: sdk.configPda(PROGRAM_ID)[0] },
+      { pubkey: args.merchant, isSigner: true, isWritable: true },
+      { pubkey: po, isWritable: true },
+      { pubkey: args.pact, isWritable: true },
+      { pubkey: sdk.pactEscrowPda(PROGRAM_ID, args.pact)[0], isWritable: true },
+      { pubkey: orderVaultPda(po), isWritable: true },
+      { pubkey: orderAuthorityPda(po) },
+      { pubkey: supplierPda(args.supplierOwner), isWritable: true },
+      { pubkey: args.settlement, isWritable: true },
+      { pubkey: inventoryPda(owner, args.listing), isWritable: true },
+      { pubkey: args.usdcMint },
+      { pubkey: TOKEN_PROGRAM_ID },
+      { pubkey: SystemProgram.programId },
+    ],
+    [Buffer.from(args.evidenceHash)],
+  );
+};
+
+const expireOrderIx = (args: {
+  caller: PublicKey;
+  merchant: PublicKey;
+  supplierOwner: PublicKey;
+  pact: PublicKey;
+  poIndex: number;
+  listing: PublicKey;
+  settlement: PublicKey;
+  funder: PublicKey;
+  funderAta: PublicKey;
+  usdcMint: PublicKey;
+}) => {
+  const po = poPda(args.merchant, args.poIndex);
+  return ix(
+    "expire_order",
+    [
+      { pubkey: sdk.configPda(PROGRAM_ID)[0] },
+      { pubkey: args.caller, isSigner: true, isWritable: true },
+      { pubkey: po, isWritable: true },
+      { pubkey: args.listing, isWritable: true },
+      { pubkey: supplierPda(args.supplierOwner), isWritable: true },
+      { pubkey: args.pact, isWritable: true },
+      { pubkey: sdk.pactEscrowPda(PROGRAM_ID, args.pact)[0], isWritable: true },
+      { pubkey: orderVaultPda(po), isWritable: true },
+      { pubkey: orderAuthorityPda(po) },
+      { pubkey: sdk.pactVaultPda(PROGRAM_ID, args.pact)[0], isWritable: true },
+      { pubkey: sdk.vaultAuthorityPda(PROGRAM_ID, args.pact)[0] },
+      { pubkey: args.settlement, isWritable: true },
+      { pubkey: args.funder },
+      { pubkey: args.funderAta, isWritable: true },
+      { pubkey: inventoryPda(args.merchant, args.listing), isWritable: true },
+      { pubkey: args.usdcMint },
+      { pubkey: TOKEN_PROGRAM_ID },
+      { pubkey: SystemProgram.programId },
+    ],
+    [],
+  );
+};
+
+const openDisputeIx = (args: {
+  merchant: PublicKey;
+  supplierOwner: PublicKey;
+  poIndex: number;
+  reason: number;
+  evidenceHash: Uint8Array;
+}) =>
+  ix(
+    "open_dispute",
+    [
+      { pubkey: sdk.configPda(PROGRAM_ID)[0] },
+      { pubkey: marketConfigPda() },
+      { pubkey: args.merchant, isSigner: true, isWritable: true },
+      { pubkey: poPda(args.merchant, args.poIndex), isWritable: true },
+      { pubkey: sdk.merchantProfilePda(PROGRAM_ID, args.merchant)[0], isWritable: true },
+      { pubkey: supplierPda(args.supplierOwner), isWritable: true },
+    ],
+    [Buffer.from([args.reason]), Buffer.from(args.evidenceHash)],
+  );
+
+const resolveDisputeIx = (args: {
+  authority: PublicKey;
+  merchant: PublicKey;
+  supplierOwner: PublicKey;
+  pact: PublicKey;
+  poIndex: number;
+  listing: PublicKey;
+  settlement: PublicKey;
+  funder: PublicKey;
+  funderAta: PublicKey;
+  supplierBps: number;
+  resolutionHash: Uint8Array;
+  usdcMint: PublicKey;
+}) => {
+  const po = poPda(args.merchant, args.poIndex);
+  return ix(
+    "resolve_dispute",
+    [
+      { pubkey: sdk.configPda(PROGRAM_ID)[0] },
+      { pubkey: args.authority, isSigner: true, isWritable: true },
+      { pubkey: po, isWritable: true },
+      { pubkey: sdk.merchantProfilePda(PROGRAM_ID, args.merchant)[0], isWritable: true },
+      { pubkey: supplierPda(args.supplierOwner), isWritable: true },
+      { pubkey: args.listing, isWritable: true },
+      { pubkey: args.pact, isWritable: true },
+      { pubkey: sdk.pactEscrowPda(PROGRAM_ID, args.pact)[0], isWritable: true },
+      { pubkey: orderVaultPda(po), isWritable: true },
+      { pubkey: orderAuthorityPda(po) },
+      { pubkey: sdk.pactVaultPda(PROGRAM_ID, args.pact)[0], isWritable: true },
+      { pubkey: sdk.vaultAuthorityPda(PROGRAM_ID, args.pact)[0] },
+      { pubkey: args.settlement, isWritable: true },
+      { pubkey: args.funder },
+      { pubkey: args.funderAta, isWritable: true },
+      { pubkey: inventoryPda(args.merchant, args.listing), isWritable: true },
+      { pubkey: args.usdcMint },
+      { pubkey: TOKEN_PROGRAM_ID },
+      { pubkey: SystemProgram.programId },
+    ],
+    [u16le(args.supplierBps), Buffer.from(args.resolutionHash)],
+  );
+};
+
+/** The canonical 48-byte line hash the program computes (spec review §3.5). */
+const linesHash = (listing: PublicKey, version: number, qty: number, unitPrice: bigint) =>
+  createHash("sha256")
+    .update(
+      Buffer.concat([
+        listing.toBuffer(),
+        u32le(version),
+        u32le(qty),
+        u64le(unitPrice),
+      ]),
+    )
+    .digest();
 
 const initializeMarketIx = (
   authority: PublicKey,
@@ -566,17 +837,77 @@ const readProfileRaw = async (owner: PublicKey) => {
     return found as PublicKey;
   };
 
-  const send = async (instruction: TransactionInstruction, ...signers: Keypair[]) => {
-    const tx = new Transaction().add(instruction);
-    return provider.sendAndConfirm(tx, signers);
+  /**
+   * Send one signed transaction and wait for *that signature*.
+   *
+   * Never resend: on a young local validator the websocket confirmation can
+   * time out after the transaction already landed, and a resend of a
+   * non-idempotent instruction would then fail with a confusing "already in
+   * use". Polling the signature status is exact and cannot double-execute.
+   */
+  const sendTx = async (tx: Transaction, signers: Keypair[]) => {
+    const providerWallet = provider.wallet as unknown as { payer?: Keypair };
+    if (!tx.feePayer) tx.feePayer = provider.wallet.publicKey;
+    const blockhash = await connection.getLatestBlockhash("confirmed");
+    tx.recentBlockhash = blockhash.blockhash;
+    const seen = new Set<string>();
+    const unique = [...signers, ...(providerWallet.payer ? [providerWallet.payer] : [])].filter(
+      (signer) => {
+        const key = signer.publicKey.toBase58();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      },
+    );
+    tx.sign(...unique);
+
+    const signature = await connection.sendRawTransaction(tx.serialize(), {
+      skipPreflight: false,
+      preflightCommitment: "confirmed",
+    });
+
+    const deadline = Date.now() + 60_000;
+    for (;;) {
+      const { value } = await connection.getSignatureStatuses([signature]);
+      const status = value[0];
+      if (status) {
+        if (status.err) {
+          const detail = await connection.getTransaction(signature, {
+            maxSupportedTransactionVersion: 0,
+          });
+          throw new Error(
+            `transaction ${signature} failed: ${JSON.stringify(status.err)}\n` +
+              (detail?.meta?.logMessages ?? []).join("\n"),
+          );
+        }
+        if (status.confirmationStatus === "confirmed" || status.confirmationStatus === "finalized") {
+          return signature;
+        }
+      }
+      if (Date.now() > deadline) {
+        throw new Error(`transaction ${signature} was not confirmed in 60s`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
   };
 
+  const send = async (instruction: TransactionInstruction, ...signers: Keypair[]) =>
+    sendTx(new Transaction().add(instruction), signers);
+
+  /**
+   * Fund a fresh signer from the provider wallet. The local faucet drops requests
+   * under load and a dropped airdrop looks exactly like a hung transaction, so
+   * the suite moves lamports with a normal system transfer instead.
+   */
   const airdrop = async (who: Keypair) => {
-    const signature = await connection.requestAirdrop(
-      who.publicKey,
-      5 * LAMPORTS_PER_SOL,
+    const tx = new Transaction().add(
+      SystemProgram.transfer({
+        fromPubkey: provider.wallet.publicKey,
+        toPubkey: who.publicKey,
+        lamports: 2 * LAMPORTS_PER_SOL,
+      }),
     );
-    await connection.confirmTransaction(signature, "confirmed");
+    await sendTx(tx, []);
   };
 
   /**
@@ -592,6 +923,44 @@ const readProfileRaw = async (owner: PublicKey) => {
     }
     assert.fail(`account ${address.toBase58()} never became visible`);
   };
+
+  /**
+   * Wait until an amount is visible to the preflight bank, for the same reason as
+   * `waitForAccount`: a token balance minted a moment ago is not yet visible.
+   */
+  const waitForBalance = async (address: PublicKey, minimum: bigint) => {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (await connection.getAccountInfo(address, "finalized")) {
+        const account = await getAccount(connection, address, "finalized");
+        if (account.amount >= minimum) return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.fail(`balance of ${address.toBase58()} never reached ${minimum}`);
+  };
+
+  /** The validator's own clock, which is what the program compares against. */
+  const chainNow = async () => {
+    const slot = await connection.getSlot("confirmed");
+    const blockTime = await connection.getBlockTime(slot);
+    assert.isNotNull(blockTime, "the validator has no block time yet");
+    return blockTime!;
+  };
+
+  /** Wait until the on-chain clock is past a deadline the program enforces. */
+  const waitPast = async (deadline: number, label: string) => {
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      if ((await chainNow()) > deadline) return;
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    }
+    assert.fail(`the on-chain clock never passed ${label} (${deadline})`);
+  };
+
+  /** Stable snapshot of a decoded account, BigInt included. */
+  const snapshotOf = (value: unknown) =>
+    JSON.stringify(value, (_key, inner) =>
+      typeof inner === "bigint" ? inner.toString() : inner,
+    );
 
   /** Assert the transaction fails and the message names the expected error. */
   const expectFailure = async (action: Promise<unknown>, expected: string) => {
@@ -1911,6 +2280,850 @@ const readProfileRaw = async (owner: PublicKey) => {
       ),
       "UnauthorizedCompliance",
     );
+  });
+
+  // -------------------------------------------------------------------------
+  // v5 catalog + delivery escrow (specs/003-execution-review.md §8 items 6-11)
+  //
+  // Every test below runs against the real program on a local validator: the
+  // single-line order, the 48-byte lines hash, the order vault, the two-hop
+  // refund through the Pact vault, and the borrower-only confirmation.
+  // -------------------------------------------------------------------------
+  describe("catalog and delivery escrow", () => {
+    // Fresh actors: the earlier blocks leave Carmen frozen and reuse pact ids.
+    const shop = Keypair.generate();
+    const vendor = Keypair.generate();
+    const backer = Keypair.generate();
+
+    const UNIT_PRICE = BigInt(2_500_000); // 2.50 USDC per phone case (test data)
+    const QTY = 40; // "Carmen's 40 phone cases", fictional pilot merchant
+    const ORDER_TOTAL = BigInt(QTY) * UNIT_PRICE; // 100.00 USDC
+
+    let listing: PublicKey;
+    let vendorSettlement: PublicKey;
+    let backerAta: PublicKey;
+    let catalogPactId = 1n;
+
+    const evaluatePactIx = (args: {
+      merchant: PublicKey;
+      pact: PublicKey;
+      dailyClose?: PublicKey;
+      purchaseOrder?: PublicKey;
+    }) =>
+      ix(
+        "evaluate_pact",
+        [
+          { pubkey: sdk.configPda(PROGRAM_ID)[0] },
+          { pubkey: sdk.merchantProfilePda(PROGRAM_ID, args.merchant)[0], isWritable: true },
+          { pubkey: args.pact, isWritable: true },
+          { pubkey: args.dailyClose ?? PROGRAM_ID, isWritable: !!args.dailyClose },
+          { pubkey: args.purchaseOrder ?? PROGRAM_ID, isWritable: !!args.purchaseOrder },
+        ],
+        [],
+      );
+
+    const freshBuyer = async () => {
+      const buyer = Keypair.generate();
+      await airdrop(buyer);
+      const buyerAta = await getOrCreateAssociatedTokenAccount(
+        connection,
+        governance,
+        usdcMint,
+        buyer.publicKey,
+      );
+      await mintTo(connection, governance, usdcMint, buyerAta.address, governance, BigInt(500 * USDC));
+      await waitForBalance(buyerAta.address, BigInt(500 * USDC));
+      return { buyer, buyerAta: buyerAta.address };
+    };
+
+    /** Open a catalog Pact for this shop and this listing, without an order. */
+    const openCatalogPact = async (opts: {
+      qty?: number;
+      invoiceHash?: Uint8Array;
+      amount?: bigint;
+    } = {}) => {
+      const qty = opts.qty ?? QTY;
+      const pactId = catalogPactId;
+      catalogPactId += 1n;
+      const amount = opts.amount ?? BigInt(qty) * UNIT_PRICE;
+      await send(
+        await sdk.createPact(ctx, {
+          merchant: shop.publicKey,
+          pactId,
+          invoiceHash: opts.invoiceHash ?? linesHash(listing, 1, qty, UNIT_PRICE),
+          supplier: vendor.publicKey,
+          amount,
+          termDays: 30,
+          discountBps: DISCOUNT_BPS,
+          repayBps: REPAY_BPS,
+          purposeKind: "catalogOrder" as const,
+          installmentAmount: 0n,
+          installmentEveryDays: 0,
+          level: 1,
+          grade: "A",
+          termsAttestor: compliance.publicKey,
+          usdcMint,
+        }),
+        shop,
+      );
+      return sdk.pactPda(PROGRAM_ID, shop.publicKey, pactId)[0];
+    };
+
+    /** Open the single-line order on a catalog Pact and return its address. */
+    const placeOrder = async (pact: PublicKey, qty = QTY) => {
+      const poIndex = (await readProfileRaw(shop.publicKey))!.poCount;
+      await send(
+        createOrderIx({
+          merchant: shop.publicKey,
+          pact,
+          supplier: vendor.publicKey,
+          listing,
+          poIndex,
+          qty,
+          usdcMint,
+        }),
+        shop,
+      );
+      const po = poPda(shop.publicKey, poIndex);
+      // The order vault read by the next instruction must be visible to preflight.
+      await waitForAccount(orderVaultPda(po));
+      return { po, poIndex };
+    };
+
+    /** Confirm, fund and escrow one order that is already linked to a Pact. */
+    const fundAndEscrow = async (pact: PublicKey, poIndex: number) => {
+      await send(await sdk.fundPact(ctx, {
+        funder: backer.publicKey,
+        pact,
+        funderAta: backerAta,
+        usdcMint,
+        amount: ORDER_TOTAL,
+      }), backer);
+      await send(escrowOrderIx({
+        pact,
+        merchant: shop.publicKey,
+        poIndex,
+        listing,
+        usdcMint,
+      }));
+    };
+
+    /** Create, link, confirm, fund and escrow in one call. */
+    const readyOrder = async (qty = QTY) => {
+      const pact = await openCatalogPact({ qty });
+      const { po, poIndex } = await placeOrder(pact, qty);
+      await send(await sdk.confirmTerms(ctx, { attestor: compliance.publicKey, pact }), compliance);
+      await fundAndEscrow(pact, poIndex);
+      const total = BigInt(qty) * UNIT_PRICE;
+      return { pact, po, poIndex, total };
+    };
+
+    /** Pay the whole obligation so `evaluate_pact` can score a terminal Repaid. */
+    const repayFully = async (pact: PublicKey) => {
+      const escrow = await sdk.fetchPactEscrow(reader, pact);
+      assert.isNotNull(escrow);
+      const needed = escrow!.outstanding;
+      // repay_bps = 6000, so a sale of needed / 0.6 clears the whole obligation.
+      const amount = (needed * 10_000n) / BigInt(REPAY_BPS) + 1n;
+      const { buyer, buyerAta } = await freshBuyer();
+      await send(await sdk.repaySplit(ctx, {
+        payer: buyer.publicKey,
+        payerAta: buyerAta,
+        pact,
+        nonce: 1n,
+        amount,
+        funder: backer.publicKey,
+        funderAta: backerAta,
+        merchant: shop.publicKey,
+        merchantAta: account(shop),
+        feeAuthority: governance.publicKey,
+        feeVault: account(governance),
+        usdcMint,
+      }), buyer);
+      const settled = await sdk.fetchPactByAddress(reader, pact);
+      assert.equal(settled!.state, "repaid");
+    };
+
+    const settlementBalance = async () => (await getAccount(connection, vendorSettlement)).amount;
+    const funderBalance = async () => (await getAccount(connection, backerAta)).amount;
+    const listingQty = async () =>
+      // Layout: supplier 32 | sku 16 | title_hash 32 | unit 1 | unit_price 8 |
+      // qty_available 4 | ...
+      Buffer.from(
+        (await connection.getAccountInfo(listing, "confirmed"))!.data.subarray(8 + 89, 8 + 93),
+      ).readUInt32LE(0);
+
+    before(async () => {
+      for (const who of [shop, vendor, backer]) await airdrop(who);
+
+      await send(
+        registerMerchantIx({
+          attestor: compliance.publicKey,
+          merchantOwner: shop.publicKey,
+          kind: "merchant",
+          verification: "kyb",
+          incomeSource: "posHistory",
+          repayMode: "percentOfIncoming",
+          closePeriod: "daily",
+          verificationHash: Buffer.alloc(32, 61),
+          attestedIncome: BigInt(60 * USDC),
+          tier: 1,
+          expiresAt: BigInt(Math.floor(Date.now() / 1000) + 86_400 * 30),
+        }),
+        compliance,
+      );
+
+      const shopAta = await getOrCreateAssociatedTokenAccount(
+        connection,
+        governance,
+        usdcMint,
+        shop.publicKey,
+      );
+      tokenAccounts.set(shop.publicKey.toBase58(), shopAta.address);
+
+      vendorSettlement = (
+        await getOrCreateAssociatedTokenAccount(connection, governance, usdcMint, vendor.publicKey)
+      ).address;
+      await waitForAccount(vendorSettlement);
+      await waitForAccount(shopAta.address);
+      await send(
+        registerSupplierIx({
+          attestor: compliance.publicKey,
+          supplierOwner: vendor.publicKey,
+          settlement: vendorSettlement,
+          usdcMint,
+          verificationHash: Buffer.alloc(32, 62),
+          screeningHash: Buffer.alloc(32, 63),
+          category: 1, // Accessories
+          expiresAt: BigInt(Math.floor(Date.now() / 1000) + 86_400 * 30),
+        }),
+        compliance,
+      );
+
+      await send(
+        await sdk.registerFunder(ctx, {
+          attestor: compliance.publicKey,
+          funderOwner: backer.publicKey,
+          kycHash: Buffer.alloc(32, 64),
+          screeningHash: Buffer.alloc(32, 65),
+          tier: 1,
+          sanctioned: false,
+          limitPerPact: BigInt(500 * USDC),
+          screenedAt: BigInt(Math.floor(Date.now() / 1000)),
+          expiresAt: BigInt(Math.floor(Date.now() / 1000) + 86_400 * 90),
+        }),
+        compliance,
+      );
+      backerAta = (
+        await getOrCreateAssociatedTokenAccount(connection, governance, usdcMint, backer.publicKey)
+      ).address;
+      await mintTo(connection, governance, usdcMint, backerAta, governance, BigInt(1_000 * USDC));
+      await waitForBalance(backerAta, BigInt(1_000 * USDC));
+
+      listing = listingPda(vendor.publicKey, 0);
+      await send(
+        createListingIx({
+          supplier: vendor.publicKey,
+          skuCode: "PHONE-CASE", // fixture SKU, test data
+          titleHash: Buffer.alloc(32, 66),
+          unit: 0, // Unit
+          unitPrice: UNIT_PRICE,
+          qtyAvailable: 1_000,
+          minOrderQty: 10,
+          leadTimeHours: 1,
+          listingIndex: 0,
+        }),
+        vendor,
+      );
+    });
+
+    it("catalog Pact full path: order, escrow, ship, confirm, release, level up", async () => {
+      assert.equal((await readProfileRaw(shop.publicKey))!.level, 1);
+      const qtyBefore = await listingQty();
+
+      const pact = await openCatalogPact();
+      const { po, poIndex } = await placeOrder(pact);
+      const order = await sdk.fetchPurchaseOrderByAddress(reader, po);
+      assert.isNotNull(order);
+      assert.equal(order!.state, "draft");
+      assert.equal(order!.qty, QTY);
+      assert.equal(order!.unitPrice, UNIT_PRICE);
+      assert.equal(order!.total, ORDER_TOTAL);
+      assert.deepEqual(Buffer.from(order!.linesHash), linesHash(listing, 1, QTY, UNIT_PRICE));
+
+      const linked = await sdk.fetchPactByAddress(reader, pact);
+      assert.equal(linked!.order, po.toBase58());
+      assert.equal(linked!.state, "draft");
+      assert.equal(await listingQty(), qtyBefore - QTY, "the order reserves the stock");
+
+      await send(await sdk.confirmTerms(ctx, { attestor: compliance.publicKey, pact }), compliance);
+      await send(await sdk.fundPact(ctx, {
+        funder: backer.publicKey,
+        pact,
+        funderAta: backerAta,
+        usdcMint,
+        amount: ORDER_TOTAL,
+      }), backer);
+      assert.equal(
+        (await getAccount(connection, sdk.pactVaultPda(PROGRAM_ID, pact)[0])).amount,
+        ORDER_TOTAL,
+      );
+
+      // escrow_order is permissionless: the provider wallet alone sends it.
+      await send(escrowOrderIx({ pact, merchant: shop.publicKey, poIndex, listing, usdcMint }));
+      const escrowed = await sdk.fetchPurchaseOrderByAddress(reader, po);
+      assert.equal(escrowed!.state, "escrowed");
+      assert.isAbove(escrowed!.shipBy, Math.floor(Date.now() / 1000));
+      assert.equal(
+        (await getAccount(connection, sdk.pactVaultPda(PROGRAM_ID, pact)[0])).amount,
+        0n,
+        "the Pact vault is emptied into the order vault",
+      );
+      assert.equal((await getAccount(connection, orderVaultPda(po))).amount, ORDER_TOTAL);
+
+      await send(markShippedIx({
+        supplier: vendor.publicKey,
+        merchant: shop.publicKey,
+        poIndex,
+        shipmentHash: Buffer.alloc(32, 67),
+      }), vendor);
+      assert.equal((await sdk.fetchPurchaseOrderByAddress(reader, po))!.state, "shipped");
+
+      const paidBefore = await settlementBalance();
+      await send(confirmDeliveryIx({
+        merchant: shop.publicKey,
+        supplierOwner: vendor.publicKey,
+        pact,
+        poIndex,
+        listing,
+        settlement: vendorSettlement,
+        evidenceHash: Buffer.alloc(32, 68),
+        usdcMint,
+      }), shop);
+
+      const delivered = await sdk.fetchPurchaseOrderByAddress(reader, po);
+      assert.equal(delivered!.state, "released");
+      assert.isTrue(delivered!.releasedByConfirmation);
+      assert.equal(delivered!.releasedAmount, ORDER_TOTAL);
+      assert.equal(await settlementBalance(), paidBefore + ORDER_TOTAL, "the supplier is paid");
+
+      const released = await sdk.fetchPactByAddress(reader, pact);
+      assert.equal(released!.state, "supplierPaid");
+      const escrow = await sdk.fetchPactEscrow(reader, pact);
+      assert.equal(escrow!.releasedToSupplier, ORDER_TOTAL);
+      assert.equal((await getAccount(connection, orderVaultPda(po))).amount, 0n);
+
+      const inventory = await sdk.fetchInventoryPosition(reader, shop.publicKey, listing);
+      assert.isNotNull(inventory);
+      assert.equal(inventory!.onHand, QTY);
+      assert.equal(inventory!.deliveredTotal, BigInt(QTY));
+
+      await repayFully(pact);
+      const levelBefore = (await readProfileRaw(shop.publicKey))!.level;
+      await send(evaluatePactIx({
+        merchant: shop.publicKey,
+        pact,
+        purchaseOrder: po,
+      }));
+      const leveled = await readProfileRaw(shop.publicKey);
+      assert.equal(leveled!.level, levelBefore + 1, "an on-time confirmed delivery levels up");
+      assert.equal(leveled!.limit, LEVEL_LIMITS[leveled!.level]);
+      assert.equal(leveled!.confirmedDeliveries, 1);
+
+      // Idempotent: a second evaluation changes nothing.
+      const snapshot = snapshotOf(await readProfileRaw(shop.publicKey));
+      await send(evaluatePactIx({ merchant: shop.publicKey, pact, purchaseOrder: po }));
+      assert.equal(snapshotOf(await readProfileRaw(shop.publicKey)), snapshot);
+    });
+
+    it("confirm_terms rejects an unlinked catalog Pact and pay_supplier rejects a catalog Pact", async () => {
+      const unlinked = await openCatalogPact();
+      await expectFailure(
+        send(await sdk.confirmTerms(ctx, { attestor: compliance.publicKey, pact: unlinked }), compliance),
+        "InvalidPactState",
+      );
+
+      const pact = await openCatalogPact();
+      const { poIndex } = await placeOrder(pact);
+      await send(await sdk.confirmTerms(ctx, { attestor: compliance.publicKey, pact }), compliance);
+      await send(await sdk.fundPact(ctx, {
+        funder: backer.publicKey,
+        pact,
+        funderAta: backerAta,
+        usdcMint,
+        amount: ORDER_TOTAL,
+      }), backer);
+
+      await expectFailure(
+        send(await sdk.paySupplier(ctx, {
+          caller: backer.publicKey,
+          pact,
+          supplier: vendor.publicKey,
+          supplierAta: vendorSettlement,
+          usdcMint,
+        }), backer),
+        "UseOrderEscrow",
+      );
+
+      // A second order on the same Pact is impossible.
+      const poIndexNext = (await readProfileRaw(shop.publicKey))!.poCount;
+      await expectFailure(
+        send(createOrderIx({
+          merchant: shop.publicKey,
+          pact,
+          supplier: vendor.publicKey,
+          listing,
+          poIndex: poIndexNext,
+          qty: 10,
+          usdcMint,
+        }), shop),
+        // The Pact already left Draft, so the link is refused by the state
+        // machine before the one-link rule is even reached.
+        "InvalidPactState",
+      );
+      assert.isAbove(poIndex, -1);
+    });
+
+    it("create_order enforces the canonical hash, the total and the listing floor", async () => {
+      const wrongHash = await openCatalogPact({ invoiceHash: Buffer.alloc(32, 9) });
+      await expectFailure(
+        send(createOrderIx({
+          merchant: shop.publicKey,
+          pact: wrongHash,
+          supplier: vendor.publicKey,
+          listing,
+          poIndex: (await readProfileRaw(shop.publicKey))!.poCount,
+          qty: QTY,
+          usdcMint,
+        }), shop),
+        "OrderHashMismatch",
+      );
+
+      // A total that does not match the Pact amount is refused before any link.
+      const wrongTotal = await openCatalogPact({ qty: 20 });
+      await expectFailure(
+        send(createOrderIx({
+          merchant: shop.publicKey,
+          pact: wrongTotal,
+          supplier: vendor.publicKey,
+          listing,
+          poIndex: (await readProfileRaw(shop.publicKey))!.poCount,
+          qty: 10,
+          usdcMint,
+        }), shop),
+        "OrderTotalMismatch",
+      );
+
+      // Below the listing minimum.
+      const tiny = await openCatalogPact({ qty: 5 });
+      await expectFailure(
+        send(createOrderIx({
+          merchant: shop.publicKey,
+          pact: tiny,
+          supplier: vendor.publicKey,
+          listing,
+          poIndex: (await readProfileRaw(shop.publicKey))!.poCount,
+          qty: 5,
+          usdcMint,
+        }), shop),
+        "BelowMinOrderQty",
+      );
+
+      // Over the borrower's level limit: the level gate already refuses the Pact
+      // that would fund it, so no order can ever be opened above the cap. The
+      // ladder is read live because earlier tests legitimately level this shop up.
+      const liveLimit = (await readProfileRaw(shop.publicKey))!.limit;
+      const overCapUnits = Number(liveLimit / UNIT_PRICE) + 1;
+      await expectFailure(
+        send(await sdk.createPact(ctx, {
+          merchant: shop.publicKey,
+          pactId: 9_100n,
+          invoiceHash: linesHash(listing, 1, overCapUnits, UNIT_PRICE),
+          supplier: vendor.publicKey,
+          amount: BigInt(overCapUnits) * UNIT_PRICE,
+          termDays: 30,
+          discountBps: DISCOUNT_BPS,
+          repayBps: REPAY_BPS,
+          purposeKind: "catalogOrder" as const,
+          installmentAmount: 0n,
+          installmentEveryDays: 0,
+          level: 1,
+          grade: "A",
+          termsAttestor: compliance.publicKey,
+          usdcMint,
+        }), shop),
+        "CapExceeded",
+      );
+    });
+
+    it("not_shipped_refunds_funder through the Pact vault, and the level is untouched", async () => {
+      const { pact, po, poIndex } = await readyOrder();
+      const levelBefore = (await readProfileRaw(shop.publicKey))!.level;
+      const funderBefore = await funderBalance();
+      const qtyBefore = await listingQty();
+
+      const shipBy = (await sdk.fetchPurchaseOrderByAddress(reader, po))!.shipBy;
+      await waitPast(shipBy, "ship_by");
+
+      await send(expireOrderIx({
+        caller: customer.publicKey,
+        merchant: shop.publicKey,
+        supplierOwner: vendor.publicKey,
+        pact,
+        poIndex,
+        listing,
+        settlement: vendorSettlement,
+        funder: backer.publicKey,
+        funderAta: backerAta,
+        usdcMint,
+      }), customer);
+
+      const refunded = await sdk.fetchPurchaseOrderByAddress(reader, po);
+      assert.equal(refunded!.state, "refunded");
+      assert.isFalse(refunded!.releasedByConfirmation);
+      assert.equal(refunded!.refundedAmount, ORDER_TOTAL);
+      assert.equal(await funderBalance(), funderBefore + ORDER_TOTAL, "the funder is made whole");
+      assert.equal(await listingQty(), qtyBefore + QTY, "the stock comes back");
+
+      const cancelled = await sdk.fetchPactByAddress(reader, pact);
+      assert.equal(cancelled!.state, "cancelled");
+      const escrow = await sdk.fetchPactEscrow(reader, pact);
+      assert.equal(escrow!.outstanding, 0n);
+      assert.equal((await getAccount(connection, orderVaultPda(po))).amount, 0n);
+      assert.equal((await readProfileRaw(shop.publicKey))!.level, levelBefore);
+
+      // A refunded Pact is terminal for the release paths.
+      await expectFailure(
+        send(expireOrderIx({
+          caller: customer.publicKey,
+          merchant: shop.publicKey,
+          supplierOwner: vendor.publicKey,
+          pact,
+          poIndex,
+          listing,
+          settlement: vendorSettlement,
+          funder: backer.publicKey,
+          funderAta: backerAta,
+          usdcMint,
+        }), customer),
+        "InvalidPactState",
+      );
+    });
+
+    it("silent_borrower_auto_releases to the supplier and never levels up", async () => {
+      const { pact, po, poIndex } = await readyOrder();
+      const levelBefore = (await readProfileRaw(shop.publicKey))!.level;
+      const paidBefore = await settlementBalance();
+
+      await send(markShippedIx({
+        supplier: vendor.publicKey,
+        merchant: shop.publicKey,
+        poIndex,
+        shipmentHash: Buffer.alloc(32, 69),
+      }), vendor);
+
+      const confirmBy = (await sdk.fetchPurchaseOrderByAddress(reader, po))!.confirmBy;
+      await waitPast(confirmBy, "confirm_by");
+
+      await send(expireOrderIx({
+        caller: customer.publicKey,
+        merchant: shop.publicKey,
+        supplierOwner: vendor.publicKey,
+        pact,
+        poIndex,
+        listing,
+        settlement: vendorSettlement,
+        funder: backer.publicKey,
+        funderAta: backerAta,
+        usdcMint,
+      }), customer);
+
+      const released = await sdk.fetchPurchaseOrderByAddress(reader, po);
+      assert.equal(released!.state, "released");
+      assert.isFalse(released!.releasedByConfirmation, "a timeout is not a confirmation");
+      assert.equal(await settlementBalance(), paidBefore + ORDER_TOTAL);
+      assert.equal((await sdk.fetchPactByAddress(reader, pact))!.state, "supplierPaid");
+
+      await repayFully(pact);
+      await send(evaluatePactIx({ merchant: shop.publicKey, pact, purchaseOrder: po }));
+      const after = await readProfileRaw(shop.publicKey);
+      assert.equal(after!.level, levelBefore, "an auto-released order never levels up");
+
+      // And the confirmation window really is closed.
+      await expectFailure(
+        send(confirmDeliveryIx({
+          merchant: shop.publicKey,
+          supplierOwner: vendor.publicKey,
+          pact,
+          poIndex,
+          listing,
+          settlement: vendorSettlement,
+          evidenceHash: Buffer.alloc(32, 70),
+          usdcMint,
+        }), shop),
+        "WrongOrderState",
+      );
+    });
+
+    it("dispute_borrower_wins refunds, dispute_supplier_wins releases, both all-or-nothing", async () => {
+      const supplierBefore = await readSupplierRaw(vendor.publicKey);
+
+      // ---- the borrower wins: everything goes back to the funder ----
+      const lost = await readyOrder();
+      await send(markShippedIx({
+        supplier: vendor.publicKey,
+        merchant: shop.publicKey,
+        poIndex: lost.poIndex,
+        shipmentHash: Buffer.alloc(32, 71),
+      }), vendor);
+      const funderBefore = await funderBalance();
+      await send(openDisputeIx({
+        merchant: shop.publicKey,
+        supplierOwner: vendor.publicKey,
+        poIndex: lost.poIndex,
+        reason: 1, // Damaged
+        evidenceHash: Buffer.alloc(32, 72),
+      }), shop);
+      assert.equal((await sdk.fetchPurchaseOrderByAddress(reader, lost.po))!.state, "disputed");
+
+      // Only an all-or-nothing award is accepted.
+      await expectFailure(
+        send(resolveDisputeIx({
+          authority: compliance.publicKey,
+          merchant: shop.publicKey,
+          supplierOwner: vendor.publicKey,
+          pact: lost.pact,
+          poIndex: lost.poIndex,
+          listing,
+          settlement: vendorSettlement,
+          funder: backer.publicKey,
+          funderAta: backerAta,
+          supplierBps: 5_000,
+          resolutionHash: Buffer.alloc(32, 73),
+          usdcMint,
+        }), compliance),
+        "InvalidAward",
+      );
+
+      await send(resolveDisputeIx({
+        authority: compliance.publicKey,
+        merchant: shop.publicKey,
+        supplierOwner: vendor.publicKey,
+        pact: lost.pact,
+        poIndex: lost.poIndex,
+        listing,
+        settlement: vendorSettlement,
+        funder: backer.publicKey,
+        funderAta: backerAta,
+        supplierBps: 0,
+        resolutionHash: Buffer.alloc(32, 74),
+        usdcMint,
+      }), compliance);
+
+      assert.equal(await funderBalance(), funderBefore + lost.total);
+      const refundedOrder = await sdk.fetchPurchaseOrderByAddress(reader, lost.po);
+      assert.equal(refundedOrder!.state, "refunded");
+      assert.equal(refundedOrder!.dispute.supplierBps, 0);
+      assert.equal((await sdk.fetchPactByAddress(reader, lost.pact))!.state, "cancelled");
+      const afterLoss = await readSupplierRaw(vendor.publicKey);
+      assert.equal(afterLoss!.disputesLost, supplierBefore!.disputesLost + 1);
+      assert.equal(
+        afterLoss!.ordersRefunded,
+        supplierBefore!.ordersRefunded,
+        "a shipped order is never counted as a not-shipped refund",
+      );
+
+      // ---- the supplier wins: everything goes to the settlement account ----
+      const won = await readyOrder();
+      await send(markShippedIx({
+        supplier: vendor.publicKey,
+        merchant: shop.publicKey,
+        poIndex: won.poIndex,
+        shipmentHash: Buffer.alloc(32, 75),
+      }), vendor);
+      await send(openDisputeIx({
+        merchant: shop.publicKey,
+        supplierOwner: vendor.publicKey,
+        poIndex: won.poIndex,
+        reason: 3, // Not delivered
+        evidenceHash: Buffer.alloc(32, 76),
+      }), shop);
+      const paidBefore = await settlementBalance();
+      const levelBefore = (await readProfileRaw(shop.publicKey))!.level;
+
+      await send(resolveDisputeIx({
+        authority: compliance.publicKey,
+        merchant: shop.publicKey,
+        supplierOwner: vendor.publicKey,
+        pact: won.pact,
+        poIndex: won.poIndex,
+        listing,
+        settlement: vendorSettlement,
+        funder: backer.publicKey,
+        funderAta: backerAta,
+        supplierBps: 10_000,
+        resolutionHash: Buffer.alloc(32, 77),
+        usdcMint,
+      }), compliance);
+
+      assert.equal(await settlementBalance(), paidBefore + won.total);
+      const releasedOrder = await sdk.fetchPurchaseOrderByAddress(reader, won.po);
+      assert.equal(releasedOrder!.state, "released");
+      assert.isFalse(releasedOrder!.releasedByConfirmation);
+      assert.equal((await sdk.fetchPactByAddress(reader, won.pact))!.state, "supplierPaid");
+
+      await repayFully(won.pact);
+      await send(evaluatePactIx({ merchant: shop.publicKey, pact: won.pact, purchaseOrder: won.po }));
+      assert.equal(
+        (await readProfileRaw(shop.publicKey))!.level,
+        levelBefore,
+        "a dispute release never levels up",
+      );
+    });
+
+    it("escrow safety: borrower-only confirmation and fixed destinations", async () => {
+      const { pact, po, poIndex } = await readyOrder();
+
+      // The supplier can never confirm its own delivery.
+      await send(markShippedIx({
+        supplier: vendor.publicKey,
+        merchant: shop.publicKey,
+        poIndex,
+        shipmentHash: Buffer.alloc(32, 78),
+      }), vendor);
+      await expectFailure(
+        send(confirmDeliveryIx({
+          merchant: vendor.publicKey,
+          poMerchant: shop.publicKey,
+          supplierOwner: vendor.publicKey,
+          pact,
+          poIndex,
+          listing,
+          settlement: vendorSettlement,
+          evidenceHash: Buffer.alloc(32, 79),
+          usdcMint,
+        }), vendor),
+        "NotOrderBorrower",
+      );
+
+      // The release may only reach the settlement account fixed at creation.
+      await expectFailure(
+        send(confirmDeliveryIx({
+          merchant: shop.publicKey,
+          supplierOwner: vendor.publicKey,
+          pact,
+          poIndex,
+          listing,
+          settlement: backerAta,
+          evidenceHash: Buffer.alloc(32, 80),
+          usdcMint,
+        }), shop),
+        "WrongReleaseDestination",
+      );
+
+      // A different mint on the settlement account is refused.
+      const forkMint = await createMint(connection, governance, governance.publicKey, null, 6);
+      const forkAta = await getOrCreateAssociatedTokenAccount(
+        connection,
+        governance,
+        forkMint,
+        vendor.publicKey,
+      );
+      await waitForAccount(forkAta.address);
+      await expectFailure(
+        send(confirmDeliveryIx({
+          merchant: shop.publicKey,
+          supplierOwner: vendor.publicKey,
+          pact,
+          poIndex,
+          listing,
+          settlement: forkAta.address,
+          evidenceHash: Buffer.alloc(32, 81),
+          usdcMint,
+        }), shop),
+        "WrongReleaseDestination",
+      );
+
+      // The real confirmation still lands, and a second one cannot.
+      await send(confirmDeliveryIx({
+        merchant: shop.publicKey,
+        supplierOwner: vendor.publicKey,
+        pact,
+        poIndex,
+        listing,
+        settlement: vendorSettlement,
+        evidenceHash: Buffer.alloc(32, 82),
+        usdcMint,
+      }), shop);
+      await expectFailure(
+        send(confirmDeliveryIx({
+          merchant: shop.publicKey,
+          supplierOwner: vendor.publicKey,
+          pact,
+          poIndex,
+          listing,
+          settlement: vendorSettlement,
+          evidenceHash: Buffer.alloc(32, 83),
+          usdcMint,
+        }), shop),
+        "WrongOrderState",
+      );
+      assert.equal((await getAccount(connection, orderVaultPda(po))).amount, 0n);
+
+      // ---- a refund may only reach an account the funder owns ----
+      const stale = await readyOrder();
+      const shipBy = (await sdk.fetchPurchaseOrderByAddress(reader, stale.po))!.shipBy;
+      await waitPast(shipBy, "ship_by");
+      await expectFailure(
+        send(expireOrderIx({
+          caller: customer.publicKey,
+          merchant: shop.publicKey,
+          supplierOwner: vendor.publicKey,
+          pact: stale.pact,
+          poIndex: stale.poIndex,
+          listing,
+          settlement: vendorSettlement,
+          funder: backer.publicKey,
+          funderAta: account(governance), // a real token account, not the funder's
+          usdcMint,
+        }), customer),
+        "WrongRefundDestination",
+      );
+      // The same crank with the funder's own account succeeds.
+      await send(expireOrderIx({
+        caller: customer.publicKey,
+        merchant: shop.publicKey,
+        supplierOwner: vendor.publicKey,
+        pact: stale.pact,
+        poIndex: stale.poIndex,
+        listing,
+        settlement: vendorSettlement,
+        funder: backer.publicKey,
+        funderAta: backerAta,
+        usdcMint,
+      }), customer);
+      assert.equal((await sdk.fetchPurchaseOrderByAddress(reader, stale.po))!.state, "refunded");
+    });
+
+    it("expire_order refuses to act before the window closes", async () => {
+      const { pact, po, poIndex } = await readyOrder();
+      await expectFailure(
+        send(expireOrderIx({
+          caller: customer.publicKey,
+          merchant: shop.publicKey,
+          supplierOwner: vendor.publicKey,
+          pact,
+          poIndex,
+          listing,
+          settlement: vendorSettlement,
+          funder: backer.publicKey,
+          funderAta: backerAta,
+          usdcMint,
+        }), customer),
+        "ShipWindowOpen",
+      );
+      assert.equal((await sdk.fetchPurchaseOrderByAddress(reader, po))!.state, "escrowed");
+    });
   });
 
 });

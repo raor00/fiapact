@@ -2680,7 +2680,7 @@ pub struct RegisterSupplier<'info> {
     /// proven here against the platform mint and the supplier owner.
     #[account(
         token::mint = config.usdc_mint,
-        token::authority = args.supplier_owner,
+        constraint = settlement.owner == args.supplier_owner @ FiapactError::WrongSupplier,
     )]
     pub settlement: Account<'info, TokenAccount>,
 
@@ -3338,13 +3338,15 @@ pub struct ConfirmDelivery<'info> {
     )]
     pub supplier_settlement: Box<Account<'info, TokenAccount>>,
 
+    /// Seeded by the order's own borrower, not by the signer, so a wrong signer
+    /// is rejected by `NotOrderBorrower` instead of a confusing seed mismatch.
     #[account(
         init_if_needed,
         payer = merchant,
         space = 8 + InventoryPosition::INIT_SPACE,
         seeds = [
             b"inventory",
-            merchant.key().as_ref(),
+            purchase_order.merchant.as_ref(),
             purchase_order.listing.as_ref(),
         ],
         bump,
