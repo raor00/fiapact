@@ -16,6 +16,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { ConfirmActionDialog } from "../dynamic/confirm-action-dialog";
 import type { ActionResult, ChainAction } from "../../lib/chain/types";
+import { PILOT } from "../../lib/honesty-labels";
 
 type Props = {
   action: ChainAction;
@@ -29,7 +30,7 @@ type Props = {
 };
 
 const RESULT_BADGE: Record<ActionResult["status"], { title: string; tone: string }> = {
-  simulated: { title: "Simulado", tone: "notice notice-warn" },
+  simulated: { title: PILOT, tone: "notice notice-warn" },
   unsigned: { title: "Preparado, sin firma", tone: "notice notice-warn" },
   submitted: { title: "Enviado", tone: "notice notice-ok" },
   rejected: { title: "Rechazado", tone: "notice notice-alert" },

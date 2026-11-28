@@ -13,6 +13,7 @@ import { useState } from "react";
 import { GuardAction } from "./guard-action";
 import { ChoiceCard } from "./choice-card";
 import { formatCaracasDateTime, formatUsdc } from "../../lib/chain/format";
+import { PILOT_LC } from "../../lib/honesty-labels";
 import type {
   FreezeAction,
   PactSummary,
@@ -183,7 +184,7 @@ export function RiskControls({ activePacts, escrowedOrders, supplier, nowUnix }:
         <dl className="kv" style={{ marginBottom: "var(--space-3)" }}>
           <dt>KYB</dt>
           <dd>
-            {supplier.kybVerified ? "Verificado · simulado" : "Pendiente"} · vence{" "}
+            {supplier.kybVerified ? `Verificado · ${PILOT_LC}` : "Pendiente"} · vence{" "}
             {formatCaracasDateTime(supplier.verificationExpiresAtUnix)}
           </dd>
           <dt>Entregas y reembolsos</dt>

@@ -20,6 +20,7 @@ import { formatCaracasDateTime, formatUsdc, truncateRef } from "../../lib/chain/
 import { CustodyExplainer } from "../../components/dynamic/custody-explainer";
 import { MoneyTrailDock } from "../../components/dynamic/money-trail-dock";
 import { CUSTODY } from "../../lib/borrower-copy";
+import { PILOT_LC } from "../../lib/honesty-labels";
 import { dockFocus, dockStageLabel, dockStopsFor } from "../../lib/dynamic/dock-facts";
 
 export const metadata = {
@@ -116,7 +117,7 @@ export default async function SupplierPage() {
         </div>
         <div className="stack" style={{ alignItems: "flex-start", gap: "var(--space-2)" }}>
           <span className={supplier.kybVerified ? "pill pill-ok" : "pill pill-warn"}>
-            {supplier.kybVerified ? "KYB verificado · simulado" : "KYB pendiente"}
+            {supplier.kybVerified ? `KYB verificado · ${PILOT_LC}` : "KYB pendiente"}
           </span>
           <span
             className={
@@ -436,7 +437,7 @@ export default async function SupplierPage() {
         ) : (
           <div className="table-wrap">
             <table>
-              <caption>Liberaciones a tu cuenta de liquidación · datos de prueba</caption>
+              <caption>Liberaciones a tu cuenta de liquidación · datos del piloto</caption>
               <thead>
                 <tr>
                   <th scope="col">Pedido</th>

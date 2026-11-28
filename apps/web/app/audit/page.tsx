@@ -34,10 +34,11 @@ import type {
 } from "../../lib/chain/types";
 import { AuditExplorer, type VerifierEntry } from "./audit-explorer";
 import s from "../../components/audit/observatory.module.css";
+import { PILOT_MODE } from "../../lib/honesty-labels";
 
 export const metadata = {
   title: "Auditoría pública — Fiapact",
-  description: "Registro público del programa Fiapact. Datos de prueba.",
+  description: `Registro público del programa Fiapact. ${PILOT_MODE}.`,
 };
 
 type Payload = {

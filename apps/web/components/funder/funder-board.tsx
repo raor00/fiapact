@@ -83,7 +83,7 @@ export function FunderBoard({
     {
       label: "Fondeador",
       value: funderLabel,
-      hint: funderKyc ? "identidad verificada · screening simulado" : "identidad pendiente",
+      hint: funderKyc ? "identidad verificada · screening piloto" : "identidad pendiente",
       tone: funderKyc ? ("ok" as const) : undefined,
     },
   ];
@@ -137,7 +137,7 @@ export function FunderBoard({
 
         <p className="tiny muted" style={{ marginBottom: 0 }}>
           {mode === "fixture"
-            ? "Modo fixture: los montos salen de datos de prueba etiquetados y el botón no envía nada."
+            ? "Modo fixture: los montos salen de datos del piloto etiquetados y el botón no envía nada."
             : "Modo live: los montos son lecturas del clúster y las acciones se preparan sin firma."}
         </p>
       </div>

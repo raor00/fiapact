@@ -27,7 +27,7 @@ type Props = {
 
 const RESULT_BADGE: Record<ActionResult["status"], { title: string; detail: string; tone: string }> = {
   simulated: {
-    title: "Resolución simulada",
+    title: "Resolución en piloto",
     detail: "La decisión quedó registrada en esta pantalla; la demostración no envió nada al programa.",
     tone: "notice notice-warn",
   },

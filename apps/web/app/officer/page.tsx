@@ -80,11 +80,11 @@ export default async function OfficerPage() {
           <h1>Panel oficial</h1>
           <p>
             Confirmar términos, resolver disputas y aplicar controles de riesgo. La atestación de
-            identidad de este piloto es simulada, con registro visible.
+            identidad corre en modo piloto y deja registro visible.
           </p>
         </div>
         <div className="stack" style={{ alignItems: "flex-start", gap: "var(--space-2)" }}>
-          <span className="pill pill-ok">Atestación simulada · fail-closed</span>
+          <span className="pill pill-ok">Atestación de piloto · fail-closed</span>
           <span className={policy.agentPaused ? "pill pill-alert" : "pill"}>
             {policy.agentPaused ? "Agentes pausados" : "Agentes operando"}
           </span>

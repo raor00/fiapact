@@ -11,6 +11,7 @@
  */
 
 import { useMemo, useRef, useState } from "react";
+import { PILOT_LC } from "../../lib/honesty-labels";
 import { ORIGIN_FILTERS, ORIGIN_LABELS } from "../../lib/chain/event-labels";
 import { explorerAddressUrl, explorerTxUrl } from "../../lib/chain/explorer";
 import {
@@ -38,6 +39,7 @@ import {
 } from "../../lib/audit/telemetry";
 import { AgentPill } from "../../components/state-pills";
 import { PactStatePill } from "../../components/state-pills";
+import { dataSourceLabel } from "../../lib/honesty-labels";
 import { DataQualityPanel } from "../../components/audit/data-quality";
 import { EventTimeline } from "../../components/audit/event-timeline";
 import { IntegrityReportPanel } from "../../components/audit/integrity-report";
@@ -187,7 +189,7 @@ export function AuditExplorer({
               <h2 id="pacts-observados">Pacts observados</h2>
             </div>
             <span className="pill">
-              {rails.length} Pact(s) · {mode === "fixture" ? "datos de prueba" : "clúster"}
+              {rails.length} Pact(s) · {dataSourceLabel(mode)}
             </span>
           </div>
 
@@ -321,8 +323,8 @@ export function AuditExplorer({
             <div className="table-wrap">
               <table>
                 <caption>
-                  {selectedDetail.inventory.sku} · {selectedListing?.title ?? "publicación de prueba"}{" "}
-                  · datos de prueba
+                  {selectedDetail.inventory.sku} ·{" "}
+                  {selectedListing?.title ?? "publicación del piloto"} · {dataSourceLabel(mode)}
                 </caption>
                 <thead>
                   <tr>
@@ -459,7 +461,7 @@ export function AuditExplorer({
               <h2 id="proveedor">Proveedor: KYB y contadores</h2>
             </div>
             {supplier.kybVerified ? (
-              <span className="pill pill-ok">KYB verificado · simulado</span>
+              <span className="pill pill-ok">KYB verificado · {PILOT_LC}</span>
             ) : (
               <span className="pill pill-warn">KYB pendiente</span>
             )}

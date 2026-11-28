@@ -20,6 +20,7 @@ import { explorerAddressUrl } from "../../lib/chain/explorer";
 import { getConfig } from "../../lib/chain/cluster";
 import { formatUsdc } from "../../lib/chain/format";
 import { CATALOG_SUBTITLE } from "../../lib/borrower-copy";
+import { PILOT_LC } from "../../lib/honesty-labels";
 import { dockFocus, dockStageLabel, dockStopsFor } from "../../lib/dynamic/dock-facts";
 import type { PactDetail } from "../../lib/chain/types";import s from "../../components/audit/observatory.module.css";
 
@@ -103,7 +104,9 @@ export default async function FunderPage() {
           </p>
         </div>
         <div className="stack">
-          <span className="pill pill-ok">{borrower.label} · verificado · screening simulado</span>
+          <span className="pill pill-ok">
+            {borrower.label} · verificado · screening {PILOT_LC}
+          </span>
           <span className="pill">{CATALOG_SUBTITLE}</span>
           <span className="pill">Dólares digitales de prueba</span>
           <Link className="arrow-link" href="/profile">
@@ -200,7 +203,7 @@ export default async function FunderPage() {
 
       <div className="disclosure">
         {config.mode === "fixture"
-          ? "Vista fixture: los Pacts y los montos son datos de prueba etiquetados. Fondear no mueve nada todavía."
+          ? "Vista fixture: los Pacts y los montos son datos del piloto etiquetados. Fondear no mueve nada todavía."
           : "Vista en vivo del clúster configurado. Los montos son dólares digitales de prueba."}{" "}
         Personas y comercios ficticios del piloto; nunca se publica una cifra proyectada.
       </div>

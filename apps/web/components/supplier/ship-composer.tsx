@@ -24,7 +24,7 @@ type Props = {
 
 const STATUS_COPY: Record<ActionResult["status"], { title: string; detail: string; tone: string }> = {
   simulated: {
-    title: "Despacho simulado",
+    title: "Despacho en piloto",
     detail:
       "El pedido quedó registrado en esta pantalla, pero la demostración no envió nada al programa. No se movió dinero y la custodia sigue igual.",
     tone: "notice notice-warn",
