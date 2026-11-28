@@ -12,9 +12,35 @@ export function Eyebrow({ children }: { children: ReactNode }) {
 /** Hairline section marker with a label on the left and a rule on the right. */
 export function SectionRule({ children }: { children: ReactNode }) {
   return (
-    <h2 className="section-rule" style={{ margin: "var(--space-7) 0 var(--space-5)" }}>
+    <h2 className="section-rule">
       <span>{children}</span>
     </h2>
+  );
+}
+
+/** Section header: eyebrow, headline, lede, optional aside. */
+export function SectionHead({
+  id,
+  eyebrow,
+  title,
+  lede,
+  aside,
+}: {
+  id?: string;
+  eyebrow: string;
+  title: string;
+  lede?: string;
+  aside?: ReactNode;
+}) {
+  return (
+    <header className="section-head">
+      <div>
+        <Eyebrow>{eyebrow}</Eyebrow>
+        <h2 id={id}>{title}</h2>
+        {lede ? <p className="section-lede">{lede}</p> : null}
+      </div>
+      {aside ? <div className="section-aside">{aside}</div> : null}
+    </header>
   );
 }
 
@@ -55,4 +81,12 @@ export function Proof({ label, value }: { label: string; value: ReactNode }) {
       <span className="value">{value}</span>
     </div>
   );
+}
+
+/**
+ * Depth wrapper: a hairline top highlight plus a soft ambient wash. It replaces
+ * shadows-for-depth with light instead of a drop shadow.
+ */
+export function Depth({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={`depth ${className ?? ""}`}>{children}</div>;
 }
