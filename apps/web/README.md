@@ -37,13 +37,59 @@ built or served from here, and it is not part of the workspace install.
 
 | Bucket | In this app today |
 | --- | --- |
-| Chain accounts, events, balances | **Fixture.** Labelled test data replayed by `lib/chain/fixtures.ts`. No RPC call is made. |
-| Actions (fund, ship, confirm, close, freeze…) | **Simulated.** Every action returns `status: "simulated"` and lists the instructions the live adapter *would* send. Nothing is written anywhere. |
+| Chain accounts, events, balances | **Fixture by default.** `lib/chain/fixtures.ts` replays labelled test data and no RPC call is made in that mode. With `NEXT_PUBLIC_FIAPACT_MODE=live` the same screens read the cluster and fall back per surface, with the fallback rendered. |
+| Actions (fund, ship, confirm, close, freeze…) | **Never signed, never sent.** Fixture mode returns `status: "simulated"`; live mode returns `status: "unsigned"` with the SDK instructions it prepared, or `rejected` with the reason it could not. |
 | KYC/KYB and sanctions | **Simulated**, and the UI says so on `/login`, `/officer` and `/borrower`. |
 | Andreína (`Individual`) | **Screen only.** Disabled CTAs, `hoja de ruta`, zero writes, no restock tab. |
 | Points of any kind | **Absent.** No field, no mint, no copy, no ranking. |
 | Money | **Dólares digitales de prueba.** Nothing is real money. |
 | Personas | Carmen, Yusmary (optional fixture), Andreína, Luis, Distribuidora Aurora, Instituto Cardón: all fictional pilot data. |
+
+## Live mode (`NEXT_PUBLIC_FIAPACT_MODE=live`)
+
+The live implementation exists and reads the configured cluster through the
+committed `@fiapact/sdk` surface. It is **not build-verified**: Next and React are
+still absent, so the code has never rendered, and no RPC call has been executed
+from this repository yet.
+
+What live mode does today:
+
+| Capability | State |
+| --- | --- |
+| Account reads (Config, Pact, PactEscrow, PurchaseOrder, InventoryPosition, DailyClose, Merchant/Funder/Supplier profile, Listing, RestockPolicy) | Implemented through SDK readers plus a local Anchor-discriminator check before every decode |
+| Event decoding (all 32 events) | Implemented with `decodeEventLogs`, fed by a bounded `getSignaturesForAddress` scan |
+| Address discovery | Events are the index: there is no enumeration on chain |
+| `/audit` ledger, money trail, per-SKU panel, `Verificar` | Reads live data; the hash and level proofs run on whatever the adapter returned |
+| Every other screen | Reads live data when available, otherwise the labelled fixture — always recorded in the provenance bar |
+| Actions | **Prepared, never signed, never sent.** The result status is `unsigned` |
+
+Action coverage is deliberately split:
+
+- **Prepared** (the whole account set is derivable from chain state):
+  `confirm_terms`, `mark_shipped`, `confirm_delivery`, `open_dispute`,
+  `freeze_line`, `revoke_restock_policy`, `set_agents_paused`,
+  `set_supplier_status`.
+- **Refused with a precise reason** (they need the caller's own token account or
+  an unconnected session): `fund_pact`/`escrow_order`, `daily_close`,
+  `expire_order`, `resolve_dispute`, `fund_restock_reserve`,
+  `record_offchain_sale`, `record_sku_sale` + `repay_split`,
+  `create_pact`/`create_order`, `set_restock_policy`.
+
+A refusal is returned as `status: "rejected"` with the reason in the message. It is
+never downgraded to a simulation, and it never claims a write.
+
+Limits worth knowing before trusting the green badge:
+
+- The scan is bounded (200 signatures, 80 transactions). The audit page says so
+  and marks the ledger as a range, not as "everything".
+- The committed `DayClosed` event does not carry `on_time`, so the live level
+  proof reports that check as **sin evidencia** instead of assuming the good case.
+- The committed market decoders are marked PROVISIONAL in the SDK; a decoder
+  change surfaces here as a type error in `lib/chain/live/session.ts`, not as a
+  silently zeroed screen.
+- Live mode adds two dependencies at the dependency-pin GO: `apps/web/package.json`
+  needs `@solana/web3.js` (loaded lazily, already present transitively) and
+  `@types/node` for the server-side types. No version is invented here.
 
 ## The chain-adapter seam
 
@@ -108,7 +154,8 @@ has never been rendered.
 1. Pin real versions for `next`, `react`, `react-dom`, `typescript`, plus
    `@types/react`, `@types/react-dom`, `@types/node` (needs the GO; the repo rule
    forbids network installs before it).
-2. Add `@solana/web3.js` and `@coral-xyz/anchor` **inside `apps/web` only**.
+2. Add `@solana/web3.js` and `@types/node` **inside `apps/web` only** (the live
+   seam needs them; the SDK is IDL-free, so no Anchor client package is used).
 3. Run `next dev`, fix the two known unknowns: the `params` signature in
    `app/pact/[pactId]/page.tsx` (Next 14 sync vs Next 15 `Promise`) and whatever
    the installed Next wants in `tsconfig.json`.
