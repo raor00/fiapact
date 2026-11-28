@@ -15,6 +15,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import styles from "../../../components/borrower/borrower.module.css";
 import { Meter, QuantityStepper, ValueSwap } from "../../../components/borrower/ui";
 import { ActionButton } from "../../../components/action-button";
+import { CustodyExplainer } from "../../../components/dynamic/custody-explainer";
 import { TEST_CURRENCY, proposalText } from "../../../lib/borrower-copy";
 import { amountAsRatio, formatUsdc } from "../../../lib/chain/format";
 import type { CatalogCategory, Listing } from "../../../lib/chain/types";
@@ -311,6 +312,9 @@ export function CatalogBrowser({ listings, limitBaseUnits, categories }: Props) 
 
           <p className="notice" style={{ marginTop: "var(--space-4)" }}>
             {proposalText(qty, selected.supplierLabel, selected.itemNoun)}
+          </p>
+          <p className="tiny" style={{ margin: "var(--space-2) 0 0" }}>
+            <CustodyExplainer />
           </p>
 
           {overLimit ? (

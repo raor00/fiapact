@@ -577,3 +577,34 @@
 .dockPill .toastDot[data-tone="warn"] {
   background: var(--warn);
 }
+
+/* ------------------------------------------------------ popover content --- */
+
+.popoverTitle {
+  margin: 0 0 var(--space-2);
+  font-size: var(--step--1);
+  color: var(--fg);
+}
+
+.popoverSteps {
+  margin: 0;
+  padding-left: 1.1em;
+  display: grid;
+  gap: var(--space-1);
+  color: var(--fg-muted);
+}
+
+.popoverNote {
+  margin: var(--space-2) 0 0;
+  color: var(--fg-muted);
+  font-size: var(--step--1);
+}
+
+/* Verify sequence (D10): rows settle into alignment, the verdict arrives last. */
+.proofRow {
+  position: relative;
+}
+
+.proofAnimated .proofRow {
+  will-change: auto;
+}

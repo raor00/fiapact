@@ -17,6 +17,7 @@ import { getChainAdapter } from "../../lib/chain/adapter";
 import type { PactDetail, PurchaseOrderView } from "../../lib/chain/types";
 import { explorerAddressUrl } from "../../lib/chain/explorer";
 import { formatCaracasDateTime, formatUsdc, truncateRef } from "../../lib/chain/format";
+import { CustodyExplainer } from "../../components/dynamic/custody-explainer";
 import { CUSTODY } from "../../lib/borrower-copy";
 
 export const metadata = {
@@ -234,6 +235,9 @@ export default async function SupplierPage() {
                           </p>
                           <p className="tiny muted" style={{ margin: "var(--space-1) 0 0" }}>
                             Retenido en {CUSTODY}.
+                          </p>
+                          <p className="tiny" style={{ margin: "var(--space-1) 0 0" }}>
+                            <CustodyExplainer side="top" />
                           </p>
                           <p className="tiny" style={{ margin: "var(--space-1) 0 0" }}>
                             <a

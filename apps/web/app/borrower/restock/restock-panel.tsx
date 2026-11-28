@@ -11,9 +11,11 @@
  */
 
 import { useState } from "react";
+import type { CSSProperties } from "react";
 import styles from "../../../components/borrower/borrower.module.css";
 import { ActionButton } from "../../../components/action-button";
 import { ConfirmActionDialog } from "../../../components/dynamic/confirm-action-dialog";
+import { AgentExplainPopover } from "../../../components/dynamic/agent-explain-popover";
 import { AGENT_OFF_STATE, RESERVE_LABEL, TEST_CURRENCY } from "../../../lib/borrower-copy";
 import {
   formatCaracasDateTime,
@@ -122,6 +124,15 @@ export function RestockPanel({ policy, activity, subtitle }: Props) {
           <h2 id="simulacion">Qué haría hoy el agente</h2>
           <span className="pill">En palabras claras</span>
         </div>
+        <p className="tiny" style={{ marginTop: 0 }}>
+          <AgentExplainPopover
+            soldQty={policy.recentlySoldQty}
+            leftQty={policy.onHandQty}
+            reorderPoint={reorderPoint}
+            orderedQty={nextOrderQty}
+            dailyCapBaseUnits={policy.dailyCapBaseUnits}
+          />
+        </p>
         {aboveReorderPoint ? (
           <p style={{ margin: 0 }}>
             <strong>Nada.</strong> Te quedan {policy.onHandQty} unidades y el agente solo se mueve en{" "}
@@ -301,11 +312,11 @@ export function RestockPanel({ policy, activity, subtitle }: Props) {
             </p>
           </div>
         ) : (
-          <ul className={styles.activityList}>
+          <ul className={`stagger ${styles.activityList}`} style={{ "--stagger-step": "80ms" } as CSSProperties}>
             {activity.map((item) => (
               <li
                 key={`${item.atUnix}-${item.orderRef ?? item.explanation.slice(0, 12)}`}
-                className={styles.activityItem}
+                className={`stagger-item rise ${styles.activityItem}`}
                 data-quiet={item.orderRef ? undefined : "true"}
               >
                 <span className={styles.activityDot} aria-hidden="true" />
