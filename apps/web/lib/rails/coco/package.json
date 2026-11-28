@@ -1,0 +1,5 @@
+{
+  "//": "Local marker, not a workspace package (pnpm only matches apps/*, packages/*, services/*). It makes the rail modules explicit ESM so `node --test` can import these .ts files without reparsing them as CommonJS.",
+  "type": "module",
+  "private": true
+}

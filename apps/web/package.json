@@ -9,6 +9,7 @@
     "start": "next start --port 3000",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
+    "test:coco": "node --import ./lib/rails/coco/__tests__/resolve-ts.mjs --test 'lib/rails/coco/__tests__/*.test.ts'",
     "check:copy": "node scripts/check-copy.mjs"
   },
   "dependencies": {
