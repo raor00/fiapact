@@ -43,8 +43,13 @@ import {
   encodeRegisterMerchantArgs,
   encodeRepaySplitArgs,
   encodeUpdateScoreArgs,
+  BORROWER_KIND_INDEX,
+  CLOSE_PERIOD_INDEX,
   GRADE_INDEX,
+  INCOME_SOURCE_INDEX,
+  REPAY_MODE_INDEX,
   SALE_METHOD_INDEX,
+  VERIFICATION_KIND_INDEX,
 } from "./args";
 import type { RepaySplitPayload } from "./args";
 import {
@@ -61,7 +66,15 @@ import {
 } from "./pdas";
 import { instructionDiscriminator } from "./discriminator";
 import { concatBytes } from "./borsh";
-import type { Grade, SaleMethod } from "./types";
+import type {
+  BorrowerKind,
+  ClosePeriod,
+  Grade,
+  IncomeSource,
+  RepayMode,
+  SaleMethod,
+  VerificationKind,
+} from "./types";
 
 /**
  * Builder key -> discriminator preimage. Every value is the exact snake_case
@@ -121,6 +134,8 @@ export interface InitializePlatformOptions {
   usdcMint: PublicKey;
   globalPactCap: bigint;
   platformFeeBps: number;
+  /** Six per-Pact limits by level (spec 002 §7.2); index 0 stays zero. */
+  levelLimits: readonly bigint[];
 }
 
 /** initialize_platform — creates `Config` once per deployment. */
@@ -137,6 +152,7 @@ export function initializePlatform(
       usdcMint: options.usdcMint.toBytes(),
       globalPactCap: options.globalPactCap,
       platformFeeBps: options.platformFeeBps,
+      levelLimits: options.levelLimits,
     }),
     [
       meta(options.authority, true, true),
@@ -150,15 +166,22 @@ export interface RegisterMerchantOptions {
   /** Must equal `Config.compliance_authority` and pays for the accounts. */
   attestor: PublicKey;
   merchantOwner: PublicKey;
-  kybHash: Uint8Array;
+  /** Who the borrower is (spec 002 §2). */
+  kind: BorrowerKind;
+  verification: VerificationKind;
+  incomeSource: IncomeSource;
+  repayMode: RepayMode;
+  /** Ignored by the program when `repayMode` is `fixedInstallments`. */
+  closePeriod: ClosePeriod;
+  /** SHA-256 of the KYC **or** KYB file, salted. */
+  verificationHash: Uint8Array;
+  /** Attested incoming volume over the review window, USDC base units. */
+  attestedIncome: bigint;
   tier: number;
-  initialLevel: number;
-  attestedGmv: bigint;
-  capPerPact: bigint;
   expiresAt: bigint;
 }
 
-/** register_merchant — issues the KYB attestation, profile and score. */
+/** register_merchant — issues the v4 borrower attestation, profile and score. */
 export function registerMerchant(
   ctx: ProgramContext,
   options: RegisterMerchantOptions,
@@ -174,11 +197,14 @@ export function registerMerchant(
     INSTRUCTION_NAMES.registerMerchant,
     encodeRegisterMerchantArgs({
       merchantOwner: options.merchantOwner.toBytes(),
-      kybHash: options.kybHash,
+      kindIndex: BORROWER_KIND_INDEX[options.kind],
+      verificationIndex: VERIFICATION_KIND_INDEX[options.verification],
+      incomeSourceIndex: INCOME_SOURCE_INDEX[options.incomeSource],
+      repayModeIndex: REPAY_MODE_INDEX[options.repayMode],
+      closePeriodIndex: CLOSE_PERIOD_INDEX[options.closePeriod],
+      verificationHash: options.verificationHash,
+      attestedIncome: options.attestedIncome,
       tier: options.tier,
-      initialLevel: options.initialLevel,
-      attestedGmv: options.attestedGmv,
-      capPerPact: options.capPerPact,
       expiresAt: options.expiresAt,
     }),
     [

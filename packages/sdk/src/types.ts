@@ -32,6 +32,23 @@ export type Grade = "A" | "B" | "C" | "D";
 /** Number of entries in `Config.level_limits` (levels 0..=5). */
 export const LEVEL_LIMITS_LENGTH = 6;
 
+/**
+ * Variant-name -> index table for a fieldless enum.
+ *
+ * Anchor serializes such an enum by variant index, so a caller that builds an
+ * argument from a name must use the same order the program declares. Building the
+ * table from the single array of variants keeps the two sides in step.
+ */
+export function enumIndexTable<T extends string>(
+  variants: readonly T[],
+): Readonly<Record<T, number>> {
+  const table = {} as Record<T, number>;
+  variants.forEach((variant, index) => {
+    table[variant] = index;
+  });
+  return table;
+}
+
 /** Mirrors state::Config. */
 export interface ConfigAccount {
   authority: PubkeyString;
