@@ -5,35 +5,88 @@
  * SKU line, and the escrow funding action. The borrower label, the screen-only
  * card and the explorer target all come from the adapter, so live mode never
  * shows a fixture persona or a slug that cannot resolve on a cluster.
+ *
+ * Reading order is a funding decision: how much capital is being asked for, what
+ * protects it, which Pact, and only then the button.
  */
 
 import Link from "next/link";
-import { ActionButton } from "../../components/action-button";
+import { Dynamics, FunderBoard } from "../../components/funder/funder-board";
+import { PactCard, type FunderCardData } from "../../components/funder/pact-card";
 import { OpsShell } from "../../components/site-shell";
-import { PactStatePill } from "../../components/state-pills";
 import { getChainAdapter } from "../../lib/chain/adapter";
 import { explorerAddressUrl } from "../../lib/chain/explorer";
 import { getConfig } from "../../lib/chain/cluster";
 import { formatUsdc } from "../../lib/chain/format";
 import { CATALOG_SUBTITLE } from "../../lib/borrower-copy";
+import s from "../../components/audit/observatory.module.css";
 
 export const metadata = {
   title: "Pacts disponibles — Fiapact",
 };
 
+function sumBaseUnits(values: string[]): string {
+  return values
+    .reduce((total, value) => {
+      try {
+        return total + BigInt(value || "0");
+      } catch {
+        return total;
+      }
+    }, 0n)
+    .toString();
+}
+
 export default async function FunderPage() {
   const adapter = getChainAdapter();
   const config = getConfig();
-  const [pacts, supplier, cluster, borrower, screenOnly] = await Promise.all([
+  const [pacts, supplier, cluster, borrower, screenOnly, funder, listings] = await Promise.all([
     adapter.listPacts(),
     adapter.getSupplier(),
     adapter.getClusterInfo(),
     adapter.getBorrowerProfile(),
     adapter.getScreenOnlyPreview(),
+    adapter.getFunderProfile(),
+    adapter.listListings(),
   ]);
 
   const listable = pacts.filter((pact) => pact.state === "Listed");
   const details = await Promise.all(listable.map((pact) => adapter.getPact(pact.pactRef)));
+
+  const cards: FunderCardData[] = listable.map((pact, index) => {
+    const detail = details[index];
+    const listing = listings.find((item) => item.sku === pact.sku);
+    const accountRef = detail?.order?.accountRef ?? listing?.accountRef ?? "";
+    return {
+      pactRef: pact.pactRef,
+      state: pact.state,
+      borrowerLabel: pact.borrowerLabel,
+      level: pact.level,
+      sku: pact.sku,
+      itemTitle: listing?.title ?? pact.sku,
+      qty: pact.qty,
+      unitPriceBaseUnits: pact.unitPriceBaseUnits,
+      amountBaseUnits: pact.amountBaseUnits,
+      limitBaseUnits: pact.limitBaseUnits,
+      supplierLabel: pact.supplierLabel,
+      supplierKyb: supplier.kybVerified,
+      supplierStatus: supplier.status,
+      supplierReleased: supplier.ordersReleased,
+      supplierRefundedNotShipped: supplier.ordersRefundedNotShipped,
+      listingExplorerHref: accountRef
+        ? explorerAddressUrl(accountRef, cluster.cluster, cluster.rpcUrl)
+        : null,
+    };
+  });
+
+  const requested = sumBaseUnits(cards.map((card) => card.amountBaseUnits));
+  const levels = cards.map((card) => card.level);
+  const levelSpan =
+    levels.length === 0
+      ? "—"
+      : Math.min(...levels) === Math.max(...levels)
+        ? `nivel ${levels[0]}`
+        : `niveles ${Math.min(...levels)}–${Math.max(...levels)}`;
 
   return (
     <OpsShell subtitle="Fondeador · Pacts disponibles">
@@ -52,118 +105,78 @@ export default async function FunderPage() {
         </div>
       </div>
 
-      {listable.length === 0 ? (
-        <p className="notice">
-          No hay Pacts listados en este momento. Cuando el oficial confirme los términos de un
-          pedido, aparece aquí.
-        </p>
-      ) : null}
+      <FunderBoard
+        requestedBaseUnits={requested}
+        listedCount={cards.length}
+        levelSpan={levelSpan}
+        supplierLabel={supplier.supplierLabel}
+        supplierKyb={supplier.kybVerified}
+        supplierReleased={supplier.ordersReleased}
+        funderLabel={funder.label}
+        funderKyc={funder.kycVerified}
+        mode={config.mode}
+      />
 
-      <div className="grid grid-2">
-        {listable.map((pact, index) => {
-          const detail = details[index];
-          const listingRef = detail?.order?.accountRef ?? "";
-          return (
-            <article className="card" key={pact.pactRef} aria-labelledby={`pact-${pact.pactRef}`}>
-              <div className="card-head">
-                <h2 id={`pact-${pact.pactRef}`}>Pact #{pact.pactRef}</h2>
-                <PactStatePill state={pact.state} />
-              </div>
-              <dl className="kv">
-                <dt>Quien pide</dt>
-                <dd>
-                  {pact.borrowerLabel} · Negocio · Nivel {pact.level}
-                </dd>
-                <dt>Proveedor</dt>
-                <dd>
-                  {pact.supplierLabel}{" "}
-                  {supplier.kybVerified ? (
-                    <span className="pill pill-ok">KYB verificado</span>
-                  ) : (
-                    <span className="pill pill-warn">{supplier.status}</span>
-                  )}
-                  <div className="tiny muted">
-                    Entregas liberadas {supplier.ordersReleased} · reembolsos por no envío{" "}
-                    {supplier.ordersRefundedNotShipped}
-                  </div>
-                </dd>
-                <dt>Línea del pedido</dt>
-                <dd>
-                  <span className="mono">{pact.sku}</span> · {pact.qty} ×{" "}
-                  {formatUsdc(pact.unitPriceBaseUnits)} ={" "}
-                  <strong>{formatUsdc(pact.amountBaseUnits)}</strong>
-                </dd>
-                <dt>Cuenta de la publicación</dt>
-                <dd>
-                  <span className="mono">
-                    {listingRef ? `${listingRef.slice(0, 8)}…${listingRef.slice(-6)}` : "—"}
-                  </span>
-                  <div className="tiny">
-                    {listingRef ? (
-                      <a
-                        href={explorerAddressUrl(listingRef, cluster.cluster, cluster.rpcUrl)}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Ver la cuenta de la publicación en el explorador
-                      </a>
-                    ) : (
-                      "Sin cuenta todavía"
-                    )}
-                  </div>
-                </dd>
-                <dt>Tope del nivel</dt>
-                <dd>{formatUsdc(pact.limitBaseUnits)}</dd>
-              </dl>
-
-              <p className="notice">
-                Al fondear, el dinero pasa a una cuenta en custodia del programa y se paga al
-                proveedor solo cuando {borrower.label} confirme que recibió la mercancía. Si el
-                proveedor no envía a tiempo, vuelve a ti.
-              </p>
-
-              <ActionButton
-                audience="ops"
-                variant="accent"
-                action={{ type: "fund-and-escrow", pactRef: pact.pactRef }}
-              >
-                Fondear Pact
-              </ActionButton>
-              <p className="tiny muted" style={{ marginTop: "var(--space-2)" }}>
-                <Link href={`/pact/${pact.pactRef}`}>Ver el detalle y el rastro del dinero</Link>
-              </p>
-            </article>
-          );
-        })}
-
-        <article className="card" aria-labelledby="andreina-preview">
-          <div className="card-head">
-            <h2 id="andreina-preview">{screenOnly.label} · persona con salario</h2>
-            <span className="pill pill-accent">Solo pantalla · no fondeable</span>
-          </div>
-          <dl className="kv">
-            <dt>Compra</dt>
-            <dd>
-              {screenOnly.itemLabel} · {formatUsdc(screenOnly.unitPriceBaseUnits)}
-            </dd>
-            <dt>Se paga a</dt>
-            <dd>{screenOnly.issuerLabel}, directo al instituto</dd>
-            <dt>Cuotas</dt>
-            <dd>Fijas, cada quincena (hoja de ruta)</dd>
-            <dt>Tope del piloto</dt>
-            <dd>
-              Nivel {screenOnly.level} · {formatUsdc(screenOnly.limitBaseUnits)}
-            </dd>
-          </dl>
-          <p className="notice notice-accent tiny">{screenOnly.banner}</p>
-          <button type="button" disabled>
-            Fondear Pact
-          </button>
-          <p className="tiny muted" style={{ margin: 0 }}>
-            {screenOnly.disabledCaption}
+      {cards.length === 0 ? (
+        <div className={s.empty} role="status">
+          <p className={s.emptyTitle}>Nada que fondear en este momento</p>
+          <p className={s.emptyBody}>
+            Cuando el oficial confirme los términos de un pedido, el Pact aparece aquí con su línea
+            exacta y su proveedor. El tablero no muestra un Pact en borrador como si estuviera
+            disponible.
           </p>
-        </article>
-      </div>
+          <Link className="button ghost" href="/portfolio">
+            Ver mis Pacts fondeados
+          </Link>
+        </div>
+      ) : (
+        <div style={{ marginTop: "var(--space-5)" }}>
+          <Dynamics>
+            {cards.map((card) => (
+              <PactCard key={card.pactRef} pact={card} />
+            ))}
+          </Dynamics>
+        </div>
+      )}
+
+      <section className={s.frame} style={{ marginTop: "var(--space-5)" }} aria-labelledby="andreina">
+        <div className={s.frameBody}>
+          <div className={s.panelHead}>
+            <div>
+              <p className={s.panelKicker}>Hoja de ruta · no fondeable</p>
+              <h2 id="andreina">{screenOnly.label} · persona con salario</h2>
+            </div>
+            <span className="pill pill-accent">Solo pantalla</span>
+          </div>
+          <div className={s.funderGrid}>
+            <dl className="kv" style={{ margin: 0 }}>
+              <dt>Compra</dt>
+              <dd>
+                {screenOnly.itemLabel} · {formatUsdc(screenOnly.unitPriceBaseUnits)}
+              </dd>
+              <dt>Se paga a</dt>
+              <dd>{screenOnly.issuerLabel}, directo al instituto</dd>
+              <dt>Cuotas</dt>
+              <dd>{screenOnly.installmentNote}</dd>
+              <dt>Tope del piloto</dt>
+              <dd>
+                Nivel {screenOnly.level} · {formatUsdc(screenOnly.limitBaseUnits)}
+              </dd>
+            </dl>
+            <div className="stack" style={{ alignContent: "start" }}>
+              <p className="notice notice-accent tiny" style={{ margin: 0 }}>
+                {screenOnly.banner}
+              </p>
+              <button type="button" disabled>
+                Fondear Pact
+              </button>
+              <p className="tiny muted" style={{ margin: 0 }}>
+                {screenOnly.disabledCaption}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <div className="disclosure">
         {config.mode === "fixture"
