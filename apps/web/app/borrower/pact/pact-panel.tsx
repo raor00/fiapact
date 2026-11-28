@@ -16,6 +16,9 @@ import styles from "../../../components/borrower/borrower.module.css";
 import { Countdown } from "../../../components/borrower/countdown";
 import { Meter } from "../../../components/borrower/ui";
 import { ActionButton } from "../../../components/action-button";
+import { AnimatedAmount } from "../../../components/dynamic/animated-amount";
+import { ConfirmDeliveryDialog } from "../../../components/dynamic/confirm-delivery-dialog";
+import { Stepper } from "../../../components/dynamic/stepper";
 import { CONFIRM_GUARDRAIL, CUSTODY } from "../../../lib/borrower-copy";
 import { amountAsRatio, formatCaracasTime, formatCountdown, formatUsdc } from "../../../lib/chain/format";
 import type { DisputeReason, PactDetail } from "../../../lib/chain/types";
@@ -77,7 +80,6 @@ function stageDetail(stage: (typeof STAGES)[number], supplierLabel: string): str
 }
 
 export function PactPanel({ detail, nowUnix, supplierLabel, itemNoun, levelUp }: Props) {
-  const [reviewed, setReviewed] = useState(false);
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [reason, setReason] = useState<DisputeReason>("WrongItem");
   const [note, setNote] = useState("");
@@ -128,35 +130,15 @@ export function PactPanel({ detail, nowUnix, supplierLabel, itemNoun, levelUp }:
           )}
         </p>
 
-        <ol className={styles.timeline} style={{ marginTop: "var(--space-4)" }}>
-          {STAGES.map((stage, index) => {
-            const state =
-              index < current ? "done" : index === current ? (disputed ? "blocked" : "current") : "todo";
-            const detailText = stageDetail(stage, supplierLabel);
-            return (
-              <li
-                key={stage}
-                className={styles.timelineItem}
-                data-state={state}
-                aria-current={index === current ? "step" : undefined}
-              >
-                <span className={styles.dot} aria-hidden="true">
-                  {index < current ? "✓" : index + 1}
-                  {state === "current" ? <span className={styles.pulse} /> : null}
-                </span>
-                <div>
-                  <div className={styles.stageTitle}>
-                    {stage}
-                    {index === current ? (
-                      <span className="tiny muted"> · aquí estás</span>
-                    ) : null}
-                  </div>
-                  {detailText ? <div className={styles.stageDetail}>{detailText}</div> : null}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+        <div style={{ marginTop: "var(--space-4)" }}>
+          <Stepper
+            steps={STAGES}
+            current={current}
+            blocked={disputed}
+            ariaLabel="Etapas de tu Pact"
+            detail={(stage) => stageDetail(stage as (typeof STAGES)[number], supplierLabel)}
+          />
+        </div>
       </section>
 
       <div className="grid grid-2">
@@ -178,11 +160,15 @@ export function PactPanel({ detail, nowUnix, supplierLabel, itemNoun, levelUp }:
             <div className="grid grid-3" style={{ marginTop: "var(--space-4)" }}>
               <div className="stat">
                 <span className="label">Te queda por devolver</span>
-                <span className="value">{formatUsdc(outstanding)}</span>
+                <span className="value">
+                  <AnimatedAmount baseUnits={outstanding} />
+                </span>
               </div>
               <div className="stat">
                 <span className="label">Ya devolviste</span>
-                <span className="value">{formatUsdc(detail.repaidBaseUnits)}</span>
+                <span className="value">
+                  <AnimatedAmount baseUnits={detail.repaidBaseUnits} />
+                </span>
               </div>
               <div className="stat">
                 <span className="label">En tu estante</span>
@@ -277,25 +263,18 @@ export function PactPanel({ detail, nowUnix, supplierLabel, itemNoun, levelUp }:
 
         <div className={styles.decisionCard}>
           <p className="notice notice-warn" style={{ margin: 0 }}>
-            <strong>{CONFIRM_GUARDRAIL}</strong> Al confirmar, el dinero guardado se le paga al
-            proveedor y no se puede deshacer desde esta pantalla.
+            <strong>{CONFIRM_GUARDRAIL}</strong> La confirmación se hace en una ventana aparte, con
+            el resumen del pedido a la vista.
           </p>
 
-          <label className={styles.checkboxRow}>
-            <input
-              type="checkbox"
-              checked={reviewed}
-              onChange={(event) => setReviewed(event.target.checked)}
-              disabled={!canConfirm}
-            />
-            <span>Sí, revisé la mercancía y está como la pedí.</span>
-          </label>
-
           <div className="row">
-            <ActionButton
-              audience="borrower"
-              action={{ type: "confirm-delivery", pactRef: detail.summary.pactRef }}
-              disabled={!reviewed || !canConfirm}
+            <ConfirmDeliveryDialog
+              pactRef={detail.summary.pactRef}
+              qty={qty}
+              itemNoun={itemNoun}
+              supplierLabel={supplierLabel}
+              amountBaseUnits={detail.summary.amountBaseUnits}
+              canConfirm={Boolean(canConfirm)}
               disabledReason={
                 released
                   ? "Esta entrega ya está confirmada."
@@ -303,11 +282,9 @@ export function PactPanel({ detail, nowUnix, supplierLabel, itemNoun, levelUp }:
                     ? "Esta entrega está en reclamo; decide el oficial."
                     : order?.state === "Draft"
                       ? "Todavía no hay un pedido pagado que confirmar."
-                      : "Marca la casilla después de revisar la mercancía."
+                      : "Todavía no puedes confirmar esta entrega."
               }
-            >
-              Llegó bien, es lo que pedí
-            </ActionButton>
+            />
 
             <button
               type="button"
