@@ -20,6 +20,7 @@
 import { motion, useDragControls, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatUsdc, amountAsRatio } from "../../lib/chain/format";
+import { DYNAMIC_ENABLED } from "../../lib/dynamic/event-bus";
 import { useLatestUiEvent } from "../../lib/dynamic/use-ui-events";
 import { CapitalRail, type RailStop } from "../motion/primitives";
 import { CustodyReleaseStrip } from "./custody-release";
@@ -151,6 +152,10 @@ export function MoneyTrailDock({
 
   const repaidRatio = amountAsRatio(repaidBaseUnits, String(BigInt(repaidBaseUnits) + BigInt(outstandingBaseUnits)));
   const total = amountLabel ?? formatUsdc(amountBaseUnits);
+
+  // Kill switch (spec 009 §3 D1): with the layer off the page renders exactly
+  // as it did before 009 — no pill, no panel, no session position.
+  if (!DYNAMIC_ENABLED) return null;
 
   return (
     <motion.div

@@ -14,6 +14,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { DYNAMIC_ENABLED } from "../../lib/dynamic/event-bus";
 import styles from "./dynamic.module.css";
 
 const KEY = "fiapact.director";
@@ -59,6 +60,8 @@ export function RoleHopper() {
     setEnabled(stored === "1");
   }, []);
 
+  // Kill switch (spec 009 §3 D1): no hopper at all when the layer is off.
+  if (!DYNAMIC_ENABLED) return null;
   if (!enabled) return null;
 
   return (

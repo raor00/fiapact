@@ -16,6 +16,7 @@
 import { animate, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { formatUsdc } from "../../lib/chain/format";
+import { DYNAMIC_ENABLED } from "../../lib/dynamic/event-bus";
 import { DURATION, EASE } from "../../lib/motion/tokens";
 import styles from "./dynamic.module.css";
 
@@ -28,7 +29,7 @@ type Props = {
 };
 
 export function AnimatedAmount({ baseUnits, className, format = formatUsdc }: Props) {
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotion() || !DYNAMIC_ENABLED;
   const previous = useRef(baseUnits);
   const [shown, setShown] = useState(baseUnits);
 

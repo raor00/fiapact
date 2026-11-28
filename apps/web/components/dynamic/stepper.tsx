@@ -15,6 +15,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import borrowerStyles from "../borrower/borrower.module.css";
+import { DYNAMIC_ENABLED } from "../../lib/dynamic/event-bus";
 import { DURATION, EASE } from "../../lib/motion/tokens";
 import styles from "./dynamic.module.css";
 
@@ -48,7 +49,9 @@ function CheckMark({ draw }: { draw: boolean }) {
 }
 
 export function Stepper({ steps, current, blocked = false, detail, ariaLabel }: Props) {
-  const reduced = useReducedMotion();
+  // The kill switch renders the pre-009 stepper: same markup, no shared-layout
+  // slide, no connector fill, no drawn check.
+  const reduced = useReducedMotion() || !DYNAMIC_ENABLED;
 
   return (
     <ol className={borrowerStyles.timeline} aria-label={ariaLabel}>
@@ -89,7 +92,7 @@ export function Stepper({ steps, current, blocked = false, detail, ariaLabel }: 
             ) : (
               <span className={borrowerStyles.dot} aria-hidden="true">
                 {index < current ? <CheckMark draw={!reduced} /> : index + 1}
-                {state === "current" ? <span className={borrowerStyles.pulse} /> : null}
+                {state === "current" && !reduced ? <span className={borrowerStyles.pulse} /> : null}
               </span>
             )}
 
