@@ -310,6 +310,13 @@
   margin-top: var(--space-4);
 }
 
+/* 44px hit area for the verifier's primary and secondary controls. Scoped to
+   this screen on purpose: the shared button scale in globals.css is another
+   lane's file, and /profile is the surface a phone is most likely to poke. */
+.ctaRow button {
+  min-height: 44px;
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
