@@ -33,7 +33,11 @@ export const BOLIVAR_INTENT_STATES = [
   "draft",
   "quoted",
   "submitted",
+  /** The network did not confirm. NEVER retried: it resolves by webhook/reaper. */
+  "unknown",
   "settled",
+  /** The receiving institution returned an already-settled payout. */
+  "reversed",
   "failed",
   "piloto",
 ] as const;
@@ -63,6 +67,12 @@ export const BOLIVAR_ERROR_CODES = [
   "ORDER_NOT_RELEASED",
   /** A payout action arrived without an order reference. */
   "ORDER_REF_REQUIRED",
+  /** The order could not be verified on the server, so nothing may be quoted. */
+  "ORDER_VERIFICATION_UNAVAILABLE",
+  /** The released amount the caller sent does not match the verified amount. */
+  "AMOUNT_MISMATCH",
+  /** The supplier is not KYB-verified, active and unexpired: no payout may leave. */
+  "SUPPLIER_NOT_VERIFIED",
   /** The released amount is not a positive integer of USDC base units. */
   "AMOUNT_INVALID",
   /** Below the documented floor (1 token at the current rate). */
@@ -148,10 +158,10 @@ export type BolivarPayoutResult = {
   methodChanged: boolean;
   message?: string | null;
   reason?: string | null;
-  bankReference?: string | null;
+  /** The receipt the recipient sees, once the network settles. `SIM-…` in sandbox. */
+  institutionReference?: string | null;
   beneficiaryId?: string | null;
   reference?: string | null;
-  beneficiary?: { fullName: string; nationalId: string; bankCode: string; instrument: string };
 };
 
 /** `GET /v1/payments/{id}`, reduced to the fields this lane reads. */
@@ -212,16 +222,20 @@ export type MaskedPayoutBeneficiary = {
   documentMasked: string;
   /** Masked phone, e.g. "0414-***-0001". Never the raw value. */
   phoneMasked: string;
-  /** Four-digit destination institution code, e.g. "0102". */
-  bankCode: string;
+  /** Four-digit receiving institution code, e.g. "0102". */
+  institutionCode: string;
 };
 
 /** One supplier payout attempt, addressed by the Solana order it pays for. */
 export type BolivarPayoutIntent = {
   /** Solana order code, e.g. "PO-1042". The identity of the payout. */
   orderRef: string;
-  /** sha256("fiapact:payout:" + orderRef): stable, so a retry never pays twice. */
-  idempotencyKey: string;
+  /**
+   * sha256("fiapact:payout:" + orderRef + ":" + quoteId): stable for one quote, so a
+   * retry of the same quote never pays twice and a retry after an expiry can use a
+   * fresh quote instead of bricking the order (refutation B-02).
+   */
+  idempotencyKey: string | null;
   mode: BolivarRailMode;
   state: BolivarIntentState;
   /** Integer USDC base units (6 decimals) of the released escrow. */
@@ -242,7 +256,7 @@ export type BolivarPayoutIntent = {
   /** Provider rejection taxonomy from `reason` (not `error.code`). */
   providerReason: string | null;
   /** Reference the receiving institution prints, once the network settles. */
-  bankReference: string | null;
+  institutionReference: string | null;
   /** The concept sent to the provider; in the sandbox it selects the scenario. */
   providerReference: string | null;
   beneficiary: MaskedPayoutBeneficiary;

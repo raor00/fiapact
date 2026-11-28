@@ -62,7 +62,9 @@ export function createFileIntentStore(directory: string = defaultIntentDirectory
     try {
       mkdirSync(directory, { recursive: true });
       const temporary = `${path}.${process.pid}.tmp`;
-      writeFileSync(temporary, JSON.stringify(payload, null, 2), "utf8");
+      // Masked values only (the intent stores no raw phone or document), written
+      // 0600 so another local user cannot read even the masked trail.
+      writeFileSync(temporary, JSON.stringify(payload, null, 2), { encoding: "utf8", mode: 0o600 });
       renameSync(temporary, path);
     } catch {
       // A demo without a writable temp dir still works for the request that wrote

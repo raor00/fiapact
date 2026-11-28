@@ -15,6 +15,7 @@
  */
 
 import type { BolivarConfig } from "./config";
+import type { OrderLookup } from "./order-verification";
 import { runPayoutAction, type PayoutActionInput, type PayoutFlowResult } from "./flow";
 import { applyPayoutEvent, type BolivarIntentStore } from "./intents";
 import type { BolivarClient } from "./client";
@@ -33,6 +34,12 @@ export const MAX_BODY_BYTES = 16 * 1024;
 export type BolivarHttpDeps = {
   config: BolivarConfig;
   store: BolivarIntentStore;
+  /**
+   * Server-side order/supplier source. The route passes the chain adapter, so the
+   * amount and the state come from the program and never from the request body
+   * (refutation B-05).
+   */
+  orderLookup?: OrderLookup;
   clientFor?: (config: BolivarConfig) => BolivarClient;
   /** Injected clock for the replay window and the intent timestamps. */
   nowMs?: () => number;
@@ -77,16 +84,17 @@ export async function handlePayoutRequest(
   }
 
   const nowMs = (deps.nowMs ?? (() => Date.now()))();
+  // Only the action and the order reference are read from the body. An amount, an
+  // order state or a destination in the request is ignored by construction.
   const input: PayoutActionInput = {
     action,
     orderRef: typeof body.orderRef === "string" ? body.orderRef : "",
-    ...(typeof body.usdBaseUnits === "string" ? { usdBaseUnits: body.usdBaseUnits } : {}),
-    ...(typeof body.orderState === "string" ? { orderState: body.orderState } : {}),
   };
 
   const result: PayoutFlowResult = await runPayoutAction(input, {
     config: deps.config,
     store: deps.store,
+    ...(deps.orderLookup === undefined ? {} : { orderLookup: deps.orderLookup }),
     ...(deps.clientFor === undefined ? {} : { clientFor: deps.clientFor }),
     nowUnix: () => Math.floor(nowMs / 1000),
   });

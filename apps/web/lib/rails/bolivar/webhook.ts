@@ -55,8 +55,12 @@ export function expectedSignature(secret: string, timestamp: string, rawBody: st
   return createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
 }
 
-function normalizeSignature(signature: string): string {
-  return signature.trim().replace(/^sha256=/i, "");
+/** The provider's exact shape: `sha256=<64 hex>`. Anything else is not a signature. */
+const SIGNATURE_SHAPE = /^sha256=([0-9a-f]{64})$/i;
+
+function normalizeSignature(signature: string): string | null {
+  const match = SIGNATURE_SHAPE.exec(signature.trim());
+  return match === null ? null : (match[1] as string).toLowerCase();
 }
 
 /** Constant-time hex comparison that also refuses a length mismatch. */
@@ -100,8 +104,14 @@ export function verifyWebhookSignature(input: VerifyWebhookInput): WebhookVerifi
     };
   }
 
+  const received = normalizeSignature(signature);
+  if (received === null) {
+    return { ok: false, errorCode: "WEBHOOK_INVALID_SIGNATURE", detail: "malformed x-signature" };
+  }
   const expected = expectedSignature(secret, timestamp.trim(), rawBody);
-  if (!hexMatches(expected, normalizeSignature(signature))) {
+  // Equal-length buffers before timingSafeEqual, or Node throws a RangeError and a
+  // 500 becomes an "accepted" delivery (refutation B-01).
+  if (!hexMatches(expected, received)) {
     return { ok: false, errorCode: "WEBHOOK_INVALID_SIGNATURE", detail: "signature mismatch" };
   }
   return { ok: true };
@@ -110,6 +120,13 @@ export function verifyWebhookSignature(input: VerifyWebhookInput): WebhookVerifi
 /** The documented event types of a payout, and nothing else. */
 export const PAYOUT_EVENT_TYPES = ["payment.settled", "payment.failed", "payment.reversed"] as const;
 
+/**
+ * `POST /v1/tenant/webhook/test` delivers a probe with `x-event-type: webhook.test`
+ * and no payment behind it. It is a valid, correctly signed delivery, so it is
+ * acknowledged with 200 and changes nothing (refutation B-01).
+ */
+export const WEBHOOK_TEST_EVENT_TYPE = "webhook.test";
+
 export type PayoutEventType = (typeof PAYOUT_EVENT_TYPES)[number];
 
 export type BolivarPayoutEvent = {
@@ -117,8 +134,8 @@ export type BolivarPayoutEvent = {
   id: string;
   eventType: PayoutEventType;
   paymentId: string;
-  /** Only `payment.settled` and captured amounts carry it. */
-  bankReference: string | null;
+  /** Receipt reference the recipient sees, once the network settles. */
+  institutionReference: string | null;
   /** `payment.failed` / `payment.reversed` carry the provider's stable reason. */
   reason: string | null;
   attempt: number | null;
@@ -140,6 +157,7 @@ export function readPayoutEvent(parsed: unknown): BolivarPayoutEvent | null {
   const id = readString(body, "id");
   const eventType = readString(body, "eventType");
   if (id === null || eventType === null) return null;
+  if (eventType === WEBHOOK_TEST_EVENT_TYPE) return null;
   if (!(PAYOUT_EVENT_TYPES as readonly string[]).includes(eventType)) return null;
 
   const payload =
@@ -155,7 +173,7 @@ export function readPayoutEvent(parsed: unknown): BolivarPayoutEvent | null {
     id,
     eventType: eventType as PayoutEventType,
     paymentId,
-    bankReference: readString(payload, "bankReference"),
+    institutionReference: readString(payload, "bankReference"),
     reason: readString(payload, "reason"),
     attempt: typeof attemptValue === "number" && Number.isSafeInteger(attemptValue) ? attemptValue : null,
   };
@@ -168,12 +186,12 @@ export function readPayoutEvent(parsed: unknown): BolivarPayoutEvent | null {
  * provider's reason, never `settled`.
  */
 export function eventOutcome(event: BolivarPayoutEvent): {
-  state: "settled" | "failed";
+  state: "settled" | "failed" | "reversed";
   reason: string | null;
 } {
   if (event.eventType === "payment.settled") return { state: "settled", reason: null };
   if (event.eventType === "payment.reversed") {
-    return { state: "failed", reason: event.reason ?? "payment_reversed" };
+    return { state: "reversed", reason: event.reason ?? "payment_reversed" };
   }
   return { state: "failed", reason: event.reason ?? "payment_failed" };
 }

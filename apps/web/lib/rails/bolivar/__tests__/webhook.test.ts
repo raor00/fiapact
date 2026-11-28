@@ -8,10 +8,13 @@ import { handlePayoutRequest, handleWebhookDelivery } from "../http";
 import { applyQuote, applyPayoutResult, createIntent, createMemoryIntentStore } from "../intents";
 import { WEBHOOK_TOLERANCE_MS, readPayoutEvent, verifyWebhookSignature } from "../webhook";
 import type { BolivarPayoutIntent } from "../types";
+import type { OrderLookup } from "../order-verification";
 import {
   PLACEHOLDER_WEBHOOK_SECRET,
+  capabilitiesBody,
   conditionsBody,
   createFakeFetch,
+  keyContextBody,
   payoutBody,
   pilotConfig,
   quoteBody,
@@ -32,6 +35,24 @@ function submittedIntent(): BolivarPayoutIntent {
   });
   const quoted = applyQuote(base, quoteBody() as never, Math.floor(NOW_MS / 1000));
   return applyPayoutResult(quoted, payoutBody() as never, Math.floor(NOW_MS / 1000));
+}
+
+/** The server-side truth used by the routed tests. */
+function verifiedLookup(): OrderLookup {
+  return async (orderRef) =>
+    orderRef === "PO-1042-1"
+      ? {
+          orderRef,
+          state: "Released",
+          releasedBaseUnits: "80000000",
+          supplier: {
+            label: "Distribuidora Aurora",
+            status: "active",
+            kybVerified: true,
+            verificationExpiresAtUnix: Math.floor(NOW_MS / 1000) + 86_400,
+          },
+        }
+      : null;
 }
 
 function signed(rawBody: string, timestamp: number, secret = PLACEHOLDER_WEBHOOK_SECRET): Record<string, string> {
@@ -75,7 +96,7 @@ test("a correct HMAC settles the intent and names the webhook as the source", as
   const settled = store.get("PO-1042");
   assert.equal(settled?.state, "settled");
   assert.equal(settled?.settlementSource, "webhook");
-  assert.equal(settled?.bankReference, "SIM-0123456789ab");
+  assert.equal(settled?.institutionReference, "SIM-0123456789ab");
   assert.deepEqual(settled?.appliedEventIds, ["40545"]);
 });
 
@@ -187,7 +208,7 @@ test("a failure event ends the intent as failed with the provider's reason", asy
   assert.equal(failed?.settlementSource, null);
 });
 
-test("a reversal is a failure, never a settlement", async () => {
+test("a reversal is its own state, never a settlement", async () => {
   const store = createMemoryIntentStore([submittedIntent()]);
   const rawBody = eventBody({
     id: "40547",
@@ -201,8 +222,9 @@ test("a reversal is a failure, never a settlement", async () => {
   );
 
   const intent = store.get("PO-1042");
-  assert.equal(intent?.state, "failed");
+  assert.equal(intent?.state, "reversed");
   assert.equal(intent?.providerReason, "bank_returned");
+  assert.equal(intent?.settlementSource, null);
 });
 
 test("an unknown payment and an unrelated event are acknowledged without changes", async () => {
@@ -235,7 +257,7 @@ test("the payout route answers pilot mode without any network call", async () =>
   });
 
   const result = await handlePayoutRequest(
-    JSON.stringify({ action: "quote", orderRef: "PO-1042", usdBaseUnits: "10000000", orderState: "Released" }),
+    JSON.stringify({ action: "quote", orderRef: "PO-1042" }),
     {
       config: pilotConfig(),
       store,
@@ -269,21 +291,102 @@ test("the payout route refuses a malformed request and an unknown action", async
   assert.equal(noOrder.body.errorCode, "ORDER_REF_REQUIRED");
 });
 
-test("the route reads the sandbox conditions and quotes through the real client", async () => {
+test("the route quotes through the real client, and a forged body buys nothing", async () => {
   const store = createMemoryIntentStore();
   const { fetchImpl, calls } = createFakeFetch((call) => {
+    if (call.url.endsWith("/tenant/me")) return { status: 200, body: keyContextBody() };
+    if (call.url.endsWith("/tenant/capabilities")) return { status: 200, body: capabilitiesBody() };
     if (call.url.endsWith("/prefondeos/condiciones")) return { status: 200, body: conditionsBody() };
     if (call.url.endsWith("/quotes")) return { status: 201, body: quoteBody() };
     throw new Error(`unexpected path ${call.url}`);
   });
 
+  // The attacker-shaped body: a claimed released state and a claimed amount that is
+  // four orders of magnitude smaller than the verified one.
   const result = await handlePayoutRequest(
-    JSON.stringify({ action: "quote", orderRef: "PO-1042", usdBaseUnits: "10000000", orderState: "Released" }),
-    { config: sandboxConfig(), store, clientFor: (config) => new BolivarClient(config, fetchImpl), nowMs: () => NOW_MS },
+    JSON.stringify({
+      action: "quote",
+      orderRef: "PO-1042-1",
+      orderState: "Released",
+      usdBaseUnits: "1",
+      beneficiary: { fullName: "Atacante", nationalId: "V99999999", bankCode: "0102" },
+    }),
+    {
+      config: sandboxConfig(),
+      store,
+      orderLookup: verifiedLookup(),
+      clientFor: (config) => new BolivarClient(config, fetchImpl),
+      nowMs: () => NOW_MS,
+    },
   );
 
   assert.equal(result.body.ok, true);
-  assert.equal((result.body.intent as BolivarPayoutIntent).state, "quoted");
-  assert.equal(calls.length, 2);
+  const intent = result.body.intent as BolivarPayoutIntent;
+  assert.equal(intent.state, "quoted");
+  // The amount is the chain's 80 USDC, not the 1 base unit that was sent.
+  assert.equal(intent.usdBaseUnits, "80000000");
+  const quoteCall = calls.find((call) => call.url.endsWith("/quotes"));
+  assert.deepEqual(JSON.parse(quoteCall?.body ?? "{}"), {
+    spend: { asset: "USDC", amount: 80_000_000 },
+    deliver: { asset: "BS" },
+  });
+  assert.equal(JSON.stringify(result.body).includes("V99999999"), false);
   assert.equal(calls.every((call) => call.headers["x-api-key"] !== undefined), true);
+});
+
+test("the route refuses a quote when the server cannot verify the order", async () => {
+  const store = createMemoryIntentStore();
+  const { calls } = createFakeFetch(() => ({ status: 200, body: {} }));
+  const result = await handlePayoutRequest(
+    JSON.stringify({ action: "quote", orderRef: "PO-1042-1", usdBaseUnits: "80000000", orderState: "Released" }),
+    { config: sandboxConfig(), store, nowMs: () => NOW_MS },
+  );
+
+  assert.equal(result.body.ok, false);
+  assert.equal(result.body.errorCode, "ORDER_VERIFICATION_UNAVAILABLE");
+  assert.equal(calls.length, 0);
+});
+
+test("a correctly signed webhook.test probe is acknowledged and changes nothing", async () => {
+  const store = createMemoryIntentStore([submittedIntent()]);
+  const rawBody = JSON.stringify({ id: "90001", eventType: "webhook.test", attempt: 1, payload: {} });
+  const headers = signed(rawBody, NOW_MS);
+
+  const result = await handleWebhookDelivery(
+    { rawBody, headers },
+    { config: sandboxConfig(), store, nowMs: () => NOW_MS },
+  );
+
+  assert.equal(result.status, 200);
+  assert.equal(result.body.applied, false);
+  assert.equal(store.get("PO-1042")?.state, "submitted");
+});
+
+test("a signature without the documented sha256= prefix is refused", async () => {
+  const store = createMemoryIntentStore([submittedIntent()]);
+  const rawBody = eventBody();
+  const headers = signed(rawBody, NOW_MS);
+  headers["x-signature"] = String(headers["x-signature"]).replace(/^sha256=/, "");
+
+  const result = await handleWebhookDelivery(
+    { rawBody, headers },
+    { config: sandboxConfig(), store, nowMs: () => NOW_MS },
+  );
+
+  assert.equal(result.status, 401);
+  assert.equal(result.body.errorCode, "WEBHOOK_INVALID_SIGNATURE");
+});
+
+test("a signature of the wrong length is a 401, never a 500", async () => {
+  const store = createMemoryIntentStore([submittedIntent()]);
+  const rawBody = eventBody();
+  const headers = signed(rawBody, NOW_MS);
+  headers["x-signature"] = `sha256=${"ab".repeat(8)}`;
+
+  const result = await handleWebhookDelivery(
+    { rawBody, headers },
+    { config: sandboxConfig(), store, nowMs: () => NOW_MS },
+  );
+
+  assert.equal(result.status, 401);
 });

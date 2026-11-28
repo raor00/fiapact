@@ -76,11 +76,14 @@ test("the documented per-operation caps are the ones enforced", () => {
   assertDeliverWithinLimits(50_000_000, "transferencia");
 });
 
-test("the idempotency key is stable per order and unrelated across orders", () => {
-  const first = payoutIdempotencyKey("PO-1042");
-  assert.equal(first, payoutIdempotencyKey("PO-1042"));
-  assert.equal(first, payoutIdempotencyKey("  PO-1042  "));
+test("the idempotency key is stable per (order, quote), and changes with either", () => {
+  const first = payoutIdempotencyKey("PO-1042", "quote-1");
+  assert.equal(first, payoutIdempotencyKey("PO-1042", "quote-1"));
+  assert.equal(first, payoutIdempotencyKey("  PO-1042  ", "quote-1"));
   assert.match(first, /^[0-9a-f]{64}$/);
-  assert.notEqual(first, payoutIdempotencyKey("PO-1043"));
-  assert.throws(() => payoutIdempotencyKey("   "));
+  assert.notEqual(first, payoutIdempotencyKey("PO-1043", "quote-1"));
+  // A fresh quote must carry a fresh key, or the provider answers 409 for 24 h.
+  assert.notEqual(first, payoutIdempotencyKey("PO-1042", "quote-2"));
+  assert.throws(() => payoutIdempotencyKey("   ", "quote-1"));
+  assert.throws(() => payoutIdempotencyKey("PO-1042", "   "));
 });

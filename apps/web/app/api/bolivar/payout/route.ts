@@ -9,11 +9,19 @@
  * The API key is read by `getBolivarConfig()` from the server environment
  * (`BOLIVAR_CONNECT_API_KEY` in `apps/web/.env.local`, git-ignored). It is never a
  * `NEXT_PUBLIC_*` variable and it never enters a response.
+ *
+ * Trust boundary (refutation B-05): the body carries an action and an order
+ * reference. The order's state, the released amount and the supplier's eligibility
+ * are read here, server-side, from the chain adapter; the destination is the
+ * provider's documented fictional sandbox beneficiary. A forged POST cannot claim
+ * an amount or a "Released" state.
  */
 
 import { NextResponse } from "next/server";
+import { getChainAdapter } from "../../../../lib/chain/adapter";
 import { getBolivarConfig } from "../../../../lib/rails/bolivar/config";
 import { handlePayoutRequest } from "../../../../lib/rails/bolivar/http";
+import { createChainOrderLookup } from "../../../../lib/rails/bolivar/order-verification";
 import { createFileIntentStore } from "../../../../lib/rails/bolivar/store";
 import type { BolivarIntentStore } from "../../../../lib/rails/bolivar/intents";
 
@@ -33,6 +41,9 @@ export async function POST(request: Request) {
   const result = await handlePayoutRequest(rawBody, {
     config: getBolivarConfig(),
     store: intentStore(),
+    // The order's state, its released amount and the supplier's KYB all come from
+    // the adapter the rest of the app reads. The request body supplies neither.
+    orderLookup: createChainOrderLookup(getChainAdapter()),
   });
   return NextResponse.json(result.body, { status: result.status });
 }

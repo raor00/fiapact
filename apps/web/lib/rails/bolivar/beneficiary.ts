@@ -26,9 +26,36 @@ import type { MaskedPayoutBeneficiary } from "./types";
 export type PilotBeneficiaryInput = {
   fullName: string;
   nationalId: string;
-  bankCode: string;
+  /** Four-digit receiving institution code the provider calls `bankCode` on the wire. */
+  institutionCode: string;
   phone: string;
   method: "pago_movil" | "transferencia";
+};
+
+/**
+ * The originator of the payout — who orders the transfer, not who receives it.
+ * The provider resolves it from `sender` → `customerId` → a tenant default and
+ * fails with `reason: "sender_required"` when all three are missing
+ * (<https://bolivarconnect.com/docs/api/operations/create-payout/>), so this pilot
+ * always sends its own fictional one (refutation B-04). Fictional, server-side,
+ * never rendered: a real person's document or e-mail has no place in a demo.
+ */
+export type PilotSenderInput = {
+  nationalId: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  nationality: string;
+};
+
+export const PILOT_PAYOUT_SENDER: PilotSenderInput = {
+  nationalId: "J400000019",
+  firstName: "Aurora",
+  lastName: "Piloto",
+  phone: "04240000001",
+  email: "piloto@fiapact.example",
+  nationality: "VEN",
 };
 
 /**
@@ -39,7 +66,7 @@ export type PilotBeneficiaryInput = {
 export const PILOT_PAYOUT_BENEFICIARY: PilotBeneficiaryInput = {
   fullName: "Prueba Pago Movil",
   nationalId: "V10000001",
-  bankCode: "0102",
+  institutionCode: "0102",
   phone: "04140000001",
   method: "pago_movil",
 };
@@ -68,33 +95,14 @@ export function maskNationalId(nationalId: string): string {
 }
 
 /** The only form of a destination that this lane persists or renders. */
-export function maskBeneficiary(input: Pick<PilotBeneficiaryInput, "fullName" | "nationalId" | "phone" | "bankCode">): MaskedPayoutBeneficiary {
+export function maskBeneficiary(
+  input: Pick<PilotBeneficiaryInput, "fullName" | "nationalId" | "phone" | "institutionCode">,
+): MaskedPayoutBeneficiary {
   return {
     fullName: input.fullName,
     documentMasked: maskNationalId(input.nationalId),
     phoneMasked: maskPhone(input.phone),
-    bankCode: input.bankCode,
-  };
-}
-
-/**
- * The inline `beneficiary` block of `POST /v1/payouts`. Field names are the
- * provider's (`fullName`, `nationalId`, `bankCode`, `phone`, `asset`), not ours:
- * a rename here is a 400 from the API.
- */
-export function toInlineBeneficiary(input: PilotBeneficiaryInput): {
-  fullName: string;
-  nationalId: string;
-  bankCode: string;
-  phone: string;
-  asset: "BS";
-} {
-  return {
-    fullName: input.fullName,
-    nationalId: input.nationalId,
-    bankCode: input.bankCode,
-    phone: input.phone,
-    asset: "BS",
+    institutionCode: input.institutionCode,
   };
 }
 

@@ -26,7 +26,6 @@
  * the transitions are pure and the tests are not time-dependent.
  */
 
-import { payoutIdempotencyKey } from "./idempotency";
 import { requireMinorUnits } from "./amounts";
 import { readProviderStatus } from "./client";
 import {
@@ -60,7 +59,7 @@ export function cloneIntent(intent: BolivarPayoutIntent): BolivarPayoutIntent {
 export function createIntent(input: CreateIntentInput): BolivarPayoutIntent {
   return {
     orderRef: input.orderRef,
-    idempotencyKey: payoutIdempotencyKey(input.orderRef),
+    idempotencyKey: null,
     mode: input.mode,
     state: input.mode === "piloto" ? "piloto" : "draft",
     usdBaseUnits: input.usdBaseUnits,
@@ -73,7 +72,7 @@ export function createIntent(input: CreateIntentInput): BolivarPayoutIntent {
     paymentId: null,
     providerStatus: null,
     providerReason: null,
-    bankReference: null,
+    institutionReference: null,
     providerReference: null,
     beneficiary: input.beneficiary,
     settlementSource: null,
@@ -114,6 +113,7 @@ export function applyPayoutResult(
   intent: BolivarPayoutIntent,
   result: BolivarPayoutResult,
   nowUnix: number,
+  idempotencyKey?: string,
 ): BolivarPayoutIntent {
   if (intent.state === "settled" || intent.state === "piloto") return cloneIntent(intent);
 
@@ -129,7 +129,9 @@ export function applyPayoutResult(
   next.paymentId = result.id;
   next.providerStatus = status;
   next.providerReference = typeof result.reference === "string" ? result.reference : null;
-  next.bankReference = typeof result.bankReference === "string" ? result.bankReference : null;
+  next.institutionReference =
+    typeof result.institutionReference === "string" ? result.institutionReference : null;
+  if (idempotencyKey !== undefined) next.idempotencyKey = idempotencyKey;
   next.updatedAtUnix = nowUnix;
 
   const delivered = Number.parseInt(String(result.amount ?? ""), 10);
@@ -137,16 +139,33 @@ export function applyPayoutResult(
   const fee = Number.parseInt(String(result.feeAmount ?? ""), 10);
   if (Number.isSafeInteger(fee) && fee >= 0) next.feeBsMinor = fee;
 
-  if (status === "failed" || status === "returned" || status === "reversed") {
+  if (status === "failed" || status === "returned") {
     next.state = "failed";
     next.providerReason = typeof result.reason === "string" && result.reason !== "" ? result.reason : status;
     next.errorCode = "PROVIDER_REJECTED";
     return next;
   }
 
-  // submitted / pending / created / unknown / settled-as-answered: accepted work,
-  // not a settlement. `settlementSource` stays null and the webhook (or the
-  // documented sandbox resolve helper) is what closes it.
+  if (status === "reversed") {
+    // The institution returned an already-settled payout: the funds go back.
+    next.state = "reversed";
+    next.providerReason = typeof result.reason === "string" && result.reason !== "" ? result.reason : status;
+    next.errorCode = "PROVIDER_REJECTED";
+    return next;
+  }
+
+  if (status === "unknown") {
+    // The network did not confirm. NEVER retried here: it resolves through the
+    // webhook or the provider's own re-query.
+    next.state = "unknown";
+    next.providerReason = null;
+    next.errorCode = "NETWORK_UNCERTAIN";
+    return next;
+  }
+
+  // submitted / pending / created / settled-as-answered: accepted work, not a
+  // settlement. `settlementSource` stays null and the webhook (or the documented
+  // sandbox resolve helper) is what closes it.
   next.state = "submitted";
   next.providerReason = null;
   next.errorCode = null;
@@ -169,7 +188,7 @@ export function applyPayoutEvent(
   if (intent.paymentId !== null && intent.paymentId !== event.paymentId) {
     return { intent: cloneIntent(intent), applied: false };
   }
-  if (intent.state !== "submitted" && intent.state !== "quoted") {
+  if (intent.state !== "submitted" && intent.state !== "unknown" && intent.state !== "quoted") {
     return { intent: cloneIntent(intent), applied: false };
   }
 
@@ -177,7 +196,7 @@ export function applyPayoutEvent(
   next.paymentId = event.paymentId;
   next.appliedEventIds.push(event.id);
   next.updatedAtUnix = nowUnix;
-  if (event.bankReference !== null) next.bankReference = event.bankReference;
+  if (event.institutionReference !== null) next.institutionReference = event.institutionReference;
 
   if (event.eventType === "payment.settled") {
     next.state = "settled";
@@ -185,12 +204,17 @@ export function applyPayoutEvent(
     next.settledAtUnix = nowUnix;
     next.providerReason = null;
     next.errorCode = null;
+  } else if (event.eventType === "payment.reversed") {
+    // A return from the receiving institution, after the money had settled: the
+    // bolívares come back, so this is not a success and not a plain rejection.
+    next.state = "reversed";
+    next.providerReason = event.reason ?? "payment_reversed";
+    next.errorCode = "PROVIDER_REJECTED";
   } else {
-    // payment.failed and payment.reversed both end the payout with nothing
-    // credited to the supplier. The provider's reason is kept verbatim.
+    // payment.failed: nothing was credited to the supplier. The provider's reason
+    // is kept verbatim.
     next.state = "failed";
-    next.providerReason =
-      event.reason ?? (event.eventType === "payment.reversed" ? "payment_reversed" : "payment_failed");
+    next.providerReason = event.reason ?? "payment_failed";
     next.errorCode = "PROVIDER_REJECTED";
   }
   return { intent: next, applied: true };
@@ -264,6 +288,10 @@ export function createMemoryIntentStore(seed: readonly BolivarPayoutIntent[] = [
   };
 }
 
+/**
+ * `unknown` is deliberately NOT terminal: it resolves on its own through the
+ * webhook, so it is parked rather than closed, and never retried.
+ */
 export function isTerminalState(state: BolivarIntentState): boolean {
-  return state === "settled" || state === "failed" || state === "piloto";
+  return state === "settled" || state === "failed" || state === "reversed" || state === "piloto";
 }

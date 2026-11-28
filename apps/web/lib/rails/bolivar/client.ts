@@ -1,105 +1,107 @@
 /**
- * Bolívar Connect client for the supplier payout lane (spec 014 §3).
+ * Bolívar Connect client for the supplier payout lane (spec 014 §3, 014a).
  *
  * ─────────────────────────────────────────────────────────────────────────────
- * DOCUMENTED API FACTS USED BY THIS FILE — public pages, read 2026-11-28.
- * Every field name below comes from one of these pages; nothing here is guessed.
+ * DOCUMENTED API FACTS USED BY THIS LANE — public pages, read 2026-11-28.
+ * Field names live only in `wire.ts`; this file speaks the app's own vocabulary.
  *
  * 1. Sandbox host and prefix
  *    "En QA (https://qa.bolivarconnect.com) y con la key sk_test_ de tu cuenta de
  *    pruebas (environment: "sandbox" en GET /v1/tenant/me)".
  *    <https://bolivarconnect.com/docs/empezar/entorno-de-pruebas/>
- *    The marketing page prints the same host with the API prefix:
- *    "Simulation · sandbox qa.bolivarconnect.com/v1" <https://bolivarconnect.com/en>
- *    ⇒ BASE = https://qa.bolivarconnect.com/v1  (every path below is relative to it)
+ *    The marketing page prints "Simulation · sandbox qa.bolivarconnect.com/v1"
+ *    <https://bolivarconnect.com/en>
+ *    ⇒ BASE = https://qa.bolivarconnect.com/v1
  *
- * 2. Authentication and version headers
- *    "Manda tu API key en el header x-api-key" —
+ * 2. Authentication and version
+ *    "Manda tu API key en el header x-api-key"
  *    <https://bolivarconnect.com/docs/referencia/autenticacion/>
- *    "Versión 2026-11-03: la API en inglés que documenta este contrato … prueba
- *    con el header BC-Version: 2026-11-03" — <https://bolivarconnect.com/docs/api/>
- *    ⇒ x-api-key, Content-Type: application/json, BC-Version: 2026-11-03
+ *    "Versión 2026-11-03 … prueba con el header BC-Version: 2026-11-03"
+ *    <https://bolivarconnect.com/docs/api/>
  *
- * 3. Idempotency
- *    "Toda operación que mueve dinero acepta —y debe llevar— Idempotency-Key",
- *    scope = account + key mode, 24 h; same key + same body replays the original
- *    response with `Idempotent-Replayed: true`. —
- *    <https://bolivarconnect.com/docs/referencia/idempotencia/> and
- *    <https://bolivarconnect.com/docs/api/operations/create-payout/>
+ * 3. Provider identity: "Bolívar Connect es una plataforma de orquestación de pagos
+ *    operada por Coco." <https://bolivarconnect.com/docs/seguridad/> — the same
+ *    company as the customer-side rail of spec 008, not a second independent vendor.
  *
- * 4. Quote — POST /quotes, scope quotes:write
- *    Request: fix ONE side — `deliver: {asset, amount}` (recommended) or
- *    `spend: {asset, amount}` plus `deliver.asset`; assets are
- *    BS | USD | USDC | VESC plus the provider's own reference token; amounts are
- *    integer minor units (≥ 100).
- *    Response 201: `id`, `fixed`, `spend{asset,amount}`, `deliver{asset,amount}`,
- *    `fee{asset,amount}`, `rate{value,market,spread_bps}|null`, `status`,
- *    `expires_at`, `created_at`. Single use, TTL ≈ 60 s; reuse answers
- *    409 quote_already_consumed, expiry 422 quote_expired; quoting is free.
+ * 4. Idempotency: "Toda operación que mueve dinero acepta —y debe llevar—
+ *    Idempotency-Key", fingerprint = method + path + serialized body, 24 h, same
+ *    key + same body replays the original answer, same key + different body is
+ *    409 idempotency_key_reused.
+ *    <https://bolivarconnect.com/docs/referencia/idempotencia/>
+ *
+ * 5. Quote — POST /quotes (free, single use, TTL ≈ 60 s; reuse 409
+ *    quote_already_consumed, expiry 422 quote_expired). Fix ONE side: `deliver`
+ *    (recommended) or `spend` + `deliver.asset`. Request amounts are JSON integers
+ *    ≥ 100; response amounts are JSON strings; BS and USD have 2 decimals, USDC 6.
  *    <https://bolivarconnect.com/docs/api/operations/create-quote/>
- *    <https://bolivarconnect.com/docs/guias/cotizar/>
+ *    <https://bolivarconnect.com/docs/referencia/importes/>
  *
- * 5. Payout — POST /payouts, scope payments:write, header Idempotency-Key
- *    Request: `quoteId`, `method: "pago_movil" | "transferencia"`,
- *    `methodPolicy?: "preferred" | "strict"`, `beneficiaryId` OR inline
- *    `beneficiary: {fullName, nationalId, bankCode, phone?, accountNumber?, asset?}`,
- *    optional `reference` (3–30 chars, the concept the beneficiary sees).
- *    Response 201: `id`, `status` (created|pending|submitted|unknown|settled|
- *    failed|returned|reversed), `asset`, `amount`, `feeAmount`, `totalDebited`,
- *    `method`, `methodRequested`, `methodChanged`, `message`, `reason`,
- *    `bankReference` ("SIM-" + 12 hex in sandbox), `beneficiaryId`, `reference`.
- *    "submitted es el desenlace HABITUAL … no settled"; on `failed` the entry is
- *    already reverted (feeAmount "0") and `reason` holds a taxonomy that is NOT
- *    `error.code` (amount_below_minimum, amount_above_limit, beneficiary_mismatch,
- *    bank_unreachable, payout_insufficient_balance, …). `unknown` is never retried.
+ * 6. Payout — POST /payouts with Idempotency-Key. Body: `quoteId`, `method`,
+ *    `methodPolicy`, `beneficiaryId` or inline `beneficiary`, optional `reference`
+ *    (3–30 chars), optional `sender`. Response 201 status: created | pending |
+ *    submitted | unknown | settled | failed | returned | reversed; `reason` (a
+ *    taxonomy that is NOT `error.code`) only on `failed`. `submitted` is the usual
+ *    outcome; `unknown` is never retried; the response echoes the raw beneficiary,
+ *    which this lane drops.
  *    <https://bolivarconnect.com/docs/api/operations/create-payout/>
  *
- * 6. Status — GET /payments/{id}, scope payments:read: the same payment object
- *    plus `events` with each transition and its `actor`.
+ * 7. Status — GET /payments/{id}: the payment plus its transition `events`.
  *    <https://bolivarconnect.com/docs/api/operations/get-payment/>
  *
- * 7. Sandbox helpers (only an sk_test_ key of a test account; 403
- *    test_account_required otherwise, 404 in production)
- *    POST /test-helpers/seed — registers the fictitious beneficiaries.
- *    POST /test-helpers/payments/{id}/resolve — body `{"outcome":"settled"|
- *    "failed"|"returned"}` settles/rejects/returns a test payment and fires the
- *    outcome webhook. The `reference` of the payout selects the scenario:
- *    TEST:SETTLED | TEST:SUBMITTED | TEST:UNKNOWN | TEST:TIMEOUT_AFTER_SUBMIT.
- *    <https://bolivarconnect.com/docs/api/operations/resolve-test-payment/>
+ * 8. Key context and capabilities — GET /tenant/me (mode test|live, environment,
+ *    scopes; no scope required) and GET /tenant/capabilities (`funding.model`, e.g.
+ *    `own_account` vs `rate_locked_prefunding`).
+ *    <https://bolivarconnect.com/docs/api/operations/get-key-context/>
+ *    <https://bolivarconnect.com/docs/api/operations/get-capabilities/>
+ *
+ * 9. Sandbox helpers, only for an sk_test_ key of a test account (403
+ *    test_account_required otherwise, 404 in production): POST /test-helpers/seed
+ *    and POST /test-helpers/payments/{id}/resolve with
+ *    `{"outcome":"settled"|"failed"|"returned"}`, which fires the outcome webhook.
+ *    The payout `reference` selects the scenario: TEST:SETTLED | TEST:SUBMITTED |
+ *    TEST:UNKNOWN | TEST:TIMEOUT_AFTER_SUBMIT.
  *    <https://bolivarconnect.com/docs/empezar/entorno-de-pruebas/>
  *
- * 8. Prefunding conditions — GET /prefondeos/condiciones, scope treasury:read:
- *    `red`/`direccion` are null in a test account, `simulado: true`,
- *    `prefondeoPruebas{saldoBs, bsCargado, tasa, caducaEn}` is the prefunded Bs
- *    test balance, `tasaIndicativa` is Bs per 1 reference token (8 decimals),
- *    `minimoUsdt` (micro-token) is the live floor. "no mandes <token>, cotiza
- *    payout_bs y dispersa".
+ * 10. Prefunding conditions — GET /prefondeos/condiciones: `red`/`direccion` are
+ *    null in a test account, `simulado: true`, `prefondeoPruebas` is the prefunded
+ *    Bs test balance, `tasaIndicativa`/`tasa` are Bs per 1 reference token (8
+ *    decimals), `minimoUsdt` (micro-token) is the live floor. It answers 422
+ *    tenant_sin_prefondeo_con_tasa unless the tenant has a rate-locked prefund, so
+ *    it is read as best effort.
  *    <https://bolivarconnect.com/docs/api/operations/condiciones-del-prefondeo/>
  *
- * 9. Errors: `{error:{type, code, message, request_id}}`; "programa contra
- *    error.code, nunca contra el mensaje". <https://bolivarconnect.com/docs/api/>
+ * 11. Webhook: `x-signature: sha256=<hex HMAC-SHA256(whsec, "<x-timestamp>.<raw
+ *    body>")>`, `x-timestamp` in unix ms, ±5 min anti-replay applied by the
+ *    receiver, at-least-once delivery, dedupe by `id`, `x-event-type: webhook.test`
+ *    for the `POST /v1/tenant/webhook/test` probe.
+ *    <https://bolivarconnect.com/docs/referencia/webhooks/>
  *
- * 10. Webhook signature (implemented in `webhook.ts`, documented here because it
- *     is the same integration): headers `x-signature:
- *     sha256=<hex HMAC-SHA256(whsec, "<x-timestamp>.<raw body>")>`,
- *     `x-timestamp` (ms), `x-event-type`, `x-event-id`, `x-delivery-attempt`;
- *     HMAC over the raw bytes (never the re-serialised object), ±5 min anti-replay,
- *     at-least-once delivery, dedupe by `id`, body `{id, eventType, attempt,
- *     payload{paymentId, …}}`.
- *     <https://bolivarconnect.com/docs/referencia/webhooks/>
+ * 12. Funding networks (refutation B-08). Documented programmatic crypto prefunding
+ *    is the reference token on TRC20/TRON or an EVM network (ERC20, BEP20, Polygon…)
+ *    from self-custody source wallets approved by the provider:
+ *    <https://bolivarconnect.com/docs/api/operations/registrar-wallet-origen/>
+ *    On-chain USDC deposit networks are NOT documented, and Solana appears nowhere
+ *    in the public documentation (the prefunding flow lowercases transaction hashes,
+ *    which is incompatible with case-sensitive Base58 signatures). The real bridge
+ *    from the Solana custody to this provider is therefore out of scope and stays
+ *    `no verificado` here — never claimed, never coded as if it existed.
  *
- * NOT documented, therefore NOT invented here (kept in `piloto` instead):
- *  - no public statement of a Solana/crypto funding network for the prefund
- *    (`red`/`direccion` are "the network and address our team fixes"), so this
- *    lane never claims a bridge from the Solana custody;
- *  - no documented `enabled`/scope introspection beyond `GET /tenant/me`, which is
- *    what `keyContext()` uses;
- *  - no documented card/webhook retry recipe beyond `GET /events?status=dead`.
+ * NOT documented, therefore never invented: a Solana rail, an on-chain USDC deposit
+ * network, a delivery-fee schedule, or anything about the exchange house beyond the
+ * provider's own self-attestation (entity documents are NDA-gated).
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
 import { BC_API_VERSION, assertSandboxBaseUrl, type BolivarConfig } from "./config";
 import { BolivarRailError } from "./types";
+import type { PilotBeneficiaryInput, PilotSenderInput } from "./beneficiary";
+import {
+  payoutFromWire,
+  payoutWire,
+  quoteFromWire,
+  quoteWireForDeliverBs,
+  quoteWireForSpendUsdcBaseUnits,
+} from "./wire";
 import type {
   BolivarKeyContext,
   BolivarPaymentView,
@@ -172,25 +174,15 @@ function readErrorEnvelope(body: unknown): { code: string } | null {
 }
 
 export type CreateQuoteInput =
-  /** Fix what the beneficiary receives (recommended by the provider). */
-  | { deliver: { asset: "BS"; amount: number } }
-  /** Fix what we spend, and name the asset delivered (a conversion quote). */
-  | { spend: { asset: "USDC" | "USD"; amount: number }; deliver: { asset: "BS" } };
+  | { deliverBsMinor: number }
+  | { spendUsdcBaseUnits: string };
 
 export type CreatePayoutInput = {
   quoteId: string;
-  method: "pago_movil" | "transferencia";
-  /** `strict` never silently switches instrument. */
-  methodPolicy?: "preferred" | "strict";
-  beneficiary: {
-    fullName: string;
-    nationalId: string;
-    bankCode: string;
-    phone?: string;
-    asset?: "BS";
-  };
+  beneficiary: PilotBeneficiaryInput;
+  sender: PilotSenderInput;
   /** 3–30 chars. In the sandbox it also selects the outcome scenario. */
-  reference?: string;
+  reference: string;
 };
 
 /**
@@ -202,6 +194,8 @@ export class BolivarClient {
   private readonly baseUrl: string;
   private readonly apiKey: string;
   private readonly fetchImpl: BolivarFetchLike;
+  /** Cached `GET /tenant/me`, so a payout never re-probes the key per action. */
+  private keyContextCache: BolivarKeyContext | null = null;
 
   constructor(config: BolivarConfig, fetchImpl?: BolivarFetchLike) {
     if (config.mode !== "sandbox" || config.apiKey === null) {
@@ -224,7 +218,8 @@ export class BolivarClient {
 
   private async request<T>(
     path: string,
-    init: { method: "GET" | "POST"; body?: unknown; idempotencyKey?: string },
+    init: { method: "GET" | "POST" | "PUT"; body?: unknown; idempotencyKey?: string },
+    parse: (raw: unknown) => T | null,
   ): Promise<BolivarResult<T>> {
     const headers: Record<string, string> = { ...DEFAULT_HEADERS, "x-api-key": this.apiKey };
     if (init.idempotencyKey !== undefined) headers["idempotency-key"] = init.idempotencyKey;
@@ -259,10 +254,11 @@ export class BolivarClient {
       return fail(mapProviderError(envelope.code), envelope.code, envelope.code);
     }
 
-    if (parsed === null || typeof parsed !== "object") {
-      return fail("PROVIDER_ERROR", `${init.method} ${path} answered an empty body`);
+    const value = parse(parsed);
+    if (value === null) {
+      return fail("PROVIDER_ERROR", `${init.method} ${path} answered an unexpected body`);
     }
-    return { ok: true, value: parsed as T };
+    return { ok: true, value };
   }
 
   /**
@@ -270,7 +266,10 @@ export class BolivarClient {
    * a quote is single-use and expires in about 60 seconds.
    */
   async createQuote(input: CreateQuoteInput): Promise<BolivarResult<BolivarQuote>> {
-    return this.request<BolivarQuote>("/quotes", { method: "POST", body: input });
+    const body = "deliverBsMinor" in input
+      ? quoteWireForDeliverBs(input.deliverBsMinor)
+      : quoteWireForSpendUsdcBaseUnits(input.spendUsdcBaseUnits);
+    return this.request("/quotes", { method: "POST", body }, quoteFromWire);
   }
 
   /**
@@ -284,50 +283,83 @@ export class BolivarClient {
     if (idempotencyKey.trim() === "") {
       throw new BolivarRailError("DUPLICATE_INTENT", "a payout needs an Idempotency-Key");
     }
-    return this.request<BolivarPayoutResult>("/payouts", {
-      method: "POST",
-      body: input,
-      idempotencyKey,
-    });
+    return this.request(
+      "/payouts",
+      { method: "POST", body: payoutWire(input), idempotencyKey },
+      payoutFromWire,
+    );
   }
 
   /** GET /payments/{id}: the full state plus each transition. Never settles by itself. */
   async getPayment(paymentId: string): Promise<BolivarResult<BolivarPaymentView>> {
-    return this.request<BolivarPaymentView>(`/payments/${encodeURIComponent(paymentId)}`, {
-      method: "GET",
-    });
+    return this.request(`/payments/${encodeURIComponent(paymentId)}`, { method: "GET" }, payoutFromWire);
   }
 
   /**
    * POST /test-helpers/payments/{id}/resolve — sandbox only, documented for an
-   * sk_test_ key of a test account. It is the second legitimate settlement
-   * source of this pilot, next to the signed webhook.
+   * sk_test_ key of a test account. It is the second legitimate settlement source
+   * of this pilot, next to the signed webhook.
    */
   async resolveTestPayment(
     paymentId: string,
     outcome: "settled" | "failed" | "returned",
   ): Promise<BolivarResult<BolivarPayoutResult>> {
-    return this.request<BolivarPayoutResult>(
+    return this.request(
       `/test-helpers/payments/${encodeURIComponent(paymentId)}/resolve`,
       { method: "POST", body: { outcome } },
+      payoutFromWire,
     );
   }
 
   /** GET /prefondeos/condiciones: the sandbox test balance, the rate and the floor. */
   async prefundingConditions(): Promise<BolivarResult<BolivarPrefundingConditions>> {
-    return this.request<BolivarPrefundingConditions>("/prefondeos/condiciones", { method: "GET" });
+    return this.request("/prefondeos/condiciones", { method: "GET" }, (raw) =>
+      typeof raw === "object" && raw !== null ? (raw as BolivarPrefundingConditions) : null,
+    );
   }
 
   /** GET /tenant/me: confirms the key's mode and scopes. No scope required. */
   async keyContext(): Promise<BolivarResult<BolivarKeyContext>> {
-    return this.request<BolivarKeyContext>("/tenant/me", { method: "GET" });
+    if (this.keyContextCache !== null) return { ok: true, value: this.keyContextCache };
+    const result = await this.request("/tenant/me", { method: "GET" }, (raw) => {
+      if (typeof raw !== "object" || raw === null) return null;
+      const body = raw as Record<string, unknown>;
+      if (typeof body.tenantId !== "string") return null;
+      if (body.mode !== "test" && body.mode !== "live") return null;
+      return {
+        tenantId: body.tenantId,
+        mode: body.mode,
+        ...(body.environment === "sandbox" || body.environment === "production"
+          ? { environment: body.environment }
+          : {}),
+        scopes: Array.isArray(body.scopes) ? body.scopes.filter((scope) => typeof scope === "string") : [],
+      } as BolivarKeyContext;
+    });
+    if (result.ok) this.keyContextCache = result.value;
+    return result;
+  }
+
+  /**
+   * GET /tenant/capabilities: the funding model decides which quote shape is legal
+   * (`rate_locked_prefunding` refuses a conversion quote, refutation B-03 #5).
+   * Best effort: a tenant without the capability still quotes.
+   */
+  async capabilities(): Promise<BolivarResult<{ fundingModel: string | null }>> {
+    return this.request("/tenant/capabilities", { method: "GET" }, (raw) => {
+      if (typeof raw !== "object" || raw === null) return null;
+      const funding = (raw as Record<string, unknown>).funding;
+      const model =
+        typeof funding === "object" && funding !== null
+          ? (funding as Record<string, unknown>).model
+          : null;
+      return { fundingModel: typeof model === "string" ? model : null };
+    });
   }
 }
 
 /**
  * Narrow a provider status to the one thing an intent may record. Kept explicit so
- * a new provider status cannot silently become a settlement: anything unknown
- * reads as `submitted`, which is the documented usual outcome.
+ * a new provider status cannot silently become a settlement.
  */
 export function readProviderStatus(value: unknown): BolivarProviderStatus | null {
   if (typeof value !== "string") return null;

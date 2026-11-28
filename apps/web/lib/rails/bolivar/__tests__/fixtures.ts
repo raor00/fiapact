@@ -107,6 +107,30 @@ export function payoutBody(overrides: Record<string, unknown> = {}): Record<stri
   };
 }
 
+/** `GET /v1/tenant/me` as a sandbox account answers it. */
+export function keyContextBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    tenantId: "3f1a0c22-9b41-4a77-8f0e-6d2c5b7a1e34",
+    name: "Fiapact piloto",
+    mode: "test",
+    environment: "sandbox",
+    scopes: [
+      "quotes:write",
+      "beneficiaries:write",
+      "payments:read",
+      "payments:write",
+      "treasury:read",
+      "events:read",
+    ],
+    ...overrides,
+  };
+}
+
+/** `GET /v1/tenant/capabilities`: the funding model decides the quote shape. */
+export function capabilitiesBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return { funding: { model: "own_account" }, ...overrides };
+}
+
 /** `GET /v1/prefondeos/condiciones` as a sandbox account answers it. */
 export function conditionsBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
