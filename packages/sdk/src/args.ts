@@ -27,7 +27,13 @@ import {
   SALE_METHODS,
   VERIFICATION_KINDS,
 } from "./account-codec";
-import { enumIndexTable, LEVEL_LIMITS_LENGTH } from "./types";
+import {
+  enumIndexTable,
+  LEVEL_LIMITS_LENGTH,
+  MAX_ORDER_LINES,
+  SUPPLIER_CATEGORIES,
+  SUPPLIER_STATUSES,
+} from "./types";
 
 /** Anchor serialises fieldless enums by variant index. Never reorder these. */
 export const GRADE_INDEX = enumIndexTable(GRADES);
@@ -37,6 +43,8 @@ export const VERIFICATION_KIND_INDEX = enumIndexTable(VERIFICATION_KINDS);
 export const INCOME_SOURCE_INDEX = enumIndexTable(INCOME_SOURCES);
 export const REPAY_MODE_INDEX = enumIndexTable(REPAY_MODES);
 export const CLOSE_PERIOD_INDEX = enumIndexTable(CLOSE_PERIODS);
+export const SUPPLIER_CATEGORY_INDEX = enumIndexTable(SUPPLIER_CATEGORIES);
+export const SUPPLIER_STATUS_INDEX = enumIndexTable(SUPPLIER_STATUSES);
 
 export interface InitializePlatformPayload {
   complianceAuthority: Uint8Array;
@@ -107,6 +115,42 @@ export function encodeRegisterMerchantArgs(
   );
 }
 
+/**
+ * `initialize_market(ship_window_secs, confirm_window_secs, dispute_window_secs,
+ * max_order_lines)` — spec 003 §7 #15, committed by the core lane (G11).
+ *
+ * The program rejects `max_order_lines` outside `1..=4`, so the encoder checks the
+ * same bound instead of letting the transaction fail on chain.
+ */
+export interface InitializeMarketPayload {
+  shipWindowSecs: bigint;
+  confirmWindowSecs: bigint;
+  disputeWindowSecs: bigint;
+  /** 1..=4 (`MAX_ORDER_LINES` in `state.rs`). */
+  maxOrderLines: number;
+}
+
+export function encodeInitializeMarketArgs(
+  args: InitializeMarketPayload,
+): Uint8Array {
+  if (!Number.isInteger(args.maxOrderLines)) {
+    throw new RangeError(
+      `fiapact: maxOrderLines must be an integer, received ${args.maxOrderLines}`,
+    );
+  }
+  if (args.maxOrderLines < 1 || args.maxOrderLines > MAX_ORDER_LINES) {
+    throw new RangeError(
+      `fiapact: maxOrderLines must be 1..=${MAX_ORDER_LINES}, received ${args.maxOrderLines}`,
+    );
+  }
+  return concatBytes(
+    encodeI64(args.shipWindowSecs),
+    encodeI64(args.confirmWindowSecs),
+    encodeI64(args.disputeWindowSecs),
+    encodeU8(args.maxOrderLines),
+  );
+}
+
 export interface RegisterFunderPayload {
   funderOwner: Uint8Array;
   kycHash: Uint8Array;
@@ -131,6 +175,51 @@ export function encodeRegisterFunderArgs(
     encodeI64(args.screenedAt),
     encodeI64(args.expiresAt),
   );
+}
+
+/**
+ * `register_supplier` arguments, transcribed from the committed
+ * `RegisterSupplierArgs` (G12): the supplier owner and the settlement account travel
+ * in the arguments, not as account metas.
+ */
+export interface RegisterSupplierPayload {
+  /** Supplier's signing wallet and profile owner. */
+  supplierOwner: Uint8Array;
+  /** Supplier's token account on `Config.usdcMint`: the only release target. */
+  settlement: Uint8Array;
+  /** SHA-256 of the KYB file, salted. No PII. */
+  verificationHash: Uint8Array;
+  /** SHA-256 of the sanctions / PEP / wallet screening record. */
+  screeningHash: Uint8Array;
+  /** Index of `SupplierCategory`; the program starts the profile as `Active`. */
+  categoryIndex: number;
+  expiresAt: bigint;
+}
+
+export function encodeRegisterSupplierArgs(
+  args: RegisterSupplierPayload,
+): Uint8Array {
+  return concatBytes(
+    encodeFixedBytes(args.supplierOwner, 32),
+    encodeFixedBytes(args.settlement, 32),
+    encodeFixedBytes(args.verificationHash, 32),
+    encodeFixedBytes(args.screeningHash, 32),
+    encodeU8(args.categoryIndex),
+    encodeI64(args.expiresAt),
+  );
+}
+
+export interface SetSupplierStatusPayload {
+  /** Index of `SupplierStatus`: active, frozen or offboarded. */
+  statusIndex: number;
+  reasonCode: number;
+}
+
+/** `set_supplier_status(status, reason_code)` — G12, two positional arguments. */
+export function encodeSetSupplierStatusArgs(
+  args: SetSupplierStatusPayload,
+): Uint8Array {
+  return concatBytes(encodeU8(args.statusIndex), encodeU8(args.reasonCode));
 }
 
 export interface CreatePactPayload {

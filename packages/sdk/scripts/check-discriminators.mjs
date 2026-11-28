@@ -84,9 +84,17 @@ function parseProgramHandlers(source) {
   return [...body.matchAll(/pub fn ([a-z0-9_]+)\s*\(/g)].map(([, name]) => name);
 }
 
-/** The twelve instructions the core spec declares, in program order. */
+/**
+ * The instructions the core lanes have committed, in program order. `initialize_market`
+ * joined in G11 and `register_supplier` / `set_supplier_status` in G12; a further
+ * committed handler must be added here or the "program declares every instruction"
+ * step fails in this lane.
+ */
 const EXPECTED_INSTRUCTIONS = [
   "initialize_platform",
+  "initialize_market",
+  "register_supplier",
+  "set_supplier_status",
   "register_merchant",
   "register_funder",
   "create_pact",
@@ -185,7 +193,12 @@ if (discriminatorModule) {
       fail("account discriminator digest", `${name}: ${ours} !== ${ref}`);
     }
   }
-  if (mismatches === 0) pass("digests match node:crypto", "12 instructions + 4 accounts");
+  if (mismatches === 0) {
+    pass(
+      "digests match node:crypto",
+      `${preimages.length} instructions + 4 accounts`,
+    );
+  }
 }
 
 // 5. the generated IDL, when a build has produced one

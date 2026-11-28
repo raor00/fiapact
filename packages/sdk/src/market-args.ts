@@ -1,11 +1,18 @@
 /**
  * Fiapact SDK — v4/v5 instruction arguments (spec 002 §4, spec 003 §7).
  *
- * PROVISIONAL for every v5 instruction: the argument lists are transcribed from
- * the specs, but `programs/fiapact/src/lib.rs` does not declare these handlers yet,
- * so no compiler has confirmed the order or the widths. The v3 encoders in
- * `args.ts` are the grounded ones; these are additive and live in their own file
- * so the grounded surface stays reviewable.
+ * Status is per instruction:
+ *
+ *   - `initialize_market` is grounded and lives in `args.ts`; it left this file when
+ *     the core lane committed the handler (G11);
+ *   - `register_supplier` arguments are transcribed from the committed
+ *     `RegisterSupplierArgs`, so the widths and the order are compiler-confirmed even
+ *     though the handler itself is not committed;
+ *   - everything else is PROVISIONAL: argument lists transcribed from the specs with
+ *     no handler in `lib.rs` to confirm them.
+ *
+ * The v3 encoders in `args.ts` are the grounded ones; these are additive and live in
+ * their own file so the grounded surface stays reviewable.
  *
  * Two shapes are explicitly unresolved and marked on the encoder:
  *   - `create_order` / `set_restock_policy` send a variable list of lines. The
@@ -32,13 +39,12 @@ import {
   encodeU64,
   encodeU8,
 } from "./borsh";
-import { MAX_ORDER_LINES, MAX_POLICY_LINES } from "./market-types";
+import { MAX_ORDER_LINES } from "./types";
+import { MAX_POLICY_LINES } from "./market-types";
 import { enumIndexTable } from "./types";
 import {
   DISPUTE_REASONS,
   LISTING_UNITS,
-  SUPPLIER_CATEGORIES,
-  SUPPLIER_STATUSES,
   type RawOrderLine,
   type RawPolicyLine,
 } from "./market-codec";
@@ -89,56 +95,6 @@ export function encodeInitReputationMintArgs(): Uint8Array {
 // ---------------------------------------------------------------------------
 // v5 (spec 003 §7)
 // ---------------------------------------------------------------------------
-
-export interface InitializeMarketPayload {
-  shipWindowSecs: bigint;
-  confirmWindowSecs: bigint;
-  disputeWindowSecs: bigint;
-  maxOrderLines: number;
-}
-
-/** `initialize_market(...)` — spec 003 §7 #15. PROVISIONAL. */
-export function encodeInitializeMarketArgs(
-  args: InitializeMarketPayload,
-): Uint8Array {
-  return concatBytes(
-    encodeI64(args.shipWindowSecs),
-    encodeI64(args.confirmWindowSecs),
-    encodeI64(args.disputeWindowSecs),
-    encodeU8(args.maxOrderLines),
-  );
-}
-
-export interface RegisterSupplierPayload {
-  verificationHash: Uint8Array;
-  screeningHash: Uint8Array;
-  categoryIndex: number;
-  expiresAt: bigint;
-}
-
-/** `register_supplier(...)` — spec 003 §7 #16. PROVISIONAL. */
-export function encodeRegisterSupplierArgs(
-  args: RegisterSupplierPayload,
-): Uint8Array {
-  return concatBytes(
-    encodeFixedBytes(args.verificationHash, 32),
-    encodeFixedBytes(args.screeningHash, 32),
-    encodeU8(args.categoryIndex),
-    encodeI64(args.expiresAt),
-  );
-}
-
-export interface SetSupplierStatusPayload {
-  statusIndex: number;
-  reasonCode: number;
-}
-
-/** `set_supplier_status(status, reason_code)` — spec 003 §7 #17. PROVISIONAL. */
-export function encodeSetSupplierStatusArgs(
-  args: SetSupplierStatusPayload,
-): Uint8Array {
-  return concatBytes(encodeU8(args.statusIndex), encodeU8(args.reasonCode));
-}
 
 export interface CreateListingPayload {
   /** Short ASCII code, `[u8; 16]`. */
@@ -384,8 +340,6 @@ export function encodeSetAgentsPausedArgs(paused: boolean): Uint8Array {
 // fieldless enum by variant index, and the program keeps these append-only.
 // ---------------------------------------------------------------------------
 
-export const SUPPLIER_CATEGORY_INDEX = enumIndexTable(SUPPLIER_CATEGORIES);
-export const SUPPLIER_STATUS_INDEX = enumIndexTable(SUPPLIER_STATUSES);
 export const LISTING_UNIT_INDEX = enumIndexTable(LISTING_UNITS);
 export const DISPUTE_REASON_INDEX = enumIndexTable(DISPUTE_REASONS);
 

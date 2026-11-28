@@ -2,9 +2,16 @@
  * Fiapact SDK — v5 market types (spec 003): supplier catalog, delivery escrow
  * and the restock agent.
  *
- * PROVISIONAL. These layouts come from `specs/003-supplier-marketplace-escrow-agent.md`
- * §5, which is still a design document: none of these accounts exists in
- * `programs/fiapact/src/state.rs` yet, and no IDL has been generated for them.
+ * Mixed status, and the split is per account, not per file. Committed by the core
+ * lane and verified by `check:fixtures` against the generated IDL:
+ *
+ *   - `MarketConfig` (G11, created by `initialize_market`);
+ *   - `SupplierProfile` (seeds `["supplier", owner]`).
+ *
+ * Still spec-only, so PROVISIONAL: `Listing`, `PurchaseOrder`, `InventoryPosition`
+ * and `RestockPolicy`. Their layouts come from
+ * `specs/003-supplier-marketplace-escrow-agent.md` §5, which is still a design
+ * document, and no compiler has seen them.
  * They are additive on purpose — every v3 name and layout above stays exactly as
  * it is, so a v3 client keeps working while this module lands.
  *
@@ -19,19 +26,10 @@
 
 import type { PubkeyString } from "./types";
 
-/** state::SupplierCategory (spec 003 §5.2). Append-only. */
-export type SupplierCategory =
-  | "accessories"
-  | "groceries"
-  | "packaging"
-  | "ingredients"
-  | "tools"
-  | "education"
-  | "parts"
-  | "other";
-
-/** state::SupplierStatus (spec 003 §5.2). Append-only. */
-export type SupplierStatus = "active" | "frozen" | "offboarded";
+// Supplier enums and the order-lines cap are grounded (G12), so they live in
+// `types.ts` and are re-exported here for the market surface.
+import type { SupplierCategory, SupplierStatus } from "./types";
+export type { SupplierCategory, SupplierStatus } from "./types";
 
 /** state::ListingUnit (spec 003 §5.3). Append-only. */
 export type ListingUnit = "unit" | "pack" | "kg" | "box" | "seat" | "hour";
@@ -78,9 +76,15 @@ export type DisputeResolution = "none" | "supplierFavor" | "borrowerFavor" | "sp
 /** state::RestockFunding (spec 003 §5.6 / §11.6). Append-only. */
 export type RestockFunding = "salesReserve" | "pactLine";
 
-/** Mirrors state::MarketConfig (spec 003 §5.1). PROVISIONAL. */
+/**
+ * Mirrors state::MarketConfig (spec 003 §5.1).
+ *
+ * Grounded since the core lane committed the struct (G11): it holds the five
+ * documented fields and a bump, and **no `authority`** — the program validates the
+ * caller against `Config.authority` and keeps nothing else. Created by
+ * `initialize_market`, seeds `["market-config"]`.
+ */
 export interface MarketConfigAccount {
-  authority: PubkeyString;
   /** Time a supplier has to ship after escrow. Design value TBD. */
   shipWindowSecs: number;
   /** Time the borrower has to confirm or dispute after `mark_shipped`. TBD. */
@@ -94,7 +98,11 @@ export interface MarketConfigAccount {
   bump: number;
 }
 
-/** Mirrors state::SupplierProfile (spec 003 §5.2). PROVISIONAL. */
+/**
+ * Mirrors state::SupplierProfile (spec 003 §5.2). Grounded: the struct and its
+ * `["supplier", owner]` seed are committed, and the decoder is checked against the
+ * IDL the compiler emitted.
+ */
 export interface SupplierProfileAccount {
   owner: PubkeyString;
   /** Supplier ATA for `Config.mint`; the only release destination. */
@@ -245,8 +253,12 @@ export interface RestockPolicyAccount {
   bump: number;
 }
 
-/** Max order lines per PO in the MVP, matching `MarketConfig.maxOrderLines`. */
-export const MAX_ORDER_LINES = 4;
+/**
+ * Max order lines per PO in the MVP. Grounded: `args.ts` owns the constant because
+ * `MAX_ORDER_LINES` now exists in `state.rs`; this re-export keeps the market
+ * surface importable from one place.
+ */
+export { MAX_ORDER_LINES } from "./types";
 
 /** Max policy lines per restock policy (spec 003 §5.6). */
 export const MAX_POLICY_LINES = 4;

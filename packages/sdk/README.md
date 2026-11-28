@@ -37,26 +37,31 @@ Everything reachable from `src/index.ts` falls into one of two groups, and the
 difference is not cosmetic.
 
 **Grounded** — `types.ts`, `pdas.ts`, `args.ts`, `instructions.ts`, `accounts.ts`,
-`account-codec.ts`. These mirror `programs/fiapact/src` as it exists on disk, and
+`account-codec.ts`. These mirror `programs/fiapact/src` at `HEAD`, and
 `npm run check:fixtures` proves it against `target/idl/fiapact.json`, the layout
 `anchor build` emitted from `state.rs`. When the program gains a field, this group
-changes in the same commit.
+changes in the same commit. `initialize_market` (G11), `MarketConfig` and
+`SupplierProfile` joined this group; the market decoders for the last two are
+verified against the IDL, and the thirteen builders in `instructions.ts` match their
+`#[derive(Accounts)]` structs.
 
-**Provisional** — `market-*`. These implement specs 002 and 003 ahead of the core
-lane: v4 borrower/purpose/level-limit fields, and the v5 supplier catalog, order
-escrow and restock agent. Nothing here exists in `state.rs` or `lib.rs` yet, so the
-account order of every builder is this package's reading of the spec, not
-compiler evidence. The rules that keep that honest:
+**Provisional** — the rest of `market-*`: `Listing`, `PurchaseOrder`,
+`InventoryPosition`, `RestockPolicy` and the instructions the core lane has not
+committed (20 names as of G12). For anything still spec-only, the account order is
+this package's reading of the spec, not compiler evidence. The rules that keep that
+honest:
 
 - v3 names and layouts are untouched. A v3 client that never imports a
   `market-*` module behaves exactly as before (spec 002 option B).
 - provisional instruction names live in `PENDING_INSTRUCTION_NAMES`, never in
   `INSTRUCTION_NAMES`. `check:discriminators` fails if one of them appears in
   `lib.rs`, so a landing handler cannot be forgotten in the provisional map.
-- `check:fixtures` validates the provisional account decoders against a
-  spec-derived descriptor, including both `Option` branches and the full account
-  length. That proves the codec matches the spec it was written from; it cannot
-  prove the spec matches a program that does not exist.
+- `check:fixtures` validates every market decoder twice: against the IDL for the
+  committed structs (`MarketConfig`, `SupplierProfile`) and against a spec-derived
+  descriptor, including both `Option` branches and the full account length, for the
+  ones still in design. A pending builder whose `#[derive(Accounts)]` struct is
+  already committed is audited too, so a struct cannot land ahead of its function
+  and drift unnoticed.
 - every provisional module says so in its header, and every field whose type or
   order the spec leaves open is called out inline: `update_listing`'s four
   optionals, the counted-list encoding for `create_order` and
@@ -75,7 +80,7 @@ the package's own `typescript` devDependency to load the `.ts` sources in memory
 | --- | --- |
 | `npm run typecheck` | The whole public surface compiles under `strict` |
 | `npm run check:discriminators` | Grounded names equal `lib.rs`, pending names are pending, all digests hash snake_case |
-| `npm run check:fixtures` | Account codecs match the generated IDL field by field, consume the whole account, and stay append-only on enums; the twelve grounded builders match their `#[derive(Accounts)]` struct in account and signer count; provisional codecs match spec 003 §5 |
+| `npm run check:fixtures` | Account codecs match the generated IDL field by field, consume the whole account, and stay append-only on enums; the grounded builders match their `#[derive(Accounts)]` struct in account and signer count; provisional codecs match spec 003 §5 |
 
 ### The checks read the committed program, not the working tree
 
@@ -112,7 +117,7 @@ and re-derives the digests with `node:crypto`. Run it with
 `node packages/sdk/scripts/check-discriminators.mjs`); it needs no install.
 
 Both halves were exercised in Node against a stub for `@solana/web3.js`: all
-twelve builders produce the expected account count, flags, discriminator and
+grounded builders produce the expected account count, flags, discriminator and
 payload. What that probe cannot prove is that the real `@solana/web3.js` classes
 behave identically, or that Anchor hashes the same names on chain — see the
 verification blockers in `docs/STATUS.md`.

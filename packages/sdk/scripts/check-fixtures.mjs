@@ -395,6 +395,23 @@ function mismatch(actual, expected, path = "") {
   return null;
 }
 
+/**
+ * Market enum tables. A committed `state.rs` can already reference one of these
+ * (SupplierProfile does), so they are declared before the IDL fixtures run.
+ */
+const MARKET_ENUM_TABLES = {
+  SupplierCategory: market.SUPPLIER_CATEGORIES,
+  SupplierStatus: market.SUPPLIER_STATUSES,
+  ListingUnit: market.LISTING_UNITS,
+  OrderOrigin: market.ORDER_ORIGINS,
+  OrderState: market.ORDER_STATES,
+  DisputeReason: market.DISPUTE_REASONS,
+  DisputeResolution: market.DISPUTE_RESOLUTIONS,
+  RestockFunding: market.RESTOCK_FUNDINGS,
+};
+
+const ALL_ENUM_TABLES = { ...ENUM_TABLES, ...MARKET_ENUM_TABLES };
+
 // ---------------------------------------------------------------------------
 // 1 + 2 + 3: decode round-trip, field order and full consumption
 // ---------------------------------------------------------------------------
@@ -485,10 +502,17 @@ if (uncommittedInIdl.length > 0) {
 // ---------------------------------------------------------------------------
 
 let enumsChecked = 0;
-for (const [name, table] of Object.entries(ENUM_TABLES)) {
+const skippedEnums = [];
+for (const [name, table] of Object.entries(ALL_ENUM_TABLES)) {
   const defined = idl.types.find((entry) => entry.name === name);
   if (!defined || defined.type.kind !== "enum") {
-    fail("IDL enum present", `${name} is not an enum in the generated IDL`);
+    // Grounded enums must be in the IDL; a market enum that is still spec-only is
+    // simply not there yet.
+    if (ENUM_TABLES[name]) {
+      fail("IDL enum present", `${name} is not an enum in the generated IDL`);
+    } else {
+      skippedEnums.push(name);
+    }
     continue;
   }
   const onChain = defined.type.variants.map((variant) => literal(variant.name));
@@ -509,6 +533,21 @@ for (const [name, table] of Object.entries(ENUM_TABLES)) {
 if (enumsChecked > 0) {
   pass("enum tables append-only over the IDL", `${enumsChecked} enums`);
 }
+if (skippedEnums.length > 0) {
+  console.log(
+    `note market enums not in the IDL yet, checked against the spec only: ${skippedEnums.join(", ")}`,
+  );
+}
+
+// No IDL enum may be unaccounted for: an unknown one means the SDK is behind.
+const uncoveredEnums = idl.types
+  .filter((entry) => entry.type.kind === "enum" && !ALL_ENUM_TABLES[entry.name])
+  .map((entry) => entry.name);
+if (uncoveredEnums.length > 0) {
+  fail("every IDL enum has an SDK table", uncoveredEnums.join(", "));
+} else {
+  pass("every IDL enum has an SDK table", `${idl.types.filter((e) => e.type.kind === "enum").length} enums`);
+}
 
 // ---------------------------------------------------------------------------
 // 5: PROVISIONAL v5 market codecs (spec 003 §5)
@@ -519,19 +558,6 @@ if (enumsChecked > 0) {
 // The truncation test then pins the total size, so a decoder cannot read a prefix
 // and get lucky.
 // ---------------------------------------------------------------------------
-
-const MARKET_ENUM_TABLES = {
-  SupplierCategory: market.SUPPLIER_CATEGORIES,
-  SupplierStatus: market.SUPPLIER_STATUSES,
-  ListingUnit: market.LISTING_UNITS,
-  OrderOrigin: market.ORDER_ORIGINS,
-  OrderState: market.ORDER_STATES,
-  DisputeReason: market.DISPUTE_REASONS,
-  DisputeResolution: market.DISPUTE_RESOLUTIONS,
-  RestockFunding: market.RESTOCK_FUNDINGS,
-};
-
-const marketEnums = new Proxy(MARKET_ENUM_TABLES, {});
 
 /** `[u8; N]` / `[u64; N]` shorthand already handled; these are the v5 helpers. */
 const bytes32 = { array: ["u8", 32] };
@@ -566,7 +592,6 @@ const MARKET_ACCOUNTS = {
   MarketConfig: {
     decoder: market.decodeMarketConfig,
     fields: [
-      { name: "authority", type: "pubkey" },
       { name: "ship_window_secs", type: "i64" },
       { name: "confirm_window_secs", type: "i64" },
       { name: "dispute_window_secs", type: "i64" },
@@ -760,7 +785,6 @@ for (const [name, table] of Object.entries(MARKET_ENUM_TABLES)) {
 if (marketEnumsChecked > 0) {
   pass("market enum tables declared", `${marketEnumsChecked} enums, spec 003 order`);
 }
-void marketEnums;
 
 // ---------------------------------------------------------------------------
 // 6: instruction payload fixtures (the landed v4 handlers)
@@ -858,6 +882,42 @@ if (args) {
     );
   }
 
+  // initialize_market: ship i64 | confirm i64 | dispute i64 | max_order_lines u8
+  const market = args.encodeInitializeMarketArgs({
+    shipWindowSecs: 259_200n,
+    confirmWindowSecs: 172_800n,
+    disputeWindowSecs: 172_800n,
+    maxOrderLines: 4,
+  });
+  check(
+    "initialize_market length",
+    market.length === 25,
+    `expected 25 bytes, got ${market.length}`,
+  );
+  check(
+    "initialize_market max_order_lines offset",
+    market.length === 25 && market[24] === 4,
+    `offset 24: ${market[24]} !== 4`,
+  );
+  for (const bad of [0, 5]) {
+    let threw = false;
+    try {
+      args.encodeInitializeMarketArgs({
+        shipWindowSecs: 1n,
+        confirmWindowSecs: 1n,
+        disputeWindowSecs: 1n,
+        maxOrderLines: bad,
+      });
+    } catch {
+      threw = true;
+    }
+    check(
+      `initialize_market rejects maxOrderLines=${bad}`,
+      threw,
+      "the program accepts 1..=MAX_ORDER_LINES only",
+    );
+  }
+
   // record_offchain_sale: nonce u64 | amount u64 | close_date u32 | method u8
   const sale = args.encodeRecordOffchainSaleArgs({
     nonce: 7n,
@@ -882,12 +942,53 @@ if (args) {
     "bankTransfer must be appended after cash, never inserted",
   );
 
+  // register_supplier: owner | settlement | verification_hash | screening_hash |
+  //                    category u8 | expires_at i64
+  {
+    const supplier = args.encodeRegisterSupplierArgs({
+      supplierOwner: new Uint8Array(32).fill(1),
+      settlement: new Uint8Array(32).fill(2),
+      verificationHash: new Uint8Array(32).fill(3),
+      screeningHash: new Uint8Array(32).fill(4),
+      categoryIndex: 7,
+      expiresAt: 1_800_000_000n,
+    });
+    check(
+      "register_supplier length",
+      supplier.length === 137,
+      `expected 137 bytes, got ${supplier.length}`,
+    );
+    check(
+      "register_supplier category offset",
+      supplier.length === 137 && supplier[128] === 7,
+      `offset 128: ${supplier[128]} !== 7`,
+    );
+
+    const status = args.encodeSetSupplierStatusArgs({
+      statusIndex: args.SUPPLIER_STATUS_INDEX.frozen,
+      reasonCode: 5,
+    });
+    check(
+      "set_supplier_status length",
+      status.length === 2,
+      `expected 2 bytes, got ${status.length}`,
+    );
+    check(
+      "set_supplier_status layout",
+      status[0] === 1 && status[1] === 5,
+      `got [${status[0]}, ${status[1]}]`,
+    );
+  }
+
   if (payloadFailures.length > 0) {
     for (const failure of payloadFailures) {
       fail("instruction payload layout", failure);
     }
   } else {
-    pass("v4 instruction payloads match lib.rs", "3 payloads, 12 offsets");
+    pass(
+      "instruction payloads match lib.rs",
+      "6 payloads, 20 offsets (v4 args + the committed market instructions)",
+    );
   }
 }
 
@@ -933,8 +1034,10 @@ function parseAccountsStructs(source) {
 }
 
 let instructionsModule = null;
+let marketInstructionsModule = null;
 try {
   instructionsModule = await loadSdkModules("instructions");
+  marketInstructionsModule = await loadSdkModules("market-instructions");
 } catch (error) {
   console.log(
     `skip builder account check — cannot load instructions.ts (${error.code ?? error.message})`,
@@ -954,6 +1057,18 @@ if (instructionsModule && lib.committed) {
     ["InitializePlatform", (m) => m.initializePlatform(ctx, {
       authority: key(1), complianceAuthority: key(2), usdcMint: key(3),
       globalPactCap: 500_000_000n, platformFeeBps: 150, levelLimits: ladders,
+    })],
+    ["InitializeMarket", (m) => m.initializeMarket(ctx, {
+      authority: key(1), shipWindowSecs: 72n * 3600n, confirmWindowSecs: 48n * 3600n,
+      disputeWindowSecs: 48n * 3600n, maxOrderLines: 4,
+    })],
+    ["RegisterSupplier", (m) => m.registerSupplier(ctx, {
+      attestor: key(1), supplierOwner: key(2), settlement: key(3),
+      verificationHash: bytes(4), screeningHash: bytes(5), category: "accessories",
+      expiresAt: 1n,
+    })],
+    ["SetSupplierStatus", (m) => m.setSupplierStatus(ctx, {
+      attestor: key(1), supplierOwner: key(2), status: "active", reasonCode: 0,
     })],
     ["RegisterMerchant", (m) => m.registerMerchant(ctx, {
       attestor: key(1), merchantOwner: key(2), kind: "merchant", verification: "kyb",
@@ -999,7 +1114,13 @@ if (instructionsModule && lib.committed) {
     })],
   ];
 
+  // Pending builders whose `#[derive(Accounts)]` struct is already committed are
+  // audited too: the name has not landed, the account list can still be wrong.
+  // Empty until another handler's accounts struct lands ahead of its function.
+  const pendingCases = [];
+
   let builderChecked = 0;
+  let pendingChecked = 0;
   for (const [structName, run] of cases) {
     const expected = structs.get(structName);
     if (!expected) {
@@ -1033,6 +1154,36 @@ if (instructionsModule && lib.committed) {
       "grounded builders match HEAD's Accounts structs",
       `${builderChecked} builders (account and signer counts)`,
     );
+  }
+
+  if (marketInstructionsModule) {
+    for (const [structName, run] of pendingCases) {
+      const expected = structs.get(structName);
+      if (!expected) continue; // struct still uncommitted: nothing to compare
+      let instruction;
+      try {
+        instruction = await run(marketInstructionsModule);
+      } catch (error) {
+        fail("pending builder runs", `${structName}: ${error.message}`);
+        continue;
+      }
+      const accounts = instruction.keys.length;
+      const signers = instruction.keys.filter((entry) => entry.isSigner).length;
+      if (accounts !== expected.fields || signers !== expected.signers) {
+        fail(
+          "pending builder accounts match the committed struct",
+          `${structName}: builder ${accounts} accounts / ${signers} signers vs lib.rs ${expected.fields} / ${expected.signers}`,
+        );
+        continue;
+      }
+      pendingChecked += 1;
+    }
+    if (pendingChecked > 0) {
+      pass(
+        "pending builders match their committed Accounts structs",
+        `${pendingChecked} builders whose handler is not committed yet`,
+      );
+    }
   }
 }
 

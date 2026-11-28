@@ -3,8 +3,10 @@
  *
  * PROVISIONAL, EVERY BUILDER IN THIS FILE.
  *
- * `programs/fiapact/src/lib.rs` declares the twelve v3 handlers only. The
- * instruction names and argument payloads below come from the specs, and the
+ * `programs/fiapact/src/lib.rs` declares the twelve v3 handlers plus
+ * `initialize_market` (G11), which is promoted: it lives in `instructions.ts` with
+ * its committed account order. The remaining instruction names and payloads below
+ * come from the specs, and the
  * account lists are derived from the seed tables in spec 003 §5 plus the money
  * path in §6. No compiler has checked either yet, so:
  *
@@ -16,7 +18,7 @@
  *     name here stops being pending while still missing from `INSTRUCTION_NAMES`,
  *     so the moment the core lane lands a handler, the v3 map must adopt it.
  *
- * Nothing here replaces a v3 builder. `instructions.ts` keeps the grounded twelve,
+ * Nothing here replaces a grounded builder. `instructions.ts` keeps the grounded set,
  * and a v3 client that never imports this module is unaffected.
  */
 
@@ -29,8 +31,6 @@ import { instructionDiscriminator } from "./discriminator";
 import {
   DISPUTE_REASON_INDEX,
   LISTING_UNIT_INDEX,
-  SUPPLIER_CATEGORY_INDEX,
-  SUPPLIER_STATUS_INDEX,
   encodeAgentPlaceOrderArgs,
   encodeCancelOrderArgs,
   encodeConfirmDeliveryArgs,
@@ -40,18 +40,15 @@ import {
   encodeEvaluatePactArgs,
   encodeExpireOrderArgs,
   encodeFundRestockReserveArgs,
-  encodeInitializeMarketArgs,
   encodeInitReputationMintArgs,
   encodeMarkShippedArgs,
   encodeOpenDisputeArgs,
   encodePayInstallmentArgs,
   encodeRecordSkuSaleArgs,
-  encodeRegisterSupplierArgs,
   encodeResolveDisputeArgs,
   encodeRevokeRestockPolicyArgs,
   encodeSetAgentsPausedArgs,
   encodeSetRestockPolicyArgs,
-  encodeSetSupplierStatusArgs,
   encodeUpdateListingArgs,
   encodeWithdrawReserveArgs,
 } from "./market-args";
@@ -80,12 +77,7 @@ import {
   pactVaultPda,
   vaultAuthorityPda,
 } from "./pdas";
-import type {
-  DisputeReason,
-  ListingUnit,
-  SupplierCategory,
-  SupplierStatus,
-} from "./market-types";
+import type { DisputeReason, ListingUnit } from "./market-types";
 
 /**
  * Builder key -> discriminator preimage for the specs' remaining instructions.
@@ -97,10 +89,9 @@ export const PENDING_INSTRUCTION_NAMES = {
   payInstallment: "pay_installment",
   evaluatePact: "evaluate_pact",
   initReputationMint: "init_reputation_mint",
-  // v5 (spec 003 §7)
-  initializeMarket: "initialize_market",
-  registerSupplier: "register_supplier",
-  setSupplierStatus: "set_supplier_status",
+  // v5 (spec 003 §7). `initialize_market` (G11) and `register_supplier` /
+  // `set_supplier_status` (G12) are promoted: they live in INSTRUCTION_NAMES with
+  // their committed account order and arguments.
   createListing: "create_listing",
   updateListing: "update_listing",
   createOrder: "create_order",
@@ -253,111 +244,6 @@ export function initReputationMint(
 // ---------------------------------------------------------------------------
 // v5 (spec 003 §7)
 // ---------------------------------------------------------------------------
-
-export interface InitializeMarketOptions {
-  /** Must equal `Config.authority`. */
-  authority: PublicKey;
-  shipWindowSecs: bigint;
-  confirmWindowSecs: bigint;
-  disputeWindowSecs: bigint;
-  maxOrderLines: number;
-}
-
-/** `initialize_market(...)` — spec 003 §7 #15. PROVISIONAL. */
-export function initializeMarket(
-  ctx: MarketContext,
-  options: InitializeMarketOptions,
-): Promise<TransactionInstruction> {
-  const [config] = configPda(ctx.programId);
-  const [marketConfig] = marketConfigPda(ctx.programId);
-  return buildPending(
-    ctx,
-    PENDING_INSTRUCTION_NAMES.initializeMarket,
-    encodeInitializeMarketArgs({
-      shipWindowSecs: options.shipWindowSecs,
-      confirmWindowSecs: options.confirmWindowSecs,
-      disputeWindowSecs: options.disputeWindowSecs,
-      maxOrderLines: options.maxOrderLines,
-    }),
-    [
-      meta(options.authority, true, true),
-      meta(config, false, false),
-      meta(marketConfig, false, true),
-      systemProgram(),
-    ],
-  );
-}
-
-export interface RegisterSupplierOptions {
-  /** Must equal `Config.compliance_authority`. */
-  attestor: PublicKey;
-  supplierOwner: PublicKey;
-  verificationHash: Uint8Array;
-  screeningHash: Uint8Array;
-  category: SupplierCategory;
-  expiresAt: bigint;
-}
-
-/** `register_supplier(...)` — spec 003 §7 #16. PROVISIONAL. */
-export function registerSupplier(
-  ctx: MarketContext,
-  options: RegisterSupplierOptions,
-): Promise<TransactionInstruction> {
-  const [config] = configPda(ctx.programId);
-  const [supplierProfile] = supplierProfilePda(
-    ctx.programId,
-    options.supplierOwner,
-  );
-  return buildPending(
-    ctx,
-    PENDING_INSTRUCTION_NAMES.registerSupplier,
-    encodeRegisterSupplierArgs({
-      verificationHash: options.verificationHash,
-      screeningHash: options.screeningHash,
-      categoryIndex: SUPPLIER_CATEGORY_INDEX[options.category],
-      expiresAt: options.expiresAt,
-    }),
-    [
-      meta(config, false, false),
-      meta(options.attestor, true, true),
-      meta(supplierProfile, false, true),
-      systemProgram(),
-    ],
-  );
-}
-
-export interface SetSupplierStatusOptions {
-  /** `Config.compliance_authority`. */
-  authority: PublicKey;
-  supplierOwner: PublicKey;
-  status: SupplierStatus;
-  reasonCode: number;
-}
-
-/** `set_supplier_status(status, reason_code)` — spec 003 §7 #17. PROVISIONAL. */
-export function setSupplierStatus(
-  ctx: MarketContext,
-  options: SetSupplierStatusOptions,
-): Promise<TransactionInstruction> {
-  const [config] = configPda(ctx.programId);
-  const [supplierProfile] = supplierProfilePda(
-    ctx.programId,
-    options.supplierOwner,
-  );
-  return buildPending(
-    ctx,
-    PENDING_INSTRUCTION_NAMES.setSupplierStatus,
-    encodeSetSupplierStatusArgs({
-      statusIndex: SUPPLIER_STATUS_INDEX[options.status],
-      reasonCode: options.reasonCode,
-    }),
-    [
-      meta(config, false, false),
-      meta(options.authority, true, false),
-      meta(supplierProfile, false, true),
-    ],
-  );
-}
 
 export interface CreateListingOptions {
   /** Must equal `SupplierProfile.owner`; pays for the listing. */

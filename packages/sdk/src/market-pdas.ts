@@ -1,11 +1,13 @@
 /**
  * Fiapact SDK — v5 market PDA derivation (spec 003).
  *
- * PROVISIONAL. Seeds come from the seed tables in
- * `specs/003-supplier-marketplace-escrow-agent.md` §5, but the Rust
- * `#[account(seeds = ...)]` definitions do not exist yet. When the core lane lands
- * them, this file must match them byte for byte: a seed mismatch is a silent,
- * expensive bug, exactly as the v3 note in `pdas.ts` says.
+ * `marketConfigPda` and `supplierProfilePda` are grounded: their seeds are committed
+ * in `lib.rs` (re-exported here from `pdas.ts` / implemented below). The rest are
+ * PROVISIONAL, taken from the seed tables in
+ * `specs/003-supplier-marketplace-escrow-agent.md` §5 before the Rust
+ * `#[account(seeds = ...)]` definitions exist. When the core lane lands one, this
+ * file must match it byte for byte: a seed mismatch is a silent, expensive bug,
+ * exactly as the v3 note in `pdas.ts` says.
  *
  * Every helper returns the same `[PublicKey, bump]` tuple as `pdas.ts`, so call
  * sites look identical whether they build a v3 or a v5 account.
@@ -13,16 +15,21 @@
 
 import { PublicKey } from "@solana/web3.js";
 
-/** `MarketConfig`, seeds `["market-config"]` (spec 003 §5.1). PROVISIONAL. */
-export const marketConfigPda = (programId: PublicKey) =>
-  PublicKey.findProgramAddressSync([Buffer.from("market-config")], programId);
+/**
+ * `MarketConfig`, seeds `["market-config"]`.
+ *
+ * Grounded and therefore owned by `pdas.ts`; re-exported here so the market surface
+ * stays importable from one module.
+ */
+export { marketConfigPda } from "./pdas";
 
-/** `SupplierProfile`, seeds `["supplier", owner]` (spec 003 §5.2). PROVISIONAL. */
-export const supplierProfilePda = (programId: PublicKey, owner: PublicKey) =>
-  PublicKey.findProgramAddressSync(
-    [Buffer.from("supplier"), owner.toBuffer()],
-    programId,
-  );
+/**
+ * `SupplierProfile`, seeds `["supplier", owner]`.
+ *
+ * Grounded and therefore owned by `pdas.ts`; re-exported here so the market surface
+ * stays importable from one module.
+ */
+export { supplierProfilePda } from "./pdas";
 
 /**
  * `Listing`, seeds `["listing", supplier, listing_index]` (spec 003 §5.3).

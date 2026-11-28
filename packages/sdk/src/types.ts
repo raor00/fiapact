@@ -32,6 +32,28 @@ export type Grade = "A" | "B" | "C" | "D";
 /** Number of entries in `Config.level_limits` (levels 0..=5). */
 export const LEVEL_LIMITS_LENGTH = 6;
 
+/** Highest line count `initialize_market` accepts (`MAX_ORDER_LINES` in state.rs). */
+export const MAX_ORDER_LINES = 4 as const;
+export type MaxOrderLines = typeof MAX_ORDER_LINES;
+
+/** state::SupplierCategory, by variant index. Committed by G12. Append-only. */
+export const SUPPLIER_CATEGORIES = [
+  "accessories",
+  "groceries",
+  "packaging",
+  "ingredients",
+  "tools",
+  "education",
+  "parts",
+  "other",
+] as const;
+
+/** state::SupplierStatus, by variant index. Committed by G12. Append-only. */
+export const SUPPLIER_STATUSES = ["active", "frozen", "offboarded"] as const;
+
+export type SupplierCategory = (typeof SUPPLIER_CATEGORIES)[number];
+export type SupplierStatus = (typeof SUPPLIER_STATUSES)[number];
+
 /**
  * Variant-name -> index table for a fieldless enum.
  *

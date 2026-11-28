@@ -1,10 +1,14 @@
 /**
  * Fiapact SDK — v5 market account codecs (spec 003).
  *
- * PROVISIONAL. Mirrors `specs/003-supplier-marketplace-escrow-agent.md` §5, whose
- * structs do not exist in `programs/fiapact/src/state.rs` yet. The grounded
- * decoders live in `account-codec.ts`; this file is additive and follows the same
- * rules (discriminator skipped, declaration order, throw instead of truncate).
+ * `MarketConfig` and `SupplierProfile` are grounded now: their structs are committed
+ * in `state.rs`, so `check:fixtures` verifies these decoders against the IDL
+ * `anchor build` emitted. `Listing`, `PurchaseOrder`, `InventoryPosition` and
+ * `RestockPolicy` remain PROVISIONAL, transcribed from
+ * `specs/003-supplier-marketplace-escrow-agent.md` §5 before `state.rs` declares
+ * them. The v3 decoders live in `account-codec.ts`; this file is additive and
+ * follows the same rules (discriminator skipped, declaration order, throw instead
+ * of truncate).
  *
  * The `account:<StructName>` discriminator preimages below are the names spec 003
  * uses. If the core lane names a struct differently, both this file and the
@@ -13,6 +17,7 @@
 
 import { accountReader, enumAt } from "./account-codec";
 import type { BorshReader } from "./borsh";
+import { SUPPLIER_CATEGORIES, SUPPLIER_STATUSES } from "./types";
 import {
   MAX_ORDER_LINES,
   MAX_POLICY_LINES,
@@ -39,22 +44,10 @@ export const MARKET_ACCOUNT_NAMES = {
   restockPolicy: "RestockPolicy",
 } as const;
 
-export const SUPPLIER_CATEGORIES = [
-  "accessories",
-  "groceries",
-  "packaging",
-  "ingredients",
-  "tools",
-  "education",
-  "parts",
-  "other",
-] as const satisfies readonly SupplierCategory[];
-
-export const SUPPLIER_STATUSES = [
-  "active",
-  "frozen",
-  "offboarded",
-] as const satisfies readonly SupplierStatus[];
+export {
+  SUPPLIER_CATEGORIES,
+  SUPPLIER_STATUSES,
+} from "./types";
 
 export const LISTING_UNITS = [
   "unit",
@@ -106,7 +99,6 @@ export const RESTOCK_FUNDINGS = [
 ] as const satisfies readonly RestockFunding[];
 
 export interface RawMarketConfig {
-  authority: Uint8Array;
   shipWindowSecs: bigint;
   confirmWindowSecs: bigint;
   disputeWindowSecs: bigint;
@@ -256,11 +248,15 @@ function readDisputeRecord(r: BorshReader): RawDisputeRecord {
   };
 }
 
-/** decode MarketConfig (spec 003 §5.1). PROVISIONAL. */
+/**
+ * decode MarketConfig (spec 003 §5.1).
+ *
+ * Grounded: the struct is committed, so `check:fixtures` compares this decoder with
+ * the IDL `anchor build` emitted, not only with the spec table.
+ */
 export function decodeMarketConfig(data: Uint8Array): RawMarketConfig {
   const r = accountReader(data);
   return {
-    authority: r.fixed(32),
     shipWindowSecs: r.i64(),
     confirmWindowSecs: r.i64(),
     disputeWindowSecs: r.i64(),
@@ -270,7 +266,11 @@ export function decodeMarketConfig(data: Uint8Array): RawMarketConfig {
   };
 }
 
-/** decode SupplierProfile (spec 003 §5.2). PROVISIONAL. */
+/**
+ * decode SupplierProfile (spec 003 §5.2).
+ *
+ * Grounded: the committed struct is verified field by field against the IDL.
+ */
 export function decodeSupplierProfile(data: Uint8Array): RawSupplierProfile {
   const r = accountReader(data);
   return {

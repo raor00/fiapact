@@ -36,12 +36,15 @@ import {
   encodeDailyCloseArgs,
   encodeFreezeLineArgs,
   encodeFundPactArgs,
+  encodeInitializeMarketArgs,
   encodeInitializePlatformArgs,
   encodePaySupplierArgs,
   encodeRecordOffchainSaleArgs,
   encodeRegisterFunderArgs,
   encodeRegisterMerchantArgs,
+  encodeRegisterSupplierArgs,
   encodeRepaySplitArgs,
+  encodeSetSupplierStatusArgs,
   encodeUpdateScoreArgs,
   BORROWER_KIND_INDEX,
   CLOSE_PERIOD_INDEX,
@@ -49,6 +52,8 @@ import {
   INCOME_SOURCE_INDEX,
   REPAY_MODE_INDEX,
   SALE_METHOD_INDEX,
+  SUPPLIER_CATEGORY_INDEX,
+  SUPPLIER_STATUS_INDEX,
   VERIFICATION_KIND_INDEX,
 } from "./args";
 import type { RepaySplitPayload } from "./args";
@@ -56,12 +61,14 @@ import {
   configPda,
   dailyClosePda,
   funderProfilePda,
+  marketConfigPda,
   merchantProfilePda,
   pactEscrowPda,
   pactPda,
   pactVaultPda,
   saleReceiptPda,
   scorePda,
+  supplierProfilePda,
   vaultAuthorityPda,
 } from "./pdas";
 import { instructionDiscriminator } from "./discriminator";
@@ -73,6 +80,8 @@ import type {
   IncomeSource,
   RepayMode,
   SaleMethod,
+  SupplierCategory,
+  SupplierStatus,
   VerificationKind,
 } from "./types";
 
@@ -84,6 +93,9 @@ import type {
  */
 export const INSTRUCTION_NAMES = {
   initializePlatform: "initialize_platform",
+  initializeMarket: "initialize_market",
+  registerSupplier: "register_supplier",
+  setSupplierStatus: "set_supplier_status",
   registerMerchant: "register_merchant",
   registerFunder: "register_funder",
   createPact: "create_pact",
@@ -162,6 +174,50 @@ export function initializePlatform(
   );
 }
 
+export interface InitializeMarketOptions {
+  /** Must equal `Config.authority`; the only signer and the fee payer. */
+  authority: PublicKey;
+  /** Default time a supplier has to ship after escrow. Design value TBD. */
+  shipWindowSecs: bigint;
+  /** Time the borrower has to confirm or dispute after `mark_shipped`. TBD. */
+  confirmWindowSecs: bigint;
+  /** Time after shipping in which a dispute may be opened. TBD. */
+  disputeWindowSecs: bigint;
+  /** Lines per purchase order, 1..=4 (`MAX_ORDER_LINES`). */
+  maxOrderLines: number;
+}
+
+/**
+ * initialize_market — creates the `MarketConfig` PDA once per deployment.
+ *
+ * Committed by the core lane (G11). Account order from `InitializeMarket` in
+ * `lib.rs`: config, authority, market_config, system_program. `MarketConfig` stores
+ * no authority of its own; the program compares `authority` with `Config.authority`.
+ */
+export function initializeMarket(
+  ctx: ProgramContext,
+  options: InitializeMarketOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [marketConfig] = marketConfigPda(ctx.programId);
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.initializeMarket,
+    encodeInitializeMarketArgs({
+      shipWindowSecs: options.shipWindowSecs,
+      confirmWindowSecs: options.confirmWindowSecs,
+      disputeWindowSecs: options.disputeWindowSecs,
+      maxOrderLines: options.maxOrderLines,
+    }),
+    [
+      meta(config, false, false),
+      meta(options.authority, true, true),
+      meta(marketConfig, false, true),
+      systemProgram(),
+    ],
+  );
+}
+
 export interface RegisterMerchantOptions {
   /** Must equal `Config.compliance_authority` and pays for the accounts. */
   attestor: PublicKey;
@@ -213,6 +269,95 @@ export function registerMerchant(
       meta(merchantProfile, false, true),
       meta(score, false, true),
       systemProgram(),
+    ],
+  );
+}
+
+export interface RegisterSupplierOptions {
+  /** Must equal `Config.compliance_authority`; pays for the profile. */
+  attestor: PublicKey;
+  /** Supplier's signing wallet and the `["supplier", owner]` seed. */
+  supplierOwner: PublicKey;
+  /** Supplier's token account on `Config.usdcMint`: the only release target. */
+  settlement: PublicKey;
+  /** SHA-256 of the KYB file, salted. No PII. */
+  verificationHash: Uint8Array;
+  /** SHA-256 of the sanctions / PEP / wallet screening record. */
+  screeningHash: Uint8Array;
+  category: SupplierCategory;
+  expiresAt: bigint;
+}
+
+/**
+ * register_supplier — issues the supplier KYB attestation (G12).
+ *
+ * Account order from `RegisterSupplier` in `lib.rs`: config, attestor,
+ * supplier_profile, system_program. The program sets `status = Active`,
+ * `kyb_attested = true` and every counter to zero.
+ */
+export function registerSupplier(
+  ctx: ProgramContext,
+  options: RegisterSupplierOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [supplierProfile] = supplierProfilePda(
+    ctx.programId,
+    options.supplierOwner,
+  );
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.registerSupplier,
+    encodeRegisterSupplierArgs({
+      supplierOwner: options.supplierOwner.toBytes(),
+      settlement: options.settlement.toBytes(),
+      verificationHash: options.verificationHash,
+      screeningHash: options.screeningHash,
+      categoryIndex: SUPPLIER_CATEGORY_INDEX[options.category],
+      expiresAt: options.expiresAt,
+    }),
+    [
+      meta(config, false, false),
+      meta(options.attestor, true, true),
+      meta(supplierProfile, false, true),
+      systemProgram(),
+    ],
+  );
+}
+
+export interface SetSupplierStatusOptions {
+  /** `Config.compliance_authority`: the only account allowed to change a status. */
+  attestor: PublicKey;
+  supplierOwner: PublicKey;
+  status: SupplierStatus;
+  reasonCode: number;
+}
+
+/**
+ * set_supplier_status — compliance freezes or offboards a supplier (G12).
+ *
+ * Account order from `SetSupplierStatus` in `lib.rs`: config, attestor,
+ * supplier_profile. The program emits the previous status in its event only.
+ */
+export function setSupplierStatus(
+  ctx: ProgramContext,
+  options: SetSupplierStatusOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [supplierProfile] = supplierProfilePda(
+    ctx.programId,
+    options.supplierOwner,
+  );
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.setSupplierStatus,
+    encodeSetSupplierStatusArgs({
+      statusIndex: SUPPLIER_STATUS_INDEX[options.status],
+      reasonCode: options.reasonCode,
+    }),
+    [
+      meta(config, false, false),
+      meta(options.attestor, true, false),
+      meta(supplierProfile, false, true),
     ],
   );
 }

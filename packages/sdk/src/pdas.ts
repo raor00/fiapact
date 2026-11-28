@@ -20,6 +20,25 @@ export const DEVNET_USDC_MINT = new PublicKey(
 export const configPda = (programId: PublicKey) =>
   PublicKey.findProgramAddressSync([Buffer.from("config")], programId);
 
+/**
+ * `MarketConfig`, seeds `["market-config"]` (spec 003 §5.1).
+ *
+ * Grounded since the core lane committed `initialize_market`, which creates it.
+ */
+export const marketConfigPda = (programId: PublicKey) =>
+  PublicKey.findProgramAddressSync([Buffer.from("market-config")], programId);
+
+/**
+ * `SupplierProfile`, seeds `["supplier", owner]` (spec 003 §5.2).
+ *
+ * Grounded since the core lane committed the seed and `register_supplier` (G12).
+ */
+export const supplierProfilePda = (programId: PublicKey, owner: PublicKey) =>
+  PublicKey.findProgramAddressSync(
+    [Buffer.from("supplier"), owner.toBuffer()],
+    programId,
+  );
+
 export const merchantProfilePda = (programId: PublicKey, merchant: PublicKey) =>
   PublicKey.findProgramAddressSync(
     [Buffer.from("merchant"), merchant.toBuffer()],
