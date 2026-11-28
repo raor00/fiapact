@@ -34,10 +34,17 @@ decided in `docs/demo-script.md` §4 steps 5–7 — not assumed here.
 ## 1. Canon
 
 1. Every claim in the voiceover is followed within ~2 s by its proof: a toast with
-   `Ver prueba`, an explorer link, a recomputed verdict, or the product's own
-   `Simulado` / `DATOS DE PRUEBA` label. On borrower screens a proof never appears
-   as a wallet, a hash or the word "blockchain".
-2. Say **"datos de prueba"** inside the first 8 s.
+   `Ver prueba`, an explorer link, a recomputed verdict, or the product's own badge.
+   On borrower screens a proof never appears as a wallet, a hash or the word
+   "blockchain".
+1b. **Two badges, two jobs.** `Devnet` goes on anything read or written on the real
+   cluster (a transaction, a decoded event, a decoded account, an explorer proof).
+   `Piloto` goes on everything that is not live: fixture results, the Coco Pago
+   Móvil rail, KYC/KYB and screening, the restock agent, Andreína.
+   **`Simulado` and `Datos de prueba` do not render any more**, and the narrator does
+   not say them either. `dólares digitales de prueba` stays — it describes the
+   money, not the provenance. The rename map lives in `docs/demo-script.md` §0.
+2. Say **"piloto"** inside the first 8 s.
 3. Only sourced figures are spoken: Findex 2024 (87,3 % / 13,8 % / 25,6 %, and
    optionally 62,1 % who asked for a loan) and ENCOVI 2024 (41,2 % own account).
    The working-capital gap is **TBD** and is never spoken.
@@ -47,7 +54,7 @@ decided in `docs/demo-script.md` §4 steps 5–7 — not assumed here.
    Never hand-animate a product moment the product does not have.
 6. No competitor name, and no name of the product whose progressive-level idea
    inspired the ladder. Not in VO, not in a caption, not in a lower third.
-7. Personas are fictional pilot personas on test data — said once, and present on
+7. Personas are fictional pilot personas on pilot data — said once, and present on
    screen in the product's own labels.
 
 ---
@@ -57,7 +64,7 @@ decided in `docs/demo-script.md` §4 steps 5–7 — not assumed here.
 | Zone | Size | Content |
 | --- | --- | --- |
 | Left | ~55 % of a 1920×1080 canvas (≈1060×720 window) | The product, driven by `?director=1` + the role hopper |
-| Right | ~33 %, window ≈420×680 | The pinned money trail, `http://localhost:3000/pact/<ref>/trail` — no chrome, read-only, `Pact #<ref>` + `DATOS DE PRUEBA` badges only |
+| Right | ~33 %, window ≈420×680 | The pinned money trail, `http://localhost:3000/pact/<ref>/trail` — no chrome, read-only, `Pact #<ref>` + `PILOTO` badges only |
 | Bottom-left, inset | ~26 % | Face-cam during beats 1, 2, 16 only |
 | Off-frame | — | Console (session reset), explorer tabs, second browser window |
 
@@ -93,7 +100,8 @@ for it.
 | Caption | Where | Why |
 | --- | --- | --- |
 | `Findex 2024 · Venezuela` + the figures | Beat 2 (both cuts) | Sourced numbers must survive a pause |
-| `DATOS DE PRUEBA` / `SIMULADO` | Wherever the product's own label is small — especially beat 13 if the verifier ran in fixture mode | A muted, skimmed frame must still be honest |
+| `Devnet` / `Piloto` | Wherever the product's own badge is small — especially beat 13, which can be either | A muted, skimmed frame must still say which one it is |
+| `PILOTO MVP · DEVNET` | Ops shell, whenever it is in frame | The banner says which cluster; the contextual badge says whether the number is live |
 | `valores de diseño del piloto` with the caps | Beat 12 | Stops a design value reading as a promise |
 | `Niveles 4 y 5: por definir (TBD)` | Beat 12 | The plateau exists; hiding it invents a cap |
 | `Personas y comercios ficticios del piloto` | Beats 1 and 16 | Legal hygiene |
@@ -112,7 +120,7 @@ from the screen or the source.
 
 | # | In–out | Frame | Motion | Cursor / puppetry | Claim → proof |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 0:00–0:08 | `/?intro=1`: 1,350 ms intro overlay → it unmounts onto the landing hero (wordmark `Fiapact`, `El fiado que se paga solo.`, badge `PILOTO MVP · DEVNET · DATOS DE PRUEBA`) | 1,350 ms intro over the already-painted page (or a static card if unbuilt) | None on screen | — |
+| 1 | 0:00–0:08 | `/?intro=1`: 1,350 ms intro overlay → it unmounts onto the landing hero (wordmark `Fiapact`, `El fiado que se paga solo.`, badge `PILOTO MVP · DEVNET · PILOTO`) | 1,350 ms intro over the already-painted page (or a static card if unbuilt) | None on screen | — |
 | 2 | 0:08–0:16 | Full-bleed caption card | Numbers fade in, source line last | None | source line on screen |
 | 3 | 0:16–0:21 | L: `/` landing role cards | Slow scroll | None | — |
 | 4 | 0:21–0:33 | L: `/borrower/catalog` + order panel + custody popover | Total updates on quantity; popover open/close | Pick product, `+` to 40, open popover, close, `Solicitar este pedido` | footer disclosure: montos de prueba, proveedor ficticio |
@@ -121,10 +129,10 @@ from the screen or the source.
 | 7 | 0:56–1:07 | L: `/supplier` order card | Pill → `Enviado` | Tick `Confirmo que entrego …` → `Marcar enviado` | toast `Distribuidora Aurora marcó el pedido como enviado.` |
 | 8 | 1:07–1:27 | **HERO.** L: `/borrower/pact` on `¿Llegó tu pedido?`. R: trail | Pulse → packet → swap → `Liberado`; both windows move | Hold on `Confirma solo si revisaste la mercancía.` → `Llegó bien, es lo que pedí` → tick → submit. **No cursor movement during the 1.5 s hold** | `Pagado al proveedor` / `Liberado · pagado al proveedor`; Mode A adds the signature |
 | 9 | 1:27–1:38 | L: `/borrower/checkout`, QR tab | Scan line, then split | `Simular escaneo del cliente` → `Cobrar y abonar a mi Pact` | `este código no cobra nada de verdad.`; repayment toast |
-| 10 | 1:38–1:48 | L: same route, `Pago Móvil vía Coco` | Pill `En proceso (simulado)` → `Conciliado en el piloto` | CTA → receipt → `Marcar como conciliado en el piloto` | both pilot badges, `no se movieron bolívares reales` |
+| 10 | 1:38–1:48 | L: same route, `Pago Móvil vía Coco` | Pill `En proceso (piloto)` → `Conciliado en el piloto` | CTA → receipt → `Marcar como conciliado en el piloto` | both pilot badges, `no se movieron bolívares reales` |
 | 11 | 1:48–1:56 | L: `/borrower/daily-close` | None | Scroll checklist → `Cerrar el día` | `Hora de Caracas`, `Abona tu Pact` / `Se queda contigo` |
 | 12 | 1:56–2:07 | **LADDER.** L: `/borrower`, Carmen's tab, `Tu camino de niveles` | Optional 760 ms level-up micro-motion on the rung that changed | Scroll the rungs, stop on the counters, then `Cómo subes` | `(valor de diseño)` per rung · counters · `Niveles 4 y 5 · Tope por definir (TBD)` · pilot disclosure |
-| 13 | 2:07–2:26 | **WOW.** L: `/profile#verificar-nivel` | Report lands; simulator flips the chip red | Pan `Entradas que deciden el nivel` (two proof links visible) → `Verificar nivel directo en devnet` → 2 s `Simular cierre atrasado` → `NO COINCIDE` → `Restaurar estado real` | `COINCIDE · NIVEL VERIFICADO` + `DEVNET EN VIVO · DIRECTO DESDE TU NAVEGADOR`; `SIMULADO · SOLO EN TU NAVEGADOR · NO MODIFICA LA CADENA`; `Nota de transparencia` (DayClosed) in frame |
+| 13 | 2:07–2:26 | **WOW.** L: `/profile#verificar-nivel` | Report lands; simulator flips the chip red | Pan `Entradas que deciden el nivel` (two proof links visible) → `Verificar nivel directo en devnet` → 2 s `Simular cierre atrasado` → `NO COINCIDE` → `Restaurar estado real` | `COINCIDE · NIVEL VERIFICADO` + `DEVNET EN VIVO · DIRECTO DESDE TU NAVEGADOR`; `PILOTO · SOLO EN TU NAVEGADOR · NO MODIFICA LA CADENA`; `Nota de transparencia` (DayClosed) in frame |
 | 14 | 2:26–2:33 | L: `/borrower/restock` | Popover opens | `¿Por qué pidió esto?` → `Apagar reposición automática` → confirm | agent sentence + `Reposición automática apagada…` |
 | 15 | 2:33–2:40 | L: `/audit`, `Verificar en cadena` | Report lands | Pick the Pact → `Verificar` (or the event timeline if beat 13 used the verifier) | `COINCIDE` + `LAS DOS PRUEBAS PASAN` |
 | 16 | 2:40–2:51 | Full-bleed closing: wordmark, program id, repo URL | Fade only | None | program id `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` |
@@ -138,11 +146,11 @@ trusted.
 
 | Cut # | In–out | Source | Frame difference |
 | --- | --- | --- | --- |
-| 1 | 0:00–0:06 | 1 | Intro for the full 1,350 ms (or static); `datos de prueba` inside 6 s |
+| 1 | 0:00–0:06 | 1 | Intro for the full 1,350 ms (or static); `piloto` inside 6 s |
 | 2 | 0:06–0:13 | 2 | Same figures, same source line |
 | 3 | 0:13–0:24 | 4 | Popover + `Solicitar este pedido`; 40 pre-set, no `+` clicking |
 | 4 | 0:24–0:30 | 5 | Toast only, no dialog |
-| 5 | 0:30–0:47 | 6 | `Acceso demo (simulado)` in frame; funding + dock |
+| 5 | 0:30–0:47 | 6 | `Acceso demo (piloto)` in frame; funding + dock |
 | 6 | 0:47–0:54 | 7 | `Marcar enviado` |
 | 7 | 0:54–1:14 | 8 | Same hero, same 1.5 s hold. Not negotiable |
 | 8 | 1:14–1:25 | 9 | QR + split |
@@ -207,7 +215,7 @@ Frame top to bottom: `Análisis de perfil y nivel` + subtitle → `Entradas que 
 el nivel` (a row per factor: label, value, effect, proof link) → `Escala de topes en
 Config.level_limits` (six slots, active row highlighted) → `Verificar nivel directo
 en devnet` with the RPC field and the profile selector → verdict pills → source
-badge → `Simulador de reglas` → `Copiar comando curl (sin nuestra web)`.
+badge → `Pilotor de reglas` → `Copiar comando curl (sin nuestra web)`.
 
 Two frames matter for the cut:
 
@@ -215,12 +223,12 @@ Two frames matter for the cut:
    `DEVNET EN VIVO · DIRECTO DESDE TU NAVEGADOR`, with the `Nota de transparencia`
    about `DayClosed` visible.
 2. **The red one:** after `Simular cierre atrasado`, the chip flips to
-   `NO COINCIDE` under `SIMULADO · SOLO EN TU NAVEGADOR · NO MODIFICA LA CADENA`.
+   `NO COINCIDE` under `PILOTO · SOLO EN TU NAVEGADOR · NO MODIFICA LA CADENA`.
    **This frame is the reason a judge believes the green one.** If the cut has room
    for only one, it is still not enough — take 2 s from the pan.
 
 If the verifier runs on the labelled snapshot, the badge reads
-`SIMULADO · DATOS DE PRUEBA` and that is the frame that ships.
+`PILOTO` and that is the frame that ships.
 
 ---
 
@@ -232,6 +240,7 @@ If the verifier runs on the labelled snapshot, the badge reads
 | Beat / cut count | 16 | 12 |
 | Hero hold | 1.5 s | 1.5 s |
 | Intro budget | 1,350 ms (≤ 1.4 s) | 1,350 ms |
+| Label vocabulary | `Devnet` / `Piloto` only; never `Simulado` or `Datos de prueba` | same |
 | Catalog total | `US$80,00` (40 × US$2,00) | same |
 | Funding amount | `Fondear Pact por US$80,00` | same |
 | Ladder caps on screen | `US$100` / `US$250` / `US$500` / `4–5 TBD` | same |
@@ -247,15 +256,15 @@ Change any of these in one file only and the other is wrong. That is what §8 is
 
 | | Mode B (fixture) | Mode A (devnet live) |
 | --- | --- | --- |
-| Cluster badge | `LOCALNET` or `DEVNET` + `DATOS DE PRUEBA` + `fixture etiquetado` | `DEVNET` + `DATOS DE PRUEBA` |
+| Badges | banner `PILOTO MVP · LOCALNET`; contextual `Piloto` on every number and result | banner `PILOTO MVP · DEVNET`; contextual `Devnet` on anything read from the cluster, `Piloto` on everything else |
 | Toasts | no `Ver prueba` | `Ver prueba` → explorer signature |
 | Explorer | tabs stay off-frame; **never opened on camera** | pre-opened tabs are the proof shots |
 | `/audit` meta | `localhost @ …` | devnet RPC |
-| **Beat 13** | independent: browser-direct devnet, or `SIMULADO · DATOS DE PRUEBA` if it fell back | same — the verifier does not depend on `MODE` |
+| **Beat 13** | independent: browser-direct devnet, or `PILOTO` if it fell back | same — the verifier does not depend on `MODE` |
 
 The last row is the one people get wrong on camera. The verifier can be genuinely
 live while the rest of the app is fixture, and the video says exactly that: the
-verifier queries devnet from the browser, the surrounding screens are test data.
+verifier queries devnet from the browser, the surrounding screens are pilot data.
 Never let one green badge imply the whole app is live.
 
 Mode A opens only when the release lane has seeded devnet **and** a real signature
