@@ -75,6 +75,34 @@ survive a dead registry.
 independently of `evaluate.ts`. If the two ever disagree the dry run fails
 loudly, which is cheaper than a rejected transaction on stage.
 
+## The chain/RPC boundary (`src/chain/`)
+
+The engine never sees a cluster. Between it and the network there is one layer,
+added as the WU-4 preparation slice, and every ungrounded WU-3 assumption in it
+is an interface with an explicit `TODO(wu3)` and a default that **throws**:
+
+| Piece | What it owns | State |
+| --- | --- | --- |
+| `transport.ts` | `RpcTransport`: read one account, simulate once, submit once. Raw bytes only: no `Connection`, no `Keypair`, no `Transaction`. | interface + `UnwiredRpcTransport` |
+| `records.ts` | Wire records (`RestockPolicyRecord`, `InventoryRecord`, …) mirroring the committed structs, plus `ChainRecordDecoders`. | shapes fixed, decoders refuse |
+| `address-book.ts` | Every PDA seed, and `PolicySource` (which policies point at this delegate key). | refuses, naming the seed |
+| `reader.ts` | `RpcMarketReader implements MarketReader`: owner check, decode, then an explicit wire→domain mapping that throws on unknown enums and impossible numbers. | works over any transport + decoders |
+| `orders.ts` | `RpcOrderSimulator` and `RpcOrderSubmitter` over `AgentOrderEncoder`. One submission per call, no retry, `assertEscrowOnlyIntent` first. | works over any transport + encoder |
+| `cluster.ts` | `assertSupportedCluster`: localnet/devnet only, mainnet refused. | complete |
+
+Two consequences worth stating plainly:
+
+1. The engine is unchanged and still deterministic. `test/chain-adapter.test.ts`
+   drives the **same** fixture market through `RpcMarketReader` +
+   `RpcOrderSimulator` + `RpcOrderSubmitter` over a mock transport and asserts
+   the identical decisions (30 and 16 units), which is what makes this boundary
+   safe to swap for the real adapter later.
+2. Nothing here invents program knowledge. `agent_place_order`'s account order,
+   the borsh layouts and the PDA seeds stay behind `AgentOrderEncoder`,
+   `ChainRecordDecoders` and `AddressBook` until the program lane commits them;
+   calling an unwired one raises `EncoderNotWiredError`, `UndecodedLayoutError`
+   or `AddressBookNotWiredError` with the TODO attached.
+
 ## Plugging the SDK/program lane in later
 
 Implement the three ports against the real accounts and the Anchor client:

@@ -101,3 +101,9 @@ export {
   YUSMARY,
 } from "./fixtures.ts";
 export type { FixtureOptions } from "./fixtures.ts";
+
+// ---------------------------------------------------------------------------
+// Chain/RPC boundary (WU-4 preparation). Every ungrounded WU-3 assumption in
+// this block is an interface with an explicit TODO and a failing default.
+// ---------------------------------------------------------------------------
+export * from "./chain/index.ts";
