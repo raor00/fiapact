@@ -1436,12 +1436,27 @@ pub mod fiapact {
 
         // ---- Case B: terminal Repaid, scored exactly once --------------------
         if ctx.accounts.pact.state == PactState::Repaid && !ctx.accounts.pact.evaluated {
-            let eligible = !ctx.accounts.pact.has_late_close;
-            // A catalog Pact can only be credited once its order was released by
-            // the borrower's confirmation and no dispute was lost. That needs the
-            // PurchaseOrder account, which lands with WU-2: until then a catalog
-            // Pact fails closed (no level-up) instead of being credited blindly.
             let catalog = ctx.accounts.pact.purpose_kind == PurposeKind::CatalogOrder;
+            let has_late_close = ctx.accounts.pact.has_late_close;
+
+            // A catalog Pact earns its level-up only when the borrower itself
+            // confirmed the delivery of the linked order and did not lose a
+            // dispute (spec review §3.2 and §3.5). Any other catalog history,
+            // including a missing order account, fails closed: no credit is
+            // better than a credit the audit page cannot justify.
+            let catalog_credit = if catalog {
+                match (ctx.accounts.purchase_order.as_ref(), ctx.accounts.pact.order) {
+                    (Some(order), Some(linked)) if order.key() == linked => {
+                        order.state == OrderState::Released
+                            && order.released_by_confirmation
+                            && (order.dispute.opened_by == 0 || order.dispute.supplier_bps == 0)
+                    }
+                    _ => false,
+                }
+            } else {
+                true
+            };
+            let eligible = !has_late_close && catalog_credit;
 
             let previous_level = ctx.accounts.merchant_profile.level;
             {
@@ -1454,11 +1469,17 @@ pub mod fiapact {
                 .checked_add(1)
                 .ok_or(FiapactError::MathOverflow)?;
 
-            if eligible && !catalog {
+            if eligible {
                 profile.on_time_payments = profile
                     .on_time_payments
                     .checked_add(1)
                     .ok_or(FiapactError::MathOverflow)?;
+                if catalog {
+                    profile.confirmed_deliveries = profile
+                        .confirmed_deliveries
+                        .checked_add(1)
+                        .ok_or(FiapactError::MathOverflow)?;
+                }
                 if !profile.frozen && !profile.locked && profile.level < MAX_LEVEL {
                     profile.level = profile
                         .level
@@ -1473,12 +1494,16 @@ pub mod fiapact {
                         at: now,
                     });
                 }
-            } else if !eligible {
+            } else if has_late_close {
+                // A late close freezes the line. Case A may already have counted
+                // it and frozen it, and a second count would be a false record.
+                if !profile.frozen {
+                    profile.late_payments = profile
+                        .late_payments
+                        .checked_add(1)
+                        .ok_or(FiapactError::MathOverflow)?;
+                }
                 profile.frozen = true;
-                profile.late_payments = profile
-                    .late_payments
-                    .checked_add(1)
-                    .ok_or(FiapactError::MathOverflow)?;
             }
 
             emit!(PactEvaluated {
@@ -3073,6 +3098,11 @@ pub struct EvaluatePact<'info> {
     /// The open close to audit, when the caller has one.
     #[account(mut)]
     pub daily_close: Option<Account<'info, DailyClose>>,
+
+    /// The order of a catalog Pact, when the caller has one. A catalog Pact
+    /// without this account can never level up (spec review §3.2).
+    #[account(mut)]
+    pub purchase_order: Option<Account<'info, PurchaseOrder>>,
 }
 
 #[derive(Accounts)]
