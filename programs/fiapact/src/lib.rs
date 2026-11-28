@@ -124,6 +124,35 @@ pub mod fiapact {
         Ok(())
     }
 
+    /// Create the v5 `MarketConfig` PDA: the order windows, the global agent kill
+    /// switch and the per-order line cap (spec 003 §5.1 and §7, G11).
+    ///
+    /// Signers: `authority`, which must be `Config.authority`.
+    /// The windows are design values supplied by the caller; the program keeps no
+    /// money or time constant of its own.
+    pub fn initialize_market(
+        ctx: Context<InitializeMarket>,
+        ship_window_secs: i64,
+        confirm_window_secs: i64,
+        dispute_window_secs: i64,
+        max_order_lines: u8,
+    ) -> Result<()> {
+        require!(
+            max_order_lines >= 1 && max_order_lines <= MAX_ORDER_LINES,
+            FiapactError::TooManyOrderLines
+        );
+
+        let market = &mut ctx.accounts.market_config;
+        market.ship_window_secs = ship_window_secs;
+        market.confirm_window_secs = confirm_window_secs;
+        market.dispute_window_secs = dispute_window_secs;
+        market.agents_paused = false;
+        market.max_order_lines = max_order_lines;
+        market.bump = ctx.bumps.market_config;
+
+        Ok(())
+    }
+
     /// Issue the merchant KYB attestation: creates `MerchantProfile` and the
     /// portable `Score` in one instruction.
     ///
@@ -1212,6 +1241,30 @@ pub struct InitializePlatform<'info> {
         bump,
     )]
     pub config: Account<'info, Config>,
+
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct InitializeMarket<'info> {
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, Config>,
+
+    /// Only the platform authority creates the market config.
+    #[account(
+        mut,
+        constraint = authority.key() == config.authority @ FiapactError::UnauthorizedAuthority,
+    )]
+    pub authority: Signer<'info>,
+
+    #[account(
+        init,
+        payer = authority,
+        space = 8 + MarketConfig::INIT_SPACE,
+        seeds = [b"market-config"],
+        bump,
+    )]
+    pub market_config: Account<'info, MarketConfig>,
 
     pub system_program: Program<'info, System>,
 }

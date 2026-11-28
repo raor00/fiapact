@@ -60,6 +60,8 @@ pub enum PurposeKind {
     ClosedOrder,
     Invoice,
     Quote,
+    /// v5 (spec 003 §5.7, appended): the Pact funds one supplier catalog order.
+    CatalogOrder,
 }
 
 /// Settlement period of the rail-B close.
@@ -98,6 +100,9 @@ pub enum PactState {
     Frozen,
     /// Written off by an officer; the funder sees the loss.
     Defaulted,
+    /// v5 (spec 003 §5.7, appended): the supplier never shipped and the money
+    /// went back to the funder.
+    Cancelled,
 }
 
 /// Settlement state of one merchant business day (America/Caracas).
@@ -365,4 +370,138 @@ pub struct SaleReceipt {
     pub fee_amount: u64,
     pub recorded_at: i64,
     pub bump: u8,
+}
+
+// ---------------------------------------------------------------------------
+// v5 market enums (spec 003 §5, append-only; new types so no index moves)
+// ---------------------------------------------------------------------------
+
+/// Supplier category shown in the catalog.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum SupplierCategory {
+    Accessories,
+    Groceries,
+    Packaging,
+    Ingredients,
+    Tools,
+    Education,
+    Parts,
+    Other,
+}
+
+/// Supplier lifecycle. `Frozen` blocks new orders; `Offboarded` is terminal.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum SupplierStatus {
+    Active,
+    Frozen,
+    Offboarded,
+}
+
+/// Unit a listing is priced in.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum ListingUnit {
+    Unit,
+    Pack,
+    Kg,
+    Box,
+    Seat,
+    Hour,
+}
+
+/// Who opened the purchase order.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum OrderOrigin {
+    Borrower,
+    RestockAgent,
+}
+
+/// Purchase-order lifecycle (spec 003 §6).
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum OrderState {
+    Draft,
+    Escrowed,
+    Shipped,
+    Released,
+    Disputed,
+    Refunded,
+    Split,
+    Cancelled,
+}
+
+/// Reason a dispute was opened.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum DisputeReason {
+    NotAsDescribed,
+    Damaged,
+    NotDelivered,
+    WrongItem,
+    Other,
+}
+
+/// Where the restock agent's money comes from. `SalesReserve` is the MVP;
+/// `PactLine` is roadmap only (spec 003 §11.6).
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum RestockFunding {
+    SalesReserve,
+    PactLine,
+}
+
+/// Market-wide configuration, separate from the v3 `Config` on purpose
+/// (spec 003 §5.1: adding fields to the deployed `Config` would be a layout break).
+///
+/// Seeds: `["market-config"]`
+#[account]
+#[derive(InitSpace)]
+pub struct MarketConfig {
+    /// Time a supplier has to ship after escrow. Design value TBD; the demo uses
+    /// a short fixture window.
+    pub ship_window_secs: i64,
+    /// Time the borrower has to confirm or dispute after `mark_shipped`.
+    pub confirm_window_secs: i64,
+    /// Time after shipping in which a dispute may be opened.
+    pub dispute_window_secs: i64,
+    /// Global kill switch for every restock agent.
+    pub agents_paused: bool,
+    /// Maximum lines per purchase order; 4 in the MVP.
+    pub max_order_lines: u8,
+    pub bump: u8,
+}
+
+/// Maximum order lines the MVP accepts (spec 003 §5.1).
+pub const MAX_ORDER_LINES: u8 = 4;
+
+#[cfg(test)]
+mod enum_index_tests {
+    //! Enum indexes are append-only (spec 003 §5). These assertions are the guard:
+    //! if a variant is inserted instead of appended, this test fails.
+
+    use super::*;
+
+    #[test]
+    fn pact_state_indexes_are_stable() {
+        assert_eq!(PactState::Draft as u8, 0);
+        assert_eq!(PactState::Listed as u8, 1);
+        assert_eq!(PactState::Funded as u8, 2);
+        assert_eq!(PactState::SupplierPaid as u8, 3);
+        assert_eq!(PactState::Repaying as u8, 4);
+        assert_eq!(PactState::Repaid as u8, 5);
+        assert_eq!(PactState::Frozen as u8, 6);
+        assert_eq!(PactState::Defaulted as u8, 7);
+        assert_eq!(PactState::Cancelled as u8, 8);
+    }
+
+    #[test]
+    fn purpose_and_sale_enums_are_stable() {
+        assert_eq!(PurposeKind::ClosedOrder as u8, 0);
+        assert_eq!(PurposeKind::Invoice as u8, 1);
+        assert_eq!(PurposeKind::Quote as u8, 2);
+        assert_eq!(PurposeKind::CatalogOrder as u8, 3);
+        assert_eq!(SaleMethod::SolanaPay as u8, 0);
+        assert_eq!(SaleMethod::PagoMovil as u8, 1);
+        assert_eq!(SaleMethod::Cash as u8, 2);
+        assert_eq!(SaleMethod::BankTransfer as u8, 3);
+        assert_eq!(CloseState::Open as u8, 0);
+        assert_eq!(CloseState::Settled as u8, 1);
+        assert_eq!(CloseState::Overdue as u8, 2);
+    }
 }

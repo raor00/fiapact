@@ -123,6 +123,39 @@ const recordOffchainSaleIx = (args: {
   });
 };
 
+/** Fixture windows for the local demo (design values TBD; test data here). */
+const SHIP_WINDOW = 120n;
+const CONFIRM_WINDOW = 120n;
+const DISPUTE_WINDOW = 120n;
+const MAX_ORDER_LINES = 4;
+
+const marketConfigPda = () =>
+  PublicKey.findProgramAddressSync([Buffer.from("market-config")], PROGRAM_ID)[0];
+
+const initializeMarketIx = (
+  authority: PublicKey,
+  shipWindow: bigint,
+  confirmWindow: bigint,
+  disputeWindow: bigint,
+  maxOrderLines: number,
+) =>
+  new TransactionInstruction({
+    programId: PROGRAM_ID,
+    keys: [
+      { pubkey: sdk.configPda(PROGRAM_ID)[0], isSigner: false, isWritable: false },
+      { pubkey: authority, isSigner: true, isWritable: true },
+      { pubkey: marketConfigPda(), isSigner: false, isWritable: true },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.concat([
+      disc("initialize_market"),
+      i64le(shipWindow),
+      i64le(confirmWindow),
+      i64le(disputeWindow),
+      Buffer.from([maxOrderLines]),
+    ]),
+  });
+
 const initializePlatformIx = (
   authority: PublicKey,
   complianceAuthority: PublicKey,
@@ -416,6 +449,16 @@ const readProfileRaw = async (owner: PublicKey) => {
       ),
       governance,
     );
+    await send(
+      initializeMarketIx(
+        governance.publicKey,
+        SHIP_WINDOW,
+        CONFIRM_WINDOW,
+        DISPUTE_WINDOW,
+        MAX_ORDER_LINES,
+      ),
+      governance,
+    );
   });
 
   /** Register Carmen (fictional merchant) if she is not registered yet. */
@@ -578,6 +621,41 @@ const readProfileRaw = async (owner: PublicKey) => {
   // -------------------------------------------------------------------------
   // 2. attestations
   // -------------------------------------------------------------------------
+
+  it("initialize_market creates MarketConfig once, for the platform authority only", async () => {
+    const info = await connection.getAccountInfo(marketConfigPda(), "confirmed");
+    assert.isNotNull(info);
+    const d = info!.data.subarray(8);
+    const readI64 = (o: number) => Buffer.from(d.subarray(o, o + 8)).readBigInt64LE(0);
+    assert.equal(readI64(0), SHIP_WINDOW);
+    assert.equal(readI64(8), CONFIRM_WINDOW);
+    assert.equal(readI64(16), DISPUTE_WINDOW);
+    assert.isFalse(d[24] === 1, "agents start unpaused");
+    assert.equal(d[25], MAX_ORDER_LINES);
+
+    // A second initialization fails on the PDA.
+    await expectFailure(
+      send(
+        initializeMarketIx(governance.publicKey, 1n, 1n, 1n, MAX_ORDER_LINES),
+        governance,
+      ),
+      "already in use",
+    );
+  });
+
+  it("initialize_market is one-shot, whoever signs", async () => {
+    // The PDA exists, so the init constraint fires before the authority check:
+    // the observable rule is that the market config cannot be created twice.
+    // The line-cap and authority checks can only be observed on a fresh
+    // deployment, which this shared fixture is not; they stay documented.
+    await expectFailure(
+      send(
+        initializeMarketIx(compliance.publicKey, 1n, 1n, 1n, MAX_ORDER_LINES),
+        compliance,
+      ),
+      "already in use",
+    );
+  });
 
   it("register_merchant stores the profile, the score and the cap", async () => {
     const profile = await ensureMerchant();

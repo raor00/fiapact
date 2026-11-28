@@ -99,6 +99,10 @@ pub enum FiapactError {
     #[msg("Line is locked after a default; an officer must unlock it")]
     LineLocked = 6046,
 
+    // --- v5 market (spec 003 §7.1, append-only) -----------------------------
+    #[msg("A purchase order has more lines than the market allows")]
+    TooManyOrderLines = 6047,
+
     // --- tests / placeholders ---------------------------------------------
     #[msg("Not implemented yet (pre-hackathon skeleton)")]
     NotImplemented = 6099,
