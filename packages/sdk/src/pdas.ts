@@ -58,6 +58,55 @@ export const listingPda = (
   );
 };
 
+/**
+ * `PurchaseOrder`, seeds `["po", merchant, po_index]` (spec 003 §5.4).
+ *
+ * Committed with WU-2: `po_index` is `MerchantProfile.po_count`, a `u32`.
+ */
+export const purchaseOrderPda = (
+  programId: PublicKey,
+  merchant: PublicKey,
+  poIndex: number,
+) => {
+  const indexBuf = Buffer.alloc(4);
+  indexBuf.writeUInt32LE(poIndex);
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("po"), merchant.toBuffer(), indexBuf],
+    programId,
+  );
+};
+
+/** Order escrow vault token account, seeds `["order-vault", po]`. Committed. */
+export const orderVaultPda = (programId: PublicKey, purchaseOrder: PublicKey) =>
+  PublicKey.findProgramAddressSync(
+    [Buffer.from("order-vault"), purchaseOrder.toBuffer()],
+    programId,
+  );
+
+/** Order vault authority, seeds `["order-authority", po]`. Committed. */
+export const orderAuthorityPda = (
+  programId: PublicKey,
+  purchaseOrder: PublicKey,
+) =>
+  PublicKey.findProgramAddressSync(
+    [Buffer.from("order-authority"), purchaseOrder.toBuffer()],
+    programId,
+  );
+
+/**
+ * `InventoryPosition`, seeds `["inventory", merchant, listing]`. Committed: created
+ * on the first `confirm_delivery` with `init_if_needed`.
+ */
+export const inventoryPositionPda = (
+  programId: PublicKey,
+  merchant: PublicKey,
+  listing: PublicKey,
+) =>
+  PublicKey.findProgramAddressSync(
+    [Buffer.from("inventory"), merchant.toBuffer(), listing.toBuffer()],
+    programId,
+  );
+
 export const merchantProfilePda = (programId: PublicKey, merchant: PublicKey) =>
   PublicKey.findProgramAddressSync(
     [Buffer.from("merchant"), merchant.toBuffer()],

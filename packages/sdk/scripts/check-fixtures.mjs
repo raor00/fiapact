@@ -267,17 +267,27 @@ function writeField(type, index) {
   }
 
   if (type.defined) {
-    const table = ENUM_TABLES[type.defined.name] ?? MARKET_ENUM_TABLES[type.defined.name];
-    if (!table) {
-      throw new Error(
-        `fixture writer has no enum table for "${type.defined.name}"; if this is a new struct field the codec needs it`,
-      );
+    const table =
+      ENUM_TABLES[type.defined.name] ?? MARKET_ENUM_TABLES[type.defined.name];
+    if (table) {
+      const variant = idlVariantIndex(type.defined.name, table);
+      return {
+        bytes: new Uint8Array([variant]),
+        value: table[variant],
+      };
     }
-    const variant = idlVariantIndex(type.defined.name, table);
-    return {
-      bytes: new Uint8Array([variant]),
-      value: table[variant],
-    };
+    // A nested committed struct, e.g. `PurchaseOrder.dispute: DisputeRecord`. Its
+    // fields are in the IDL, so it is written like any other struct.
+    const nested = idl.types.find((entry) => entry.name === type.defined.name);
+    if (nested && nested.type.kind === "struct") {
+      return writeField(nested.type.fields.map((field) => ({
+        name: field.name,
+        type: field.type,
+      })), index);
+    }
+    throw new Error(
+      `fixture writer has no enum table or struct layout for "${type.defined.name}"; the codec needs it`,
+    );
   }
 
   throw new Error(`fixture writer does not know the type ${JSON.stringify(type)}`);
@@ -564,13 +574,6 @@ if (uncoveredEnums.length > 0) {
 const bytes32 = { array: ["u8", 32] };
 const bytes16 = { array: ["u8", 16] };
 
-const ORDER_LINE = [
-  { name: "listing", type: "pubkey" },
-  { name: "listing_version", type: "u32" },
-  { name: "qty", type: "u32" },
-  { name: "unit_price", type: "u64" },
-];
-
 const POLICY_LINE = [
   { name: "listing", type: "pubkey" },
   { name: "reorder_point", type: "u32" },
@@ -640,17 +643,20 @@ const MARKET_ACCOUNTS = {
   },
   PurchaseOrder: {
     decoder: market.decodePurchaseOrder,
+    // Committed single-line layout (spec review §3.5): no `[OrderLine; 4]` array.
     fields: [
-      { name: "borrower", type: "pubkey" },
+      { name: "merchant", type: "pubkey" },
       { name: "supplier", type: "pubkey" },
       { name: "supplier_settlement", type: "pubkey" },
       { name: "pact", type: { option: "pubkey" } },
       { name: "origin", type: { defined: { name: "OrderOrigin" } } },
       { name: "source_vault", type: "pubkey" },
-      { name: "lines", type: { array: [ORDER_LINE, 4] } },
-      { name: "line_count", type: "u8" },
-      { name: "total", type: "u64" },
+      { name: "listing", type: "pubkey" },
+      { name: "listing_version", type: "u32" },
+      { name: "qty", type: "u32" },
+      { name: "unit_price", type: "u64" },
       { name: "lines_hash", type: bytes32 },
+      { name: "total", type: "u64" },
       { name: "state", type: { defined: { name: "OrderState" } } },
       { name: "created_at", type: "i64" },
       { name: "escrowed_at", type: "i64" },
@@ -660,9 +666,11 @@ const MARKET_ACCOUNTS = {
       { name: "confirm_by", type: "i64" },
       { name: "shipment_hash", type: bytes32 },
       { name: "evidence_hash", type: bytes32 },
-      { name: "dispute", type: DISPUTE_RECORD },
       { name: "released_amount", type: "u64" },
       { name: "refunded_amount", type: "u64" },
+      { name: "released_by_confirmation", type: "bool" },
+      { name: "po_index", type: "u32" },
+      { name: "dispute", type: DISPUTE_RECORD },
       { name: "bump", type: "u8" },
       { name: "vault_bump", type: "u8" },
     ],
@@ -674,6 +682,7 @@ const MARKET_ACCOUNTS = {
       { name: "listing", type: "pubkey" },
       { name: "on_hand", type: "u32" },
       { name: "sold_since_restock", type: "u32" },
+      { name: "sold_verified_since_restock", type: "u32" },
       { name: "sold_verified", type: "u64" },
       { name: "sold_declared", type: "u64" },
       { name: "delivered_total", type: "u64" },
@@ -985,6 +994,63 @@ if (args) {
     );
   }
 
+  // create_order: qty u32
+  const orderQty = args.encodeCreateOrderArgs(40);
+  check("create_order length", orderQty.length === 4, `expected 4 bytes, got ${orderQty.length}`);
+  check(
+    "create_order qty offset",
+    orderQty.length === 4 && new DataView(orderQty.buffer, orderQty.byteOffset).getUint32(0, true) === 40,
+    "qty is not the leading u32",
+  );
+
+  // mark_shipped: shipment_hash [u8;32]
+  check(
+    "mark_shipped length",
+    args.encodeMarkShippedArgs(new Uint8Array(32).fill(1)).length === 32,
+    "shipment_hash must be exactly 32 bytes",
+  );
+
+  // open_dispute: reason u8 | evidence_hash [u8;32]
+  const dispute = args.encodeOpenDisputeArgs({
+    reasonIndex: args.DISPUTE_REASON_INDEX.notDelivered,
+    evidenceHash: new Uint8Array(32).fill(2),
+  });
+  check("open_dispute length", dispute.length === 33, `expected 33 bytes, got ${dispute.length}`);
+  check(
+    "open_dispute reason offset",
+    dispute.length === 33 && dispute[0] === args.DISPUTE_REASON_INDEX.notDelivered,
+    `offset 0: ${dispute[0]}`,
+  );
+
+  // resolve_dispute: supplier_bps u16 | resolution_hash [u8;32]
+  const award = args.encodeResolveDisputeArgs({
+    supplierBps: 10_000,
+    resolutionHash: new Uint8Array(32).fill(3),
+  });
+  check("resolve_dispute length", award.length === 34, `expected 34 bytes, got ${award.length}`);
+  check(
+    "resolve_dispute bps offset",
+    award.length === 34 &&
+      new DataView(award.buffer, award.byteOffset).getUint16(0, true) === 10_000,
+    "supplier_bps is not the leading u16",
+  );
+  for (const bad of [1, 9999]) {
+    let threw = false;
+    try {
+      args.encodeResolveDisputeArgs({
+        supplierBps: bad,
+        resolutionHash: new Uint8Array(32),
+      });
+    } catch {
+      threw = true;
+    }
+    check(
+      `resolve_dispute rejects supplierBps=${bad}`,
+      threw,
+      "the program accepts only all-or-nothing awards",
+    );
+  }
+
   // freeze_line: action u8 | reason_code u8
   const freeze = args.encodeFreezeLineArgs(
     args.FREEZE_ACTION_INDEX.release,
@@ -1070,7 +1136,7 @@ if (args) {
   } else {
     pass(
       "instruction payloads match lib.rs",
-      "9 payloads, 27 offsets (v4 args + the committed market instructions)",
+      "14 payloads, 34 offsets (v4 args + the committed market and order instructions)",
     );
   }
 }
@@ -1194,6 +1260,38 @@ if (instructionsModule && lib.committed) {
     })],
     ["EvaluatePact", (m) => m.evaluatePact(ctx, {
       caller: key(1), merchant: key(2), pact: key(3), dailyClose: key(4),
+      purchaseOrder: key(5),
+    })],
+    ["CreateOrder", (m) => m.createOrder(ctx, {
+      merchant: key(1), poIndex: 0, pact: key(2), supplierOwner: key(3),
+      listing: key(4), qty: 40, usdcMint: key(5),
+    })],
+    ["EscrowOrder", (m) => m.escrowOrder(ctx, {
+      merchant: key(1), pact: key(2), purchaseOrder: key(3), listing: key(4),
+      usdcMint: key(5),
+    })],
+    ["MarkShipped", (m) => m.markShipped(ctx, {
+      supplierOwner: key(1), purchaseOrder: key(2), shipmentHash: bytes(3),
+    })],
+    ["ConfirmDelivery", (m) => m.confirmDelivery(ctx, {
+      merchant: key(1), purchaseOrder: key(2), pact: key(3), supplierOwner: key(4),
+      supplierSettlement: key(5), listing: key(6), evidenceHash: bytes(7),
+      usdcMint: key(8),
+    })],
+    ["OpenDispute", (m) => m.openDispute(ctx, {
+      merchant: key(1), purchaseOrder: key(2), supplierOwner: key(3),
+      reason: "notDelivered", evidenceHash: bytes(4),
+    })],
+    ["ResolveDispute", (m) => m.resolveDispute(ctx, {
+      authority: key(1), purchaseOrder: key(2), merchant: key(3), supplierOwner: key(4),
+      listing: key(5), pact: key(6), supplierSettlement: key(7), funder: key(8),
+      funderAta: key(9), supplierBps: 10_000, resolutionHash: bytes(10),
+      usdcMint: key(11),
+    })],
+    ["ExpireOrder", (m) => m.expireOrder(ctx, {
+      caller: key(1), purchaseOrder: key(2), merchant: key(3), listing: key(4),
+      supplierOwner: key(5), pact: key(6), supplierSettlement: key(7),
+      funder: key(8), funderAta: key(9), usdcMint: key(10),
     })],
     ["CreateListing", (m) => m.createListing(ctx, {
       supplierOwner: key(1), listingIndex: 0, skuCode: new Uint8Array(16).fill(7),

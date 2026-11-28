@@ -1,9 +1,10 @@
 /**
  * Fiapact SDK — v5 market PDA derivation (spec 003).
  *
- * `marketConfigPda` and `supplierProfilePda` are grounded: their seeds are committed
- * in `lib.rs` (re-exported here from `pdas.ts` / implemented below). The rest are
- * PROVISIONAL, taken from the seed tables in
+ * Every seed below the re-exports is grounded: `market-config`, `supplier`,
+ * `listing`, `po`, `order-vault`, `order-authority` and `inventory` are all
+ * committed in `lib.rs` and owned by `pdas.ts`. What remains are the PROVISIONAL
+ * restock-agent seeds, taken from the tables in
  * `specs/003-supplier-marketplace-escrow-agent.md` §5 before the Rust
  * `#[account(seeds = ...)]` definitions exist. When the core lane lands one, this
  * file must match it byte for byte: a seed mismatch is a silent, expensive bug,
@@ -37,55 +38,13 @@ export { supplierProfilePda } from "./pdas";
  * Grounded and therefore owned by `pdas.ts`; re-exported here so the market surface
  * stays importable from one module.
  */
-export { listingPda } from "./pdas";
-
-/**
- * `PurchaseOrder`, seeds `["po", borrower, po_index]` (spec 003 §5.4).
- * PROVISIONAL: `po_index` is the borrower's `po_count`, a `u32`.
- */
-export const purchaseOrderPda = (
-  programId: PublicKey,
-  borrower: PublicKey,
-  poIndex: number,
-) => {
-  const indexBuf = Buffer.alloc(4);
-  indexBuf.writeUInt32LE(poIndex);
-  return PublicKey.findProgramAddressSync(
-    [Buffer.from("po"), borrower.toBuffer(), indexBuf],
-    programId,
-  );
-};
-
-/** Order escrow vault token account, seeds `["order-vault", po]`. PROVISIONAL. */
-export const orderVaultPda = (programId: PublicKey, purchaseOrder: PublicKey) =>
-  PublicKey.findProgramAddressSync(
-    [Buffer.from("order-vault"), purchaseOrder.toBuffer()],
-    programId,
-  );
-
-/** Order vault authority, seeds `["order-authority", po]`. PROVISIONAL. */
-export const orderAuthorityPda = (
-  programId: PublicKey,
-  purchaseOrder: PublicKey,
-) =>
-  PublicKey.findProgramAddressSync(
-    [Buffer.from("order-authority"), purchaseOrder.toBuffer()],
-    programId,
-  );
-
-/**
- * `InventoryPosition`, seeds `["inventory", borrower, listing]` (spec 003 §5.5).
- * PROVISIONAL.
- */
-export const inventoryPositionPda = (
-  programId: PublicKey,
-  borrower: PublicKey,
-  listing: PublicKey,
-) =>
-  PublicKey.findProgramAddressSync(
-    [Buffer.from("inventory"), borrower.toBuffer(), listing.toBuffer()],
-    programId,
-  );
+export {
+  inventoryPositionPda,
+  listingPda,
+  orderAuthorityPda,
+  orderVaultPda,
+  purchaseOrderPda,
+} from "./pdas";
 
 /** `RestockPolicy`, seeds `["restock-policy", borrower]`. PROVISIONAL. */
 export const restockPolicyPda = (programId: PublicKey, borrower: PublicKey) =>

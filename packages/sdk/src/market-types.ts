@@ -28,55 +28,26 @@ import type { PubkeyString } from "./types";
 
 // Supplier enums and the order-lines cap are grounded (G12), so they live in
 // `types.ts` and are re-exported here for the market surface.
+// Committed market enums live in `types.ts` (the leaf module) and are re-exported
+// here so the market surface stays importable from one place.
 import type {
+  DisputeReason,
+  DisputeResolution,
   ListingUnit,
+  OrderOrigin,
+  OrderState,
   SupplierCategory,
   SupplierStatus,
 } from "./types";
 export type {
+  DisputeReason,
+  DisputeResolution,
   ListingUnit,
+  OrderOrigin,
+  OrderState,
   SupplierCategory,
   SupplierStatus,
 } from "./types";
-
-/** state::OrderOrigin (spec 003 §5.4). Append-only. */
-export type OrderOrigin = "borrower" | "restockAgent";
-
-/** state::OrderState (spec 003 §6). Append-only. */
-export type OrderState =
-  | "draft"
-  | "escrowed"
-  | "shipped"
-  | "released"
-  | "disputed"
-  | "refunded"
-  | "split"
-  | "cancelled";
-
-/**
- * state::DisputeReason (spec 003 §8). Append-only.
- *
- * PROVISIONAL: the spec lists the variant names but no struct, so the order is
- * the order the spec lists them in and must be confirmed by the core lane.
- */
-export type DisputeReason =
-  | "notReceived"
-  | "wrongItem"
-  | "shortQuantity"
-  | "damaged"
-  | "notAsDescribed"
-  | "supplierClaimsDelivered"
-  | "other";
-
-/**
- * state::DisputeResolution (spec 003 §8).
- *
- * PROVISIONAL AND UNRESOLVED: the spec only defines the outcomes through
- * `supplier_bps` (10000 supplier, 0 borrower, 1..9999 split) and never enumerates
- * this enum's variants. Values below are a local stand-in until the core lane
- * writes `state.rs`; do not treat them as an on-chain contract.
- */
-export type DisputeResolution = "none" | "supplierFavor" | "borrowerFavor" | "split";
 
 /** state::RestockFunding (spec 003 §5.6 / §11.6). Append-only. */
 export type RestockFunding = "salesReserve" | "pactLine";
@@ -150,43 +121,51 @@ export interface ListingAccount {
   bump: number;
 }
 
-/** One line of a purchase order (spec 003 §5.4). PROVISIONAL. */
-export interface OrderLine {
-  listing: PubkeyString;
-  listingVersion: number;
-  qty: number;
-  unitPrice: bigint;
-}
-
-/** Dispute record embedded in a purchase order (spec 003 §5.4). PROVISIONAL. */
+/**
+ * Dispute record embedded in a purchase order (spec 003 §5.4). Committed with WU-2.
+ *
+ * `openedBy` is 0 (none) or 1 (borrower): supplier-opened disputes were cut, so the
+ * only opener is the borrower. `supplierBps` is all-or-nothing: 0 refunds the funder,
+ * 10000 releases to the supplier.
+ */
 export interface DisputeRecord {
-  /** 0 = none, 1 = borrower, 2 = supplier. */
   openedBy: number;
   reason: DisputeReason;
   evidenceHash: Uint8Array;
   openedAt: number;
   resolution: DisputeResolution;
   supplierBps: number;
+  /** Officer that resolved it; all zeroes while the dispute is open. */
   resolver: PubkeyString;
   resolutionHash: Uint8Array;
 }
 
-/** Mirrors state::PurchaseOrder (spec 003 §5.4). PROVISIONAL. */
+/**
+ * Mirrors state::PurchaseOrder. Committed with WU-2, **single line** by design
+ * (spec 003 §3.5 cut the four-line version): one order is one listing, one quantity.
+ *
+ * Seeds `["po", merchant, po_index]`, where `po_index` is the borrower's
+ * `MerchantProfile.po_count`. The order vault is `["order-vault", po]`, owned by
+ * `["order-authority", po]`.
+ */
 export interface PurchaseOrderAccount {
-  borrower: PubkeyString;
+  merchant: PubkeyString;
   supplier: PubkeyString;
+  /** Copied from `SupplierProfile.settlement` at creation: the only release target. */
   supplierSettlement: PubkeyString;
-  /** `Some` for a catalog Pact, `null` for an agent order. */
+  /** `Some` for a catalog Pact, `null` for a restock-agent order. */
   pact: PubkeyString | null;
   origin: OrderOrigin;
-  /** Pact vault or restock reserve; the only refund destination. */
+  /** Pact vault or the restock reserve: the only refund destination. */
   sourceVault: PubkeyString;
-  /** Fixed-size array on chain; read `lineCount` entries. */
-  lines: OrderLine[];
-  lineCount: number;
-  total: bigint;
-  /** Equals `Pact.purposeHash` for a catalog Pact. */
+  listing: PubkeyString;
+  /** The listing version this order was priced at. */
+  listingVersion: number;
+  qty: number;
+  unitPrice: bigint;
+  /** Equals `Pact.invoiceHash` for a catalog Pact. */
   linesHash: Uint8Array;
+  total: bigint;
   state: OrderState;
   createdAt: number;
   escrowedAt: number;
@@ -198,22 +177,32 @@ export interface PurchaseOrderAccount {
   shipmentHash: Uint8Array;
   /** All zeroes when the borrower did not send one. */
   evidenceHash: Uint8Array;
-  dispute: DisputeRecord;
   releasedAmount: bigint;
   refundedAmount: bigint;
+  /** True only when the borrower itself confirmed delivery (spec review §3.5). */
+  releasedByConfirmation: boolean;
+  /** The `["po", merchant, po_index]` seed value. */
+  poIndex: number;
+  dispute: DisputeRecord;
   bump: number;
   vaultBump: number;
 }
 
-/** Mirrors state::InventoryPosition (spec 003 §5.5). PROVISIONAL. */
+/**
+ * Mirrors state::InventoryPosition. Committed with WU-2.
+ *
+ * Seeds `["inventory", merchant, listing]`, created on first confirmation.
+ */
 export interface InventoryPositionAccount {
   borrower: PubkeyString;
   listing: PubkeyString;
+  /** `+qty` on confirmation, `-qty` on a tagged SKU sale. */
   onHand: number;
   soldSinceRestock: number;
+  soldVerifiedSinceRestock: number;
   /** Lifetime units sold through rail A (QR / Solana Pay receipt). */
   soldVerified: bigint;
-  /** Lifetime units declared through rail B (Pago Movil / cash). */
+  /** Lifetime units declared through rail B (Pago Movil / cash / transfer). */
   soldDeclared: bigint;
   deliveredTotal: bigint;
   /** Sales recorded beyond what was delivered: a red flag on the audit page. */
@@ -265,5 +254,9 @@ export interface RestockPolicyAccount {
  */
 export { MAX_ORDER_LINES } from "./types";
 
-/** Max policy lines per restock policy (spec 003 §5.6). */
+/**
+ * Max policy lines per restock policy (spec 003 §5.6).
+ *
+ * PROVISIONAL: the restock slice is not committed yet.
+ */
 export const MAX_POLICY_LINES = 4;

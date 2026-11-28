@@ -59,9 +59,9 @@ honest:
   `INSTRUCTION_NAMES`. `check:discriminators` fails if one of them appears in
   `lib.rs`, so a landing handler cannot be forgotten in the provisional map.
 - `check:fixtures` validates every market decoder twice: against the IDL for the
-  committed structs (`MarketConfig`, `SupplierProfile`) and against a spec-derived
-  descriptor, including both `Option` branches and the full account length, for the
-  ones still in design. A pending builder whose `#[derive(Accounts)]` struct is
+  committed structs (`MarketConfig`, `SupplierProfile`, `Listing`, `PurchaseOrder`,
+  `InventoryPosition`) and against a spec-derived descriptor, including both `Option`
+  branches and the full account length, for the one still in design. A pending builder whose `#[derive(Accounts)]` struct is
   already committed is audited too, so a struct cannot land ahead of its function
   and drift unnoticed.
 - every provisional module says so in its header, and every field whose type or
@@ -72,6 +72,25 @@ honest:
 
 Before anyone signs a provisional builder against a deployed program, re-read its
 account list next to the matching `#[derive(Accounts)]` struct.
+
+## The order money path
+
+The seven WU-2 instructions are the only place the SDK builds transactions that move
+user money. Their account order and flags come from the IDL, cross-checked with the
+`#[derive(Accounts)]` structs, and each builder's doc comment states what moves:
+
+| Builder | Money |
+| --- | --- |
+| `createOrder` | none: reserves listing quantity and opens the order |
+| `escrowOrder` | Pact vault → order vault, `total` |
+| `markShipped` | none: records the shipment hash and the confirm deadline |
+| `confirmDelivery` | order vault → supplier settlement, all of it |
+| `openDispute` | none: records reason and evidence, stops the clock |
+| `resolveDispute` | all-or-nothing: `10000` releases to the supplier, `0` refunds through the Pact vault to the funder |
+| `expireOrder` | the windows decide: past `ship_by` refunds, past `confirm_by` releases |
+
+`resolveDispute` refuses any `supplierBps` other than `0` or `10000` before it builds
+the instruction, because the program rejects everything in between.
 
 ## Event decoding
 

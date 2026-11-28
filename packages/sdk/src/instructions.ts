@@ -33,9 +33,16 @@ import type { AccountMeta } from "@solana/web3.js";
 import {
   encodeConfirmTermsArgs,
   encodeCreatePactArgs,
+  encodeConfirmDeliveryArgs,
+  encodeCreateOrderArgs,
   encodeDailyCloseArgs,
+  encodeEscrowOrderArgs,
   encodeEvaluatePactArgs,
+  encodeExpireOrderArgs,
   encodeFreezeLineArgs,
+  encodeMarkShippedArgs,
+  encodeOpenDisputeArgs,
+  encodeResolveDisputeArgs,
   encodeFundPactArgs,
   encodeInitializeMarketArgs,
   encodeInitializePlatformArgs,
@@ -48,6 +55,7 @@ import {
   encodeSetSupplierStatusArgs,
   BORROWER_KIND_INDEX,
   CLOSE_PERIOD_INDEX,
+  DISPUTE_REASON_INDEX,
   FREEZE_ACTION_INDEX,
   GRADE_INDEX,
   INCOME_SOURCE_INDEX,
@@ -65,12 +73,16 @@ import {
   configPda,
   dailyClosePda,
   funderProfilePda,
+  inventoryPositionPda,
+  listingPda,
   marketConfigPda,
   merchantProfilePda,
+  orderAuthorityPda,
+  orderVaultPda,
   pactEscrowPda,
   pactPda,
   pactVaultPda,
-  listingPda,
+  purchaseOrderPda,
   saleReceiptPda,
   supplierProfilePda,
   vaultAuthorityPda,
@@ -80,6 +92,7 @@ import { concatBytes } from "./borsh";
 import type {
   BorrowerKind,
   ClosePeriod,
+  DisputeReason,
   FreezeAction,
   Grade,
   IncomeSource,
@@ -114,6 +127,13 @@ export const INSTRUCTION_NAMES = {
   recordOffchainSale: "record_offchain_sale",
   dailyClose: "daily_close",
   evaluatePact: "evaluate_pact",
+  createOrder: "create_order",
+  escrowOrder: "escrow_order",
+  markShipped: "mark_shipped",
+  confirmDelivery: "confirm_delivery",
+  openDispute: "open_dispute",
+  resolveDispute: "resolve_dispute",
+  expireOrder: "expire_order",
   freezeLine: "freeze_line",
 } as const;
 
@@ -833,15 +853,20 @@ export interface EvaluatePactOptions {
    * scores a terminal Pact.
    */
   dailyClose?: PublicKey;
+  /**
+   * The order of a catalog Pact, when the caller has one. Without it a catalog Pact
+   * can never level up: the program fails closed (spec review §3.2).
+   */
+  purchaseOrder?: PublicKey;
 }
 
 /**
  * evaluate_pact — WU-1c, deterministic and idempotent.
  *
  * Account order from `EvaluatePact` in `lib.rs`: config, merchant_profile, pact,
- * optional daily_close. No signers: the caller only pays the fee, and the outcome
- * depends on chain state alone. The optional account uses Anchor's convention, so
- * an absent `dailyClose` is passed as the program id.
+ * optional daily_close, optional purchase_order. No signers: the caller only pays
+ * the fee, and the outcome depends on chain state alone. Optional accounts use
+ * Anchor's convention, so an absent one is passed as the program id.
  */
 export function evaluatePact(
   ctx: ProgramContext,
@@ -850,6 +875,7 @@ export function evaluatePact(
   const [config] = configPda(ctx.programId);
   const [merchantProfile] = merchantProfilePda(ctx.programId, options.merchant);
   const optionalDailyClose = options.dailyClose ?? ctx.programId;
+  const optionalOrder = options.purchaseOrder ?? ctx.programId;
   return build(
     ctx,
     INSTRUCTION_NAMES.evaluatePact,
@@ -859,6 +885,7 @@ export function evaluatePact(
       meta(merchantProfile, false, true),
       meta(options.pact, false, true),
       meta(optionalDailyClose, false, Boolean(options.dailyClose)),
+      meta(optionalOrder, false, Boolean(options.purchaseOrder)),
     ],
   );
 }
@@ -898,6 +925,394 @@ export function freezeLine(
       meta(options.authority, true, false),
       meta(merchantProfile, false, true),
       meta(optionalPact, false, Boolean(options.pact)),
+    ],
+  );
+}
+
+// ---------------------------------------------------------------------------
+// v5 catalog order instructions (WU-2). Account order and flags are the IDL's,
+// cross-checked with the `#[derive(Accounts)]` structs in `lib.rs`.
+//
+// Money path, for the reviewer:
+//   create_order     reserves listing qty, moves nothing
+//   escrow_order     pact_vault -> order_vault, `total`
+//   mark_shipped     records a hash and the confirm deadline, moves nothing
+//   confirm_delivery order_vault -> supplier_settlement, all of it
+//   open_dispute     records the reason and evidence, moves nothing, stops the clock
+//   resolve_dispute  order_vault -> supplier settlement (10000) or -> source vault
+//                    and the Pact vault (0), all-or-nothing
+//   expire_order     same two destinations, decided by the ship/confirm windows
+// ---------------------------------------------------------------------------
+
+export interface CreateOrderOptions {
+  /** `MerchantProfile.owner`: the borrower signs and pays. */
+  merchant: PublicKey;
+  /** `MerchantProfile.po_count`, which is also the `["po", merchant, index]` seed. */
+  poIndex: number;
+  /** The Draft catalog Pact this order is linked to. */
+  pact: PublicKey;
+  supplierOwner: PublicKey;
+  listing: PublicKey;
+  /** Units ordered; the program prices them from the listing version it stores. */
+  qty: number;
+  usdcMint: PublicKey;
+}
+
+/** create_order — opens the single-line order and reserves listing quantity. */
+export function createOrder(
+  ctx: ProgramContext,
+  options: CreateOrderOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [marketConfig] = marketConfigPda(ctx.programId);
+  const [merchantProfile] = merchantProfilePda(ctx.programId, options.merchant);
+  const [supplierProfile] = supplierProfilePda(
+    ctx.programId,
+    options.supplierOwner,
+  );
+  const [purchaseOrder] = purchaseOrderPda(
+    ctx.programId,
+    options.merchant,
+    options.poIndex,
+  );
+  const [orderVault] = orderVaultPda(ctx.programId, purchaseOrder);
+  const [orderAuthority] = orderAuthorityPda(ctx.programId, purchaseOrder);
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.createOrder,
+    encodeCreateOrderArgs(options.qty),
+    [
+      meta(options.merchant, true, true),
+      meta(config, false, false),
+      meta(marketConfig, false, false),
+      meta(merchantProfile, false, true),
+      meta(options.pact, false, true),
+      meta(supplierProfile, false, false),
+      meta(options.listing, false, true),
+      meta(purchaseOrder, false, true),
+      meta(orderVault, false, true),
+      meta(orderAuthority, false, false),
+      meta(options.usdcMint, false, false),
+      tokenProgram(),
+      systemProgram(),
+    ],
+  );
+}
+
+export interface EscrowOrderOptions {
+  /** The Pact merchant; signs and pays. */
+  merchant: PublicKey;
+  pact: PublicKey;
+  purchaseOrder: PublicKey;
+  listing: PublicKey;
+  usdcMint: PublicKey;
+}
+
+/** escrow_order — moves `PurchaseOrder.total` from the Pact vault into the order vault. */
+export function escrowOrder(
+  ctx: ProgramContext,
+  options: EscrowOrderOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [marketConfig] = marketConfigPda(ctx.programId);
+  const [pactVault] = pactVaultPda(ctx.programId, options.pact);
+  const [pactVaultAuthority] = vaultAuthorityPda(ctx.programId, options.pact);
+  const [orderVault] = orderVaultPda(ctx.programId, options.purchaseOrder);
+  const [orderAuthority] = orderAuthorityPda(
+    ctx.programId,
+    options.purchaseOrder,
+  );
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.escrowOrder,
+    encodeEscrowOrderArgs(),
+    [
+      meta(options.merchant, true, true),
+      meta(config, false, false),
+      meta(marketConfig, false, false),
+      meta(options.pact, false, true),
+      meta(options.purchaseOrder, false, true),
+      meta(options.listing, false, false),
+      meta(pactVault, false, true),
+      meta(pactVaultAuthority, false, false),
+      meta(orderVault, false, true),
+      meta(orderAuthority, false, false),
+      meta(options.usdcMint, false, false),
+      tokenProgram(),
+    ],
+  );
+}
+
+export interface MarkShippedOptions {
+  /** `SupplierProfile.owner`: only the supplier may ship. */
+  supplierOwner: PublicKey;
+  purchaseOrder: PublicKey;
+  /** Hash of the shipment evidence; the only proof that reaches the chain. */
+  shipmentHash: Uint8Array;
+}
+
+/** mark_shipped — starts the confirm window. Moves no tokens. */
+export function markShipped(
+  ctx: ProgramContext,
+  options: MarkShippedOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [marketConfig] = marketConfigPda(ctx.programId);
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.markShipped,
+    encodeMarkShippedArgs(options.shipmentHash),
+    [
+      meta(config, false, false),
+      meta(marketConfig, false, false),
+      meta(options.supplierOwner, true, false),
+      meta(options.purchaseOrder, false, true),
+    ],
+  );
+}
+
+export interface ConfirmDeliveryOptions {
+  /** The order borrower: the only account that may confirm. */
+  merchant: PublicKey;
+  purchaseOrder: PublicKey;
+  pact: PublicKey;
+  supplierOwner: PublicKey;
+  /** `SupplierProfile.settlement`: the only release destination. */
+  supplierSettlement: PublicKey;
+  listing: PublicKey;
+  evidenceHash: Uint8Array;
+  usdcMint: PublicKey;
+}
+
+/**
+ * confirm_delivery — releases the whole order vault to the supplier settlement and
+ * marks the order released by confirmation, which is what lets a catalog Pact level up.
+ */
+export function confirmDelivery(
+  ctx: ProgramContext,
+  options: ConfirmDeliveryOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [pactEscrow] = pactEscrowPda(ctx.programId, options.pact);
+  const [orderVault] = orderVaultPda(ctx.programId, options.purchaseOrder);
+  const [orderAuthority] = orderAuthorityPda(
+    ctx.programId,
+    options.purchaseOrder,
+  );
+  const [supplierProfile] = supplierProfilePda(
+    ctx.programId,
+    options.supplierOwner,
+  );
+  const [inventoryPosition] = inventoryPositionPda(
+    ctx.programId,
+    options.merchant,
+    options.listing,
+  );
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.confirmDelivery,
+    encodeConfirmDeliveryArgs(options.evidenceHash),
+    [
+      meta(config, false, false),
+      meta(options.merchant, true, true),
+      meta(options.purchaseOrder, false, true),
+      meta(options.pact, false, true),
+      meta(pactEscrow, false, true),
+      meta(orderVault, false, true),
+      meta(orderAuthority, false, false),
+      meta(supplierProfile, false, true),
+      meta(options.supplierSettlement, false, true),
+      meta(inventoryPosition, false, true),
+      meta(options.usdcMint, false, false),
+      tokenProgram(),
+      systemProgram(),
+    ],
+  );
+}
+
+export interface OpenDisputeOptions {
+  /** The order borrower: the only opener (supplier-opened disputes are cut). */
+  merchant: PublicKey;
+  purchaseOrder: PublicKey;
+  supplierOwner: PublicKey;
+  reason: DisputeReason;
+  evidenceHash: Uint8Array;
+}
+
+/** open_dispute — stops the auto-release clock. Moves no tokens. */
+export function openDispute(
+  ctx: ProgramContext,
+  options: OpenDisputeOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [marketConfig] = marketConfigPda(ctx.programId);
+  const [merchantProfile] = merchantProfilePda(ctx.programId, options.merchant);
+  const [supplierProfile] = supplierProfilePda(
+    ctx.programId,
+    options.supplierOwner,
+  );
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.openDispute,
+    encodeOpenDisputeArgs({
+      reasonIndex: DISPUTE_REASON_INDEX[options.reason],
+      evidenceHash: options.evidenceHash,
+    }),
+    [
+      meta(config, false, false),
+      meta(marketConfig, false, false),
+      meta(options.merchant, true, true),
+      meta(options.purchaseOrder, false, true),
+      meta(merchantProfile, false, true),
+      meta(supplierProfile, false, true),
+    ],
+  );
+}
+
+export interface ResolveDisputeOptions {
+  /** Must equal `Config.compliance_authority`: the human arbiter. */
+  authority: PublicKey;
+  purchaseOrder: PublicKey;
+  merchant: PublicKey;
+  supplierOwner: PublicKey;
+  listing: PublicKey;
+  pact: PublicKey;
+  /** `SupplierProfile.settlement`: release destination for `supplierBps = 10000`. */
+  supplierSettlement: PublicKey;
+  /** The Pact funder, whose token account receives a `supplierBps = 0` refund. */
+  funder: PublicKey;
+  funderAta: PublicKey;
+  /** `0` refunds the funder, `10000` releases to the supplier. Nothing in between. */
+  supplierBps: number;
+  resolutionHash: Uint8Array;
+  usdcMint: PublicKey;
+}
+
+/**
+ * resolve_dispute — the officer's all-or-nothing award.
+ *
+ * `supplierBps = 10000` releases the order vault to the supplier settlement;
+ * `supplierBps = 0` sends it back through the Pact vault to the funder. A catalog
+ * Pact closes `Cancelled` on a refund, so the borrower never owes for goods it did
+ * not receive.
+ */
+export function resolveDispute(
+  ctx: ProgramContext,
+  options: ResolveDisputeOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [merchantProfile] = merchantProfilePda(ctx.programId, options.merchant);
+  const [supplierProfile] = supplierProfilePda(
+    ctx.programId,
+    options.supplierOwner,
+  );
+  const [pactEscrow] = pactEscrowPda(ctx.programId, options.pact);
+  const [orderVault] = orderVaultPda(ctx.programId, options.purchaseOrder);
+  const [orderAuthority] = orderAuthorityPda(
+    ctx.programId,
+    options.purchaseOrder,
+  );
+  const [pactVault] = pactVaultPda(ctx.programId, options.pact);
+  const [pactVaultAuthority] = vaultAuthorityPda(ctx.programId, options.pact);
+  const [inventoryPosition] = inventoryPositionPda(
+    ctx.programId,
+    options.merchant,
+    options.listing,
+  );
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.resolveDispute,
+    encodeResolveDisputeArgs({
+      supplierBps: options.supplierBps,
+      resolutionHash: options.resolutionHash,
+    }),
+    [
+      meta(config, false, false),
+      meta(options.authority, true, true),
+      meta(options.purchaseOrder, false, true),
+      meta(merchantProfile, false, true),
+      meta(supplierProfile, false, true),
+      meta(options.listing, false, true),
+      meta(options.pact, false, true),
+      meta(pactEscrow, false, true),
+      meta(orderVault, false, true),
+      meta(orderAuthority, false, false),
+      meta(pactVault, false, true),
+      meta(pactVaultAuthority, false, false),
+      meta(options.supplierSettlement, false, true),
+      meta(options.funder, false, false),
+      meta(options.funderAta, false, true),
+      meta(inventoryPosition, false, true),
+      meta(options.usdcMint, false, false),
+      tokenProgram(),
+      systemProgram(),
+    ],
+  );
+}
+
+export interface ExpireOrderOptions {
+  /** Permissionless crank: any wallet may pay to settle an expired order. */
+  caller: PublicKey;
+  purchaseOrder: PublicKey;
+  merchant: PublicKey;
+  listing: PublicKey;
+  supplierOwner: PublicKey;
+  pact: PublicKey;
+  supplierSettlement: PublicKey;
+  funder: PublicKey;
+  funderAta: PublicKey;
+  usdcMint: PublicKey;
+}
+
+/**
+ * expire_order — the deadline decides: past `ship_by` refunds the funder, past
+ * `confirm_by` with no dispute releases to the supplier.
+ */
+export function expireOrder(
+  ctx: ProgramContext,
+  options: ExpireOrderOptions,
+): Promise<TransactionInstruction> {
+  const [config] = configPda(ctx.programId);
+  const [supplierProfile] = supplierProfilePda(
+    ctx.programId,
+    options.supplierOwner,
+  );
+  const [pactEscrow] = pactEscrowPda(ctx.programId, options.pact);
+  const [orderVault] = orderVaultPda(ctx.programId, options.purchaseOrder);
+  const [orderAuthority] = orderAuthorityPda(
+    ctx.programId,
+    options.purchaseOrder,
+  );
+  const [pactVault] = pactVaultPda(ctx.programId, options.pact);
+  const [pactVaultAuthority] = vaultAuthorityPda(ctx.programId, options.pact);
+  const [inventoryPosition] = inventoryPositionPda(
+    ctx.programId,
+    options.merchant,
+    options.listing,
+  );
+  return build(
+    ctx,
+    INSTRUCTION_NAMES.expireOrder,
+    encodeExpireOrderArgs(),
+    [
+      meta(config, false, false),
+      meta(options.caller, true, true),
+      meta(options.purchaseOrder, false, true),
+      meta(options.listing, false, true),
+      meta(supplierProfile, false, true),
+      meta(options.pact, false, true),
+      meta(pactEscrow, false, true),
+      meta(orderVault, false, true),
+      meta(orderAuthority, false, false),
+      meta(pactVault, false, true),
+      meta(pactVaultAuthority, false, false),
+      meta(options.supplierSettlement, false, true),
+      meta(options.funder, false, false),
+      meta(options.funderAta, false, true),
+      meta(inventoryPosition, false, true),
+      meta(options.usdcMint, false, false),
+      tokenProgram(),
+      systemProgram(),
     ],
   );
 }

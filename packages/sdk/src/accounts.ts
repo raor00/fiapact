@@ -21,15 +21,19 @@ import {
   decodeSaleReceipt,
 } from "./account-codec";
 import { accountDiscriminator } from "./discriminator";
+import { decodeInventoryPosition, decodePurchaseOrder } from "./market-codec";
 import {
   configPda,
   dailyClosePda,
   funderProfilePda,
+  inventoryPositionPda,
   merchantProfilePda,
   pactEscrowPda,
   pactPda,
+  purchaseOrderPda,
   saleReceiptPda,
 } from "./pdas";
+import type { InventoryPositionAccount, PurchaseOrderAccount } from "./market-types";
 import type {
   ConfigAccount,
   DailyCloseAccount,
@@ -308,4 +312,110 @@ export function fetchSaleReceipt(
   nonce: bigint,
 ): Promise<SaleReceiptAccount | null> {
   return readSaleReceipt(ctx, saleReceiptPda(ctx.programId, pact, nonce)[0]);
+}
+
+async function readPurchaseOrder(
+  ctx: ReaderContext,
+  address: PublicKey,
+): Promise<PurchaseOrderAccount | null> {
+  const data = await read(ctx, address, "PurchaseOrder");
+  if (!data) return null;
+  const raw = decodePurchaseOrder(data);
+  return {
+    merchant: base58(raw.merchant),
+    supplier: base58(raw.supplier),
+    supplierSettlement: base58(raw.supplierSettlement),
+    pact: raw.pact === null ? null : base58(raw.pact),
+    origin: raw.origin,
+    sourceVault: base58(raw.sourceVault),
+    listing: base58(raw.listing),
+    listingVersion: raw.listingVersion,
+    qty: raw.qty,
+    unitPrice: raw.unitPrice,
+    linesHash: raw.linesHash,
+    total: raw.total,
+    state: raw.state,
+    createdAt: Number(raw.createdAt),
+    escrowedAt: Number(raw.escrowedAt),
+    shippedAt: Number(raw.shippedAt),
+    closedAt: Number(raw.closedAt),
+    shipBy: Number(raw.shipBy),
+    confirmBy: Number(raw.confirmBy),
+    shipmentHash: raw.shipmentHash,
+    evidenceHash: raw.evidenceHash,
+    releasedAmount: raw.releasedAmount,
+    refundedAmount: raw.refundedAmount,
+    releasedByConfirmation: raw.releasedByConfirmation,
+    poIndex: raw.poIndex,
+    dispute: {
+      openedBy: raw.dispute.openedBy,
+      reason: raw.dispute.reason,
+      evidenceHash: raw.dispute.evidenceHash,
+      openedAt: Number(raw.dispute.openedAt),
+      resolution: raw.dispute.resolution,
+      supplierBps: raw.dispute.supplierBps,
+      resolver: base58(raw.dispute.resolver),
+      resolutionHash: raw.dispute.resolutionHash,
+    },
+    bump: raw.bump,
+    vaultBump: raw.vaultBump,
+  };
+}
+
+/**
+ * Read a purchase order by its seeds. `poIndex` is the borrower's
+ * `MerchantProfile.poCount` at creation, so a caller usually gets it from the profile
+ * or from the order's own address.
+ */
+export function fetchPurchaseOrder(
+  ctx: ReaderContext,
+  merchant: PublicKey,
+  poIndex: number,
+): Promise<PurchaseOrderAccount | null> {
+  return readPurchaseOrder(
+    ctx,
+    purchaseOrderPda(ctx.programId, merchant, poIndex)[0],
+  );
+}
+
+/** Read a purchase order by its own address, when the caller already has it. */
+export function fetchPurchaseOrderByAddress(
+  ctx: ReaderContext,
+  address: PublicKey,
+): Promise<PurchaseOrderAccount | null> {
+  return readPurchaseOrder(ctx, address);
+}
+
+async function readInventoryPosition(
+  ctx: ReaderContext,
+  address: PublicKey,
+): Promise<InventoryPositionAccount | null> {
+  const data = await read(ctx, address, "InventoryPosition");
+  if (!data) return null;
+  const raw = decodeInventoryPosition(data);
+  return {
+    borrower: base58(raw.borrower),
+    listing: base58(raw.listing),
+    onHand: raw.onHand,
+    soldSinceRestock: raw.soldSinceRestock,
+    soldVerifiedSinceRestock: raw.soldVerifiedSinceRestock,
+    soldVerified: raw.soldVerified,
+    soldDeclared: raw.soldDeclared,
+    deliveredTotal: raw.deliveredTotal,
+    oversold: raw.oversold,
+    openOrderQty: raw.openOrderQty,
+    bump: raw.bump,
+  };
+}
+
+/** Read the stock position of one listing for one borrower. */
+export function fetchInventoryPosition(
+  ctx: ReaderContext,
+  merchant: PublicKey,
+  listing: PublicKey,
+): Promise<InventoryPositionAccount | null> {
+  return readInventoryPosition(
+    ctx,
+    inventoryPositionPda(ctx.programId, merchant, listing)[0],
+  );
 }

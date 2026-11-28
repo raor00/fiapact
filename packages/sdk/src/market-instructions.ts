@@ -29,30 +29,19 @@ import type { AccountMeta } from "@solana/web3.js";
 import { concatBytes } from "./borsh";
 import { instructionDiscriminator } from "./discriminator";
 import {
-  DISPUTE_REASON_INDEX,
   encodeAgentPlaceOrderArgs,
   encodeCancelOrderArgs,
-  encodeConfirmDeliveryArgs,
-  encodeCreateOrderArgs,
-  encodeEscrowOrderArgs,
-  encodeExpireOrderArgs,
   encodeFundRestockReserveArgs,
   encodeInitReputationMintArgs,
-  encodeMarkShippedArgs,
-  encodeOpenDisputeArgs,
   encodePayInstallmentArgs,
   encodeRecordSkuSaleArgs,
-  encodeResolveDisputeArgs,
   encodeRevokeRestockPolicyArgs,
   encodeSetAgentsPausedArgs,
   encodeSetRestockPolicyArgs,
   encodeUpdateListingArgs,
   encodeWithdrawReserveArgs,
 } from "./market-args";
-import type {
-  CreateOrderLinePayload,
-  PolicyLinePayload,
-} from "./market-args";
+import type { PolicyLinePayload } from "./market-args";
 import { configPda } from "./pdas";
 import {
   inventoryPositionPda,
@@ -86,17 +75,10 @@ export const PENDING_INSTRUCTION_NAMES = {
   // INSTRUCTION_NAMES with its committed account order.
   payInstallment: "pay_installment",
   initReputationMint: "init_reputation_mint",
-  // v5 (spec 003 §7). `initialize_market` (G11), `register_supplier` /
-  // `set_supplier_status` (G12) and `create_listing` (G13) are promoted: they live
-  // in INSTRUCTION_NAMES with their committed account order and arguments.
+  // v5 (spec 003 §7). The market, supplier, listing, order, dispute and expiry
+  // instructions are all promoted now (G11-G13, WU-2): they live in
+  // INSTRUCTION_NAMES with their committed account order and arguments.
   updateListing: "update_listing",
-  createOrder: "create_order",
-  escrowOrder: "escrow_order",
-  markShipped: "mark_shipped",
-  confirmDelivery: "confirm_delivery",
-  openDispute: "open_dispute",
-  resolveDispute: "resolve_dispute",
-  expireOrder: "expire_order",
   cancelOrder: "cancel_order",
   recordSkuSale: "record_sku_sale",
   fundRestockReserve: "fund_restock_reserve",
@@ -243,284 +225,6 @@ export function updateListing(
       meta(options.supplierOwner, true, false),
       meta(supplierProfile, false, false),
       meta(options.listing, false, true),
-    ],
-  );
-}
-
-export interface CreateOrderOptions {
-  /** `MerchantProfile.owner`: the borrower signs. */
-  borrower: PublicKey;
-  /** `BorrowerProfile.po_count` (or `BorrowerMarket.po_count`). */
-  poIndex: number;
-  supplierOwner: PublicKey;
-  lines: CreateOrderLinePayload[];
-  /** Catalog Pacts only: the Pact whose vault pays the order. */
-  pact?: PublicKey;
-  usdcMint: PublicKey;
-}
-
-/**
- * `create_order(lines)` — spec 003 §7 #20.
- * PROVISIONAL: reserves listing quantity, moves no tokens.
- */
-export function createOrder(
-  ctx: MarketContext,
-  options: CreateOrderOptions,
-): Promise<TransactionInstruction> {
-  const [config] = configPda(ctx.programId);
-  const [marketConfig] = marketConfigPda(ctx.programId);
-  const [borrowerProfile] = merchantProfilePda(ctx.programId, options.borrower);
-  const [supplierProfile] = supplierProfilePda(ctx.programId, options.supplierOwner);
-  const [po] = purchaseOrderPda(ctx.programId, options.borrower, options.poIndex);
-  const [orderVault] = orderVaultPda(ctx.programId, po);
-  const [orderAuthority] = orderAuthorityPda(ctx.programId, po);
-
-  const keys: AccountMeta[] = [
-    meta(options.borrower, true, true),
-    meta(config, false, false),
-    meta(marketConfig, false, false),
-    meta(borrowerProfile, false, true),
-    meta(supplierProfile, false, false),
-    meta(po, false, true),
-    meta(orderVault, false, true),
-    meta(orderAuthority, false, false),
-  ];
-  if (options.pact) {
-    const [pactEscrow] = pactEscrowPda(ctx.programId, options.pact);
-    keys.push(
-      meta(options.pact, false, false),
-      meta(pactEscrow, false, false),
-      meta(pactVaultPda(ctx.programId, options.pact)[0], false, true),
-    );
-  }
-  keys.push(
-    meta(options.usdcMint, false, false),
-    tokenProgram(),
-    systemProgram(),
-  );
-
-  return buildPending(
-    ctx,
-    PENDING_INSTRUCTION_NAMES.createOrder,
-    encodeCreateOrderArgs(options.lines),
-    keys,
-  );
-}
-
-export interface EscrowOrderOptions {
-  /** Permissionless crank. */
-  caller: PublicKey;
-  purchaseOrder: PublicKey;
-  /** The Pact vault the goods are paid from (catalog Pact orders). */
-  sourceVault: PublicKey;
-  sourceAuthority: PublicKey;
-  usdcMint: PublicKey;
-}
-
-/**
- * `escrow_order()` — spec 003 §7 #21. PROVISIONAL.
- * The SDK's `fundAndEscrow` bundle (spec 003 §7 demo notes) is this builder plus
- * `fundPact` in one transaction once the handler lands.
- */
-export function escrowOrder(
-  ctx: MarketContext,
-  options: EscrowOrderOptions,
-): Promise<TransactionInstruction> {
-  const [config] = configPda(ctx.programId);
-  const [marketConfig] = marketConfigPda(ctx.programId);
-  const po = options.purchaseOrder;
-  const [orderVault] = orderVaultPda(ctx.programId, po);
-  const [orderAuthority] = orderAuthorityPda(ctx.programId, po);
-  return buildPending(
-    ctx,
-    PENDING_INSTRUCTION_NAMES.escrowOrder,
-    encodeEscrowOrderArgs(),
-    [
-      meta(options.caller, true, true),
-      meta(config, false, false),
-      meta(marketConfig, false, false),
-      meta(po, false, true),
-      meta(options.sourceVault, false, true),
-      meta(options.sourceAuthority, false, false),
-      meta(orderVault, false, true),
-      meta(orderAuthority, false, false),
-      meta(options.usdcMint, false, false),
-      tokenProgram(),
-    ],
-  );
-}
-
-export interface MarkShippedOptions {
-  /** `SupplierProfile.owner`. */
-  supplierOwner: PublicKey;
-  purchaseOrder: PublicKey;
-  shipmentHash: Uint8Array;
-}
-
-/** `mark_shipped(shipment_hash)` — spec 003 §7 #22. PROVISIONAL. */
-export function markShipped(
-  ctx: MarketContext,
-  options: MarkShippedOptions,
-): Promise<TransactionInstruction> {
-  const [config] = configPda(ctx.programId);
-  const [supplierProfile] = supplierProfilePda(ctx.programId, options.supplierOwner);
-  return buildPending(
-    ctx,
-    PENDING_INSTRUCTION_NAMES.markShipped,
-    encodeMarkShippedArgs(options.shipmentHash),
-    [
-      meta(config, false, false),
-      meta(options.supplierOwner, true, false),
-      meta(supplierProfile, false, false),
-      meta(options.purchaseOrder, false, true),
-    ],
-  );
-}
-
-export interface ConfirmDeliveryOptions {
-  /** `MerchantProfile.owner`: the borrower confirms, nobody else. */
-  borrower: PublicKey;
-  purchaseOrder: PublicKey;
-  supplierOwner: PublicKey;
-  /** `SupplierProfile.settlement`: the only release destination. */
-  supplierSettlement: PublicKey;
-  evidenceHash: Uint8Array;
-  usdcMint: PublicKey;
-}
-
-/** `confirm_delivery(evidence_hash)` — spec 003 §7 #23. PROVISIONAL. */
-export function confirmDelivery(
-  ctx: MarketContext,
-  options: ConfirmDeliveryOptions,
-): Promise<TransactionInstruction> {
-  const [config] = configPda(ctx.programId);
-  const [borrowerProfile] = merchantProfilePda(ctx.programId, options.borrower);
-  const [orderVault] = orderVaultPda(ctx.programId, options.purchaseOrder);
-  const [orderAuthority] = orderAuthorityPda(ctx.programId, options.purchaseOrder);
-  return buildPending(
-    ctx,
-    PENDING_INSTRUCTION_NAMES.confirmDelivery,
-    encodeConfirmDeliveryArgs(options.evidenceHash),
-    [
-      meta(options.borrower, true, true),
-      meta(config, false, false),
-      meta(borrowerProfile, false, true),
-      meta(options.purchaseOrder, false, true),
-      meta(orderVault, false, true),
-      meta(orderAuthority, false, false),
-      meta(options.supplierSettlement, false, true),
-      meta(options.usdcMint, false, false),
-      tokenProgram(),
-    ],
-  );
-}
-
-export interface OpenDisputeOptions {
-  /** Borrower or supplier owner; both are allowed by spec 003 §8. */
-  caller: PublicKey;
-  purchaseOrder: PublicKey;
-  reason: DisputeReason;
-  evidenceHash: Uint8Array;
-}
-
-/** `open_dispute(reason, evidence_hash)` — spec 003 §7 #24. PROVISIONAL. */
-export function openDispute(
-  ctx: MarketContext,
-  options: OpenDisputeOptions,
-): Promise<TransactionInstruction> {
-  const [config] = configPda(ctx.programId);
-  return buildPending(
-    ctx,
-    PENDING_INSTRUCTION_NAMES.openDispute,
-    encodeOpenDisputeArgs({
-      reasonIndex: DISPUTE_REASON_INDEX[options.reason],
-      evidenceHash: options.evidenceHash,
-    }),
-    [
-      meta(config, false, false),
-      meta(options.caller, true, false),
-      meta(options.purchaseOrder, false, true),
-    ],
-  );
-}
-
-export interface ResolveDisputeOptions {
-  /** Must equal `Config.compliance_authority`: the human arbiter. */
-  authority: PublicKey;
-  purchaseOrder: PublicKey;
-  /** 10000 = supplier right, 0 = borrower right; split is stretch. */
-  supplierBps: number;
-  reasonCode: number;
-  resolutionHash: Uint8Array;
-  /** Refund destination: the order's `source_vault`. */
-  sourceVault: PublicKey;
-  supplierSettlement: PublicKey;
-  usdcMint: PublicKey;
-}
-
-/** `resolve_dispute(...)` — spec 003 §7 #25. PROVISIONAL. */
-export function resolveDispute(
-  ctx: MarketContext,
-  options: ResolveDisputeOptions,
-): Promise<TransactionInstruction> {
-  const [config] = configPda(ctx.programId);
-  const [orderVault] = orderVaultPda(ctx.programId, options.purchaseOrder);
-  const [orderAuthority] = orderAuthorityPda(ctx.programId, options.purchaseOrder);
-  return buildPending(
-    ctx,
-    PENDING_INSTRUCTION_NAMES.resolveDispute,
-    encodeResolveDisputeArgs({
-      supplierBps: options.supplierBps,
-      reasonCode: options.reasonCode,
-      resolutionHash: options.resolutionHash,
-    }),
-    [
-      meta(options.authority, true, false),
-      meta(config, false, false),
-      meta(options.purchaseOrder, false, true),
-      meta(orderVault, false, true),
-      meta(orderAuthority, false, false),
-      meta(options.sourceVault, false, true),
-      meta(options.supplierSettlement, false, true),
-      meta(options.usdcMint, false, false),
-      tokenProgram(),
-    ],
-  );
-}
-
-export interface ExpireOrderOptions {
-  /** Permissionless crank. */
-  caller: PublicKey;
-  purchaseOrder: PublicKey;
-  sourceVault: PublicKey;
-  sourceAuthority: PublicKey;
-  supplierSettlement: PublicKey;
-  usdcMint: PublicKey;
-}
-
-/** `expire_order()` — spec 003 §7 #26. PROVISIONAL. */
-export function expireOrder(
-  ctx: MarketContext,
-  options: ExpireOrderOptions,
-): Promise<TransactionInstruction> {
-  const [config] = configPda(ctx.programId);
-  const [orderVault] = orderVaultPda(ctx.programId, options.purchaseOrder);
-  const [orderAuthority] = orderAuthorityPda(ctx.programId, options.purchaseOrder);
-  return buildPending(
-    ctx,
-    PENDING_INSTRUCTION_NAMES.expireOrder,
-    encodeExpireOrderArgs(),
-    [
-      meta(options.caller, true, true),
-      meta(config, false, false),
-      meta(options.purchaseOrder, false, true),
-      meta(orderVault, false, true),
-      meta(orderAuthority, false, false),
-      meta(options.sourceVault, false, true),
-      meta(options.sourceAuthority, false, false),
-      meta(options.supplierSettlement, false, true),
-      meta(options.usdcMint, false, false),
-      tokenProgram(),
     ],
   );
 }

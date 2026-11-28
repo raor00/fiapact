@@ -28,6 +28,7 @@ import {
   REPAY_MODES,
   SALE_METHODS,
   VERIFICATION_KINDS,
+  DISPUTE_REASONS,
 } from "./account-codec";
 import {
   enumIndexTable,
@@ -51,6 +52,7 @@ export const SUPPLIER_STATUS_INDEX = enumIndexTable(SUPPLIER_STATUSES);
 export const LISTING_UNIT_INDEX = enumIndexTable(LISTING_UNITS);
 export const FREEZE_ACTION_INDEX = enumIndexTable(FREEZE_ACTIONS);
 export const PURPOSE_KIND_INDEX = enumIndexTable(PURPOSE_KINDS);
+export const DISPUTE_REASON_INDEX = enumIndexTable(DISPUTE_REASONS);
 
 export interface InitializePlatformPayload {
   complianceAuthority: Uint8Array;
@@ -315,6 +317,71 @@ export function encodeFundPactArgs(amount: bigint): Uint8Array {
 }
 
 export function encodePaySupplierArgs(): Uint8Array {
+  return new Uint8Array();
+}
+
+// ---------------------------------------------------------------------------
+// v5 catalog order instructions (committed with WU-2). One order is one line
+// (spec 003 §3.5), so `create_order` takes a quantity, not a list.
+// ---------------------------------------------------------------------------
+
+/** `create_order(qty)` — the committed single-line order. */
+export function encodeCreateOrderArgs(qty: number): Uint8Array {
+  return encodeU32(qty);
+}
+
+/** `escrow_order()` — no arguments; the amount is `PurchaseOrder.total`. */
+export function encodeEscrowOrderArgs(): Uint8Array {
+  return new Uint8Array();
+}
+
+/** `mark_shipped(shipment_hash)`. */
+export function encodeMarkShippedArgs(shipmentHash: Uint8Array): Uint8Array {
+  return encodeFixedBytes(shipmentHash, 32);
+}
+
+/** `confirm_delivery(evidence_hash)`. */
+export function encodeConfirmDeliveryArgs(evidenceHash: Uint8Array): Uint8Array {
+  return encodeFixedBytes(evidenceHash, 32);
+}
+
+export interface OpenDisputePayload {
+  /** Index of `DisputeReason`: notAsDescribed, damaged, notDelivered, wrongItem, other. */
+  reasonIndex: number;
+  evidenceHash: Uint8Array;
+}
+
+/** `open_dispute(reason, evidence_hash)` — the borrower is the only opener. */
+export function encodeOpenDisputeArgs(args: OpenDisputePayload): Uint8Array {
+  return concatBytes(
+    encodeU8(args.reasonIndex),
+    encodeFixedBytes(args.evidenceHash, 32),
+  );
+}
+
+export interface ResolveDisputePayload {
+  /** `0` refunds the funder, `10000` releases to the supplier. Nothing in between. */
+  supplierBps: number;
+  resolutionHash: Uint8Array;
+}
+
+/** `resolve_dispute(supplier_bps, resolution_hash)` — all-or-nothing. */
+export function encodeResolveDisputeArgs(
+  args: ResolveDisputePayload,
+): Uint8Array {
+  if (args.supplierBps !== 0 && args.supplierBps !== 10_000) {
+    throw new RangeError(
+      `fiapact: resolve_dispute accepts supplierBps 0 or 10000, received ${args.supplierBps}`,
+    );
+  }
+  return concatBytes(
+    encodeU16(args.supplierBps),
+    encodeFixedBytes(args.resolutionHash, 32),
+  );
+}
+
+/** `expire_order()` — no arguments; the windows decide the outcome. */
+export function encodeExpireOrderArgs(): Uint8Array {
   return new Uint8Array();
 }
 

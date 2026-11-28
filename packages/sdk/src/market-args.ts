@@ -42,11 +42,7 @@ import {
 import { MAX_ORDER_LINES } from "./types";
 import { MAX_POLICY_LINES } from "./market-types";
 import { enumIndexTable } from "./types";
-import {
-  DISPUTE_REASONS,
-  type RawOrderLine,
-  type RawPolicyLine,
-} from "./market-codec";
+import type { RawPolicyLine } from "./market-codec";
 
 // ---------------------------------------------------------------------------
 // v4 (spec 002 §4), additive to the current v3 builders
@@ -110,98 +106,6 @@ export function encodeUpdateListingArgs(args: UpdateListingPayload): Uint8Array 
   );
 }
 
-/** One order line as the instruction sends it. */
-export interface CreateOrderLinePayload {
-  listing: Uint8Array;
-  listingVersion: number;
-  qty: number;
-  unitPrice: bigint;
-}
-
-/**
- * `create_order(lines)` — spec 003 §7 #20. PROVISIONAL.
- *
- * Counted-list encoding: `line_count: u8` then one Borsh `OrderLine` per entry.
- * The program caps it at `MarketConfig.max_order_lines` (4 in the MVP).
- */
-export function encodeCreateOrderArgs(
-  lines: CreateOrderLinePayload[],
-): Uint8Array {
-  if (lines.length === 0) {
-    throw new RangeError("fiapact: an order needs at least one line");
-  }
-  if (lines.length > MAX_ORDER_LINES) {
-    throw new RangeError(
-      `fiapact: an order accepts at most ${MAX_ORDER_LINES} lines, received ${lines.length}`,
-    );
-  }
-  const chunks = [encodeU8(lines.length)];
-  for (const line of lines) {
-    chunks.push(
-      encodeFixedBytes(line.listing, 32),
-      encodeU32(line.listingVersion),
-      encodeU32(line.qty),
-      encodeU64(line.unitPrice),
-    );
-  }
-  return concatBytes(...chunks);
-}
-
-/** `escrow_order()` — spec 003 §7 #21, no arguments. PROVISIONAL. */
-export function encodeEscrowOrderArgs(): Uint8Array {
-  return new Uint8Array();
-}
-
-/** `mark_shipped(shipment_hash)` — spec 003 §7 #22. PROVISIONAL. */
-export function encodeMarkShippedArgs(shipmentHash: Uint8Array): Uint8Array {
-  return encodeFixedBytes(shipmentHash, 32);
-}
-
-/** `confirm_delivery(evidence_hash)` — spec 003 §7 #23. PROVISIONAL. */
-export function encodeConfirmDeliveryArgs(evidenceHash: Uint8Array): Uint8Array {
-  return encodeFixedBytes(evidenceHash, 32);
-}
-
-export interface OpenDisputePayload {
-  reasonIndex: number;
-  evidenceHash: Uint8Array;
-}
-
-/** `open_dispute(reason, evidence_hash)` — spec 003 §7 #24. PROVISIONAL. */
-export function encodeOpenDisputeArgs(args: OpenDisputePayload): Uint8Array {
-  return concatBytes(
-    encodeU8(args.reasonIndex),
-    encodeFixedBytes(args.evidenceHash, 32),
-  );
-}
-
-export interface ResolveDisputePayload {
-  supplierBps: number;
-  reasonCode: number;
-  resolutionHash: Uint8Array;
-}
-
-/** `resolve_dispute(...)` — spec 003 §7 #25. PROVISIONAL. */
-export function encodeResolveDisputeArgs(
-  args: ResolveDisputePayload,
-): Uint8Array {
-  return concatBytes(
-    encodeU16(args.supplierBps),
-    encodeU8(args.reasonCode),
-    encodeFixedBytes(args.resolutionHash, 32),
-  );
-}
-
-/** `expire_order()` — spec 003 §7 #26, permissionless crank, no arguments. */
-export function encodeExpireOrderArgs(): Uint8Array {
-  return new Uint8Array();
-}
-
-/** `cancel_order()` — spec 003 §7 #27, no arguments. */
-export function encodeCancelOrderArgs(): Uint8Array {
-  return new Uint8Array();
-}
-
 export interface RecordSkuSalePayload {
   listing: Uint8Array;
   qty: number;
@@ -218,6 +122,14 @@ export function encodeRecordSkuSaleArgs(
     encodeU32(args.qty),
     encodeOption(args.receipt, (value) => encodeFixedBytes(value, 32)),
   );
+}
+
+/**
+ * `cancel_order()` — spec 003 §7 #27, stretch. PROVISIONAL: the handler is not
+ * committed, so this encoder only keeps the builder from inventing an argument.
+ */
+export function encodeCancelOrderArgs(): Uint8Array {
+  return new Uint8Array();
 }
 
 /** `fund_restock_reserve(amount)` — spec 003 §7 #29. PROVISIONAL. */
@@ -310,7 +222,6 @@ export function encodeSetAgentsPausedArgs(paused: boolean): Uint8Array {
 // fieldless enum by variant index, and the program keeps these append-only.
 // ---------------------------------------------------------------------------
 
-export const DISPUTE_REASON_INDEX = enumIndexTable(DISPUTE_REASONS);
 
 /** Re-exported so a caller can encode a line without importing the codec. */
-export type { RawOrderLine, RawPolicyLine };
+export type { RawPolicyLine };

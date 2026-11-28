@@ -10,7 +10,7 @@
  */
 
 import { BorshReader } from "./borsh";
-import { FREEZE_ACTIONS, LEVEL_LIMITS_LENGTH } from "./types";
+import { DISPUTE_REASONS, FREEZE_ACTIONS, LEVEL_LIMITS_LENGTH } from "./types";
 
 export const ACCOUNT_DISCRIMINATOR_LENGTH = 8;
 
@@ -72,6 +72,9 @@ export const CLOSE_PERIODS = ["daily", "weekly"] as const;
 // FreezeAction lives in `types.ts` (the leaf module); re-exported for callers that
 // import every enum table from here.
 export { FREEZE_ACTIONS } from "./types";
+
+/** state::DisputeReason, by variant index. Committed with WU-2. */
+export { DISPUTE_REASONS } from "./types";
 
 export type DecodedPactState = (typeof PACT_STATES)[number];
 export type DecodedCloseState = (typeof CLOSE_STATES)[number];

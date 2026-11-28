@@ -18,7 +18,11 @@
 import { accountReader, enumAt } from "./account-codec";
 import type { BorshReader } from "./borsh";
 import {
+  DISPUTE_REASONS,
+  DISPUTE_RESOLUTIONS,
   LISTING_UNITS,
+  ORDER_ORIGINS,
+  ORDER_STATES,
   SUPPLIER_CATEGORIES,
   SUPPLIER_STATUSES,
 } from "./types";
@@ -29,7 +33,6 @@ import {
   type DisputeRecord,
   type DisputeResolution,
   type ListingUnit,
-  type OrderLine,
   type OrderOrigin,
   type OrderState,
   type PolicyLine,
@@ -49,45 +52,14 @@ export const MARKET_ACCOUNT_NAMES = {
 } as const;
 
 export {
+  DISPUTE_REASONS,
+  DISPUTE_RESOLUTIONS,
   LISTING_UNITS,
+  ORDER_ORIGINS,
+  ORDER_STATES,
   SUPPLIER_CATEGORIES,
   SUPPLIER_STATUSES,
 } from "./types";
-
-export const ORDER_ORIGINS = [
-  "borrower",
-  "restockAgent",
-] as const satisfies readonly OrderOrigin[];
-
-export const ORDER_STATES = [
-  "draft",
-  "escrowed",
-  "shipped",
-  "released",
-  "disputed",
-  "refunded",
-  "split",
-  "cancelled",
-] as const satisfies readonly OrderState[];
-
-/** PROVISIONAL: the order is the order spec 003 §8 lists the reasons in. */
-export const DISPUTE_REASONS = [
-  "notReceived",
-  "wrongItem",
-  "shortQuantity",
-  "damaged",
-  "notAsDescribed",
-  "supplierClaimsDelivered",
-  "other",
-] as const satisfies readonly DisputeReason[];
-
-/** PROVISIONAL AND UNRESOLVED: spec 003 §8 never enumerates this enum. */
-export const DISPUTE_RESOLUTIONS = [
-  "none",
-  "supplierFavor",
-  "borrowerFavor",
-  "split",
-] as const satisfies readonly DisputeResolution[];
 
 export const RESTOCK_FUNDINGS = [
   "salesReserve",
@@ -136,14 +108,6 @@ export interface RawListing {
   bump: number;
 }
 
-/** Raw order line: the pubkey stays bytes so the codec imports no web3. */
-export interface RawOrderLine {
-  listing: Uint8Array;
-  listingVersion: number;
-  qty: number;
-  unitPrice: bigint;
-}
-
 export interface RawDisputeRecord {
   openedBy: number;
   reason: DisputeReason;
@@ -156,16 +120,18 @@ export interface RawDisputeRecord {
 }
 
 export interface RawPurchaseOrder {
-  borrower: Uint8Array;
+  merchant: Uint8Array;
   supplier: Uint8Array;
   supplierSettlement: Uint8Array;
   pact: Uint8Array | null;
   origin: OrderOrigin;
   sourceVault: Uint8Array;
-  lines: RawOrderLine[];
-  lineCount: number;
-  total: bigint;
+  listing: Uint8Array;
+  listingVersion: number;
+  qty: number;
+  unitPrice: bigint;
   linesHash: Uint8Array;
+  total: bigint;
   state: OrderState;
   createdAt: bigint;
   escrowedAt: bigint;
@@ -175,9 +141,11 @@ export interface RawPurchaseOrder {
   confirmBy: bigint;
   shipmentHash: Uint8Array;
   evidenceHash: Uint8Array;
-  dispute: RawDisputeRecord;
   releasedAmount: bigint;
   refundedAmount: bigint;
+  releasedByConfirmation: boolean;
+  poIndex: number;
+  dispute: RawDisputeRecord;
   bump: number;
   vaultBump: number;
 }
@@ -187,6 +155,7 @@ export interface RawInventoryPosition {
   listing: Uint8Array;
   onHand: number;
   soldSinceRestock: number;
+  soldVerifiedSinceRestock: number;
   soldVerified: bigint;
   soldDeclared: bigint;
   deliveredTotal: bigint;
@@ -220,15 +189,6 @@ export interface RawRestockPolicy {
   revoked: boolean;
   revokedBy: number;
   bump: number;
-}
-
-function readOrderLine(r: BorshReader): RawOrderLine {
-  return {
-    listing: r.fixed(32),
-    listingVersion: r.u32(),
-    qty: r.u32(),
-    unitPrice: r.u64(),
-  };
 }
 
 function readDisputeRecord(r: BorshReader): RawDisputeRecord {
@@ -308,35 +268,39 @@ export function decodeListing(data: Uint8Array): RawListing {
 }
 
 /**
- * decode PurchaseOrder (spec 003 §5.4). PROVISIONAL.
- *
- * `lines` is a fixed `[OrderLine; 4]` on chain; the decoder returns the whole
- * array plus `lineCount`, so a caller never has to guess how many entries are
- * meaningful.
+ * decode PurchaseOrder. Committed with WU-2, single line by design (spec review
+ * §3.5): the order carries `listing`, `listingVersion`, `qty` and `unitPrice`
+ * inline instead of an `[OrderLine; 4]` array.
  */
 export function decodePurchaseOrder(data: Uint8Array): RawPurchaseOrder {
   const r = accountReader(data);
-  const borrower = r.fixed(32);
+  const merchant = r.fixed(32);
   const supplier = r.fixed(32);
   const supplierSettlement = r.fixed(32);
   const pact = r.option(() => r.fixed(32));
   const origin = enumAt(ORDER_ORIGINS, r.u8(), "OrderOrigin");
   const sourceVault = r.fixed(32);
-  const lines: RawOrderLine[] = [];
-  for (let i = 0; i < MAX_ORDER_LINES; i += 1) lines.push(readOrderLine(r));
-  const lineCount = r.u8();
+  const listing = r.fixed(32);
+  const listingVersion = r.u32();
+  const qty = r.u32();
+  const unitPrice = r.u64();
+  const linesHash = r.fixed(32);
+  const total = r.u64();
+  const state = enumAt(ORDER_STATES, r.u8(), "OrderState");
   return {
-    borrower,
+    merchant,
     supplier,
     supplierSettlement,
     pact,
     origin,
     sourceVault,
-    lines,
-    lineCount,
-    total: r.u64(),
-    linesHash: r.fixed(32),
-    state: enumAt(ORDER_STATES, r.u8(), "OrderState"),
+    listing,
+    listingVersion,
+    qty,
+    unitPrice,
+    linesHash,
+    total,
+    state,
     createdAt: r.i64(),
     escrowedAt: r.i64(),
     shippedAt: r.i64(),
@@ -345,15 +309,17 @@ export function decodePurchaseOrder(data: Uint8Array): RawPurchaseOrder {
     confirmBy: r.i64(),
     shipmentHash: r.fixed(32),
     evidenceHash: r.fixed(32),
-    dispute: readDisputeRecord(r),
     releasedAmount: r.u64(),
     refundedAmount: r.u64(),
+    releasedByConfirmation: r.bool(),
+    poIndex: r.u32(),
+    dispute: readDisputeRecord(r),
     bump: r.u8(),
     vaultBump: r.u8(),
   };
 }
 
-/** decode InventoryPosition (spec 003 §5.5). PROVISIONAL. */
+/** decode InventoryPosition. Committed with WU-2. */
 export function decodeInventoryPosition(data: Uint8Array): RawInventoryPosition {
   const r = accountReader(data);
   return {
@@ -361,6 +327,7 @@ export function decodeInventoryPosition(data: Uint8Array): RawInventoryPosition 
     listing: r.fixed(32),
     onHand: r.u32(),
     soldSinceRestock: r.u32(),
+    soldVerifiedSinceRestock: r.u32(),
     soldVerified: r.u64(),
     soldDeclared: r.u64(),
     deliveredTotal: r.u64(),
@@ -406,15 +373,10 @@ export function decodeRestockPolicy(data: Uint8Array): RawRestockPolicy {
   };
 }
 
-/** Convenience view of a purchase order's meaningful lines. */
-export function orderLinesOf(order: RawPurchaseOrder): RawOrderLine[] {
-  return order.lines.slice(0, Math.min(order.lineCount, order.lines.length));
-}
-
 /** Convenience view of a restock policy's meaningful lines. */
 export function policyLinesOf(policy: RawRestockPolicy): RawPolicyLine[] {
   return policy.lines.slice(0, Math.min(policy.lineCount, policy.lines.length));
 }
 
-/** Re-exported for callers that shape their own line arrays. */
-export type { DisputeRecord, OrderLine, PolicyLine };
+/** Re-exported for callers that shape their own policy lines. */
+export type { DisputeRecord, PolicyLine };

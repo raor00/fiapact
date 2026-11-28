@@ -74,6 +74,43 @@ export const FREEZE_ACTIONS = ["freeze", "release", "writeOff"] as const;
 export type FreezeAction = (typeof FREEZE_ACTIONS)[number];
 
 export type SupplierCategory = (typeof SUPPLIER_CATEGORIES)[number];
+
+/** state::OrderOrigin, by variant index. Committed with WU-2. Append-only. */
+export const ORDER_ORIGINS = ["borrower", "restockAgent"] as const;
+
+/** state::OrderState, by variant index. Committed with WU-2. Append-only. */
+export const ORDER_STATES = [
+  "draft",
+  "escrowed",
+  "shipped",
+  "released",
+  "disputed",
+  "refunded",
+  "split",
+  "cancelled",
+] as const;
+
+/** state::DisputeReason, by variant index. Committed with WU-2. Append-only. */
+export const DISPUTE_REASONS = [
+  "notAsDescribed",
+  "damaged",
+  "notDelivered",
+  "wrongItem",
+  "other",
+] as const;
+
+/**
+ * state::DisputeResolution, by variant index. Committed with WU-2.
+ *
+ * `supplier_bps` decides the money (`0` refunds the funder, `10000` releases to the
+ * supplier); this enum records which of the two outcomes was applied.
+ */
+export const DISPUTE_RESOLUTIONS = ["none", "refunded", "released"] as const;
+
+export type OrderOrigin = (typeof ORDER_ORIGINS)[number];
+export type OrderState = (typeof ORDER_STATES)[number];
+export type DisputeReason = (typeof DISPUTE_REASONS)[number];
+export type DisputeResolution = (typeof DISPUTE_RESOLUTIONS)[number];
 export type SupplierStatus = (typeof SUPPLIER_STATUSES)[number];
 
 /**
