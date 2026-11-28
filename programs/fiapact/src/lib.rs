@@ -33,9 +33,30 @@ declare_id!("2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G");
 /// Same rule as `caracasBusinessDate()` in `packages/sdk/src/pdas.ts`. A rail-B
 /// sale may only be recorded into the current Caracas business date.
 fn caracas_business_date(unix_timestamp: i64) -> u32 {
-    let seconds = unix_timestamp.saturating_sub(4 * 60 * 60);
-    let days = seconds.div_euclid(86_400);
+    civil_date_from_days(caracas_days(unix_timestamp))
+}
 
+/// Days since the Unix epoch in America/Caracas (UTC-4, fixed offset).
+fn caracas_days(unix_timestamp: i64) -> i64 {
+    unix_timestamp.saturating_sub(4 * 60 * 60).div_euclid(86_400)
+}
+
+/// Close-period date a rail-B entry belongs to (spec 002 section 3):
+/// `Daily` is today in Caracas, `Weekly` is the Monday that opens this week.
+fn caracas_period_date(unix_timestamp: i64, period: ClosePeriod) -> u32 {
+    let days = caracas_days(unix_timestamp);
+    match period {
+        ClosePeriod::Daily => civil_date_from_days(days),
+        ClosePeriod::Weekly => {
+            // 1970-01-01 was a Thursday: with 0 = Monday, Thursday is 3.
+            let monday_index = (days + 3).rem_euclid(7);
+            civil_date_from_days(days - monday_index)
+        }
+    }
+}
+
+/// `yyyymmdd` for a day number since the Unix epoch.
+fn civil_date_from_days(days: i64) -> u32 {
     // Howard Hinnant's civil_from_days: pure integer calendar math.
     let z = days + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
@@ -705,14 +726,21 @@ pub mod fiapact {
         let escrow = &ctx.accounts.pact_escrow;
         let now = Clock::get()?.unix_timestamp;
 
-        // Rail B is cash in hand: no card, no on-chain payment.
+        // Rail B is money already in hand: Pago Movil, cash or an incoming bank
+        // transfer. Never the on-chain rail.
         require!(
-            matches!(args.method, SaleMethod::PagoMovil | SaleMethod::Cash),
+            matches!(
+                args.method,
+                SaleMethod::PagoMovil | SaleMethod::Cash | SaleMethod::BankTransfer
+            ),
             FiapactError::InvalidSaleMethod
         );
         require!(args.amount > 0, FiapactError::ZeroAmount);
+        // The entry lands in the borrower's open period: today for a daily close,
+        // the Monday that opens the week for a weekly one (spec 002 section 3).
         require!(
-            args.close_date == caracas_business_date(now),
+            args.close_date
+                == caracas_period_date(now, ctx.accounts.merchant_profile.close_period),
             FiapactError::WrongCloseDate
         );
         require!(
@@ -1549,6 +1577,13 @@ pub struct RecordOffchainSale<'info> {
         constraint = merchant.key() == pact.merchant @ FiapactError::NotThePactMerchant,
     )]
     pub merchant: Signer<'info>,
+
+    /// The borrower profile, for its close period (daily or weekly).
+    #[account(
+        seeds = [b"merchant", merchant.key().as_ref()],
+        bump = merchant_profile.bump,
+    )]
+    pub merchant_profile: Account<'info, MerchantProfile>,
 
     #[account(
         mut,

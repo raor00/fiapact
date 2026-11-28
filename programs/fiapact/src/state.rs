@@ -120,6 +120,9 @@ pub enum SaleMethod {
     PagoMovil,
     /// Rail B: cash, settled at daily close.
     Cash,
+    /// Rail B: incoming bank transfer, settled at the open close period (v4,
+    /// appended by spec 002 section 3; existing indexes do not move).
+    BankTransfer,
 }
 
 /// Program-wide configuration.

@@ -74,6 +74,55 @@ const INCOME = {
 const REPAY = { percentOfIncoming: 0, fixedInstallments: 1 } as const;
 const CLOSE = { daily: 0, weekly: 1 } as const;
 
+const SALE_METHOD = { solanaPay: 0, pagoMovil: 1, cash: 2, bankTransfer: 3 } as const;
+
+const recordOffchainSaleIx = (args: {
+  merchant: PublicKey;
+  pact: PublicKey;
+  nonce: bigint;
+  amount: bigint;
+  closeDate: number;
+  method: keyof typeof SALE_METHOD;
+}) => {
+  const u32le = (v: number) => {
+    const b = Buffer.alloc(4);
+    b.writeUInt32LE(v);
+    return b;
+  };
+  return new TransactionInstruction({
+    programId: PROGRAM_ID,
+    keys: [
+      { pubkey: sdk.configPda(PROGRAM_ID)[0], isSigner: false, isWritable: false },
+      { pubkey: args.pact, isSigner: false, isWritable: true },
+      { pubkey: args.merchant, isSigner: true, isWritable: true },
+      {
+        pubkey: sdk.merchantProfilePda(PROGRAM_ID, args.merchant)[0],
+        isSigner: false,
+        isWritable: false,
+      },
+      { pubkey: sdk.pactEscrowPda(PROGRAM_ID, args.pact)[0], isSigner: false, isWritable: true },
+      {
+        pubkey: sdk.dailyClosePda(PROGRAM_ID, args.pact, args.closeDate)[0],
+        isSigner: false,
+        isWritable: true,
+      },
+      {
+        pubkey: sdk.saleReceiptPda(PROGRAM_ID, args.pact, args.nonce)[0],
+        isSigner: false,
+        isWritable: true,
+      },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.concat([
+      disc("record_offchain_sale"),
+      u64le(args.nonce),
+      u64le(args.amount),
+      u32le(args.closeDate),
+      Buffer.from([SALE_METHOD[args.method]]),
+    ]),
+  });
+};
+
 const initializePlatformIx = (
   authority: PublicKey,
   complianceAuthority: PublicKey,
@@ -472,6 +521,21 @@ const readProfileRaw = async (owner: PublicKey) => {
   };
 
   const today = () => sdk.caracasBusinessDate();
+
+  /** `yyyymmdd` of the Monday that opens the week containing `yyyymmdd`. */
+  const weekStart = (yyyymmdd: number) => {
+    const y = Math.floor(yyyymmdd / 10_000);
+    const m = Math.floor((yyyymmdd % 10_000) / 100);
+    const d = yyyymmdd % 100;
+    const date = new Date(Date.UTC(y, m - 1, d));
+    const mondayIndex = (date.getUTCDay() + 6) % 7; // 0 = Monday
+    date.setUTCDate(date.getUTCDate() - mondayIndex);
+    return (
+      date.getUTCFullYear() * 10_000 +
+      (date.getUTCMonth() + 1) * 100 +
+      date.getUTCDate()
+    );
+  };
 
   // -------------------------------------------------------------------------
   // 1. platform bootstrap
@@ -1011,7 +1075,7 @@ const readProfileRaw = async (owner: PublicKey) => {
     );
 
     await send(
-      await sdk.recordOffchainSale(ctx, {
+      recordOffchainSaleIx({
         merchant: merchant.publicKey,
         pact,
         nonce: 1n,
@@ -1051,6 +1115,26 @@ const readProfileRaw = async (owner: PublicKey) => {
       (await sdk.fetchPactByAddress(reader, pact))!.nextSaleNonce,
       2n,
     );
+
+    // v4: an incoming bank transfer belongs to rail B as well (spec 002 §3).
+    await send(
+      recordOffchainSaleIx({
+        merchant: merchant.publicKey,
+        pact,
+        nonce: 2n,
+        amount: sale,
+        closeDate: today(),
+        method: "bankTransfer",
+      }),
+      merchant,
+    );
+    const withTransfer = await sdk.fetchDailyClose(reader, pact, today());
+    assert.equal(withTransfer!.saleCount, 2);
+    assert.equal(withTransfer!.pendingAmount, sale * 2n);
+    assert.equal(
+      (await sdk.fetchPactByAddress(reader, pact))!.nextSaleNonce,
+      3n,
+    );
   });
 
   it("record_offchain_sale rejects another date, Solana Pay and a zero amount", async () => {
@@ -1069,7 +1153,7 @@ const readProfileRaw = async (owner: PublicKey) => {
 
     await expectFailure(
       send(
-        await sdk.recordOffchainSale(ctx, {
+        recordOffchainSaleIx({
           ...base,
           nonce: 1n,
           closeDate: today() - 1,
@@ -1080,7 +1164,7 @@ const readProfileRaw = async (owner: PublicKey) => {
     );
     await expectFailure(
       send(
-        await sdk.recordOffchainSale(ctx, {
+        recordOffchainSaleIx({
           ...base,
           nonce: 1n,
           method: "solanaPay" as unknown as "cash",
@@ -1091,18 +1175,113 @@ const readProfileRaw = async (owner: PublicKey) => {
     );
     await expectFailure(
       send(
-        await sdk.recordOffchainSale(ctx, { ...base, nonce: 1n, amount: 0n }),
+        recordOffchainSaleIx({ ...base, nonce: 1n, amount: 0n }),
         merchant,
       ),
       "ZeroAmount",
     );
     await expectFailure(
       send(
-        await sdk.recordOffchainSale(ctx, { ...base, nonce: 5n }),
+        recordOffchainSaleIx({ ...base, nonce: 5n }),
         merchant,
       ),
       "SaleNonceOutOfOrder",
     );
+  });
+
+  it("a weekly borrower records into the Monday that opens the week", async () => {
+    const semanal = Keypair.generate();
+    await airdrop(semanal);
+    await send(
+      registerMerchantIx({
+        attestor: compliance.publicKey,
+        merchantOwner: semanal.publicKey,
+        kind: "entrepreneur",
+        verification: "kyc",
+        incomeSource: "paymentLinkHistory",
+        repayMode: "percentOfIncoming",
+        closePeriod: "weekly",
+        verificationHash: Buffer.alloc(32, 23),
+        attestedIncome: BigInt(40 * USDC),
+        tier: 1,
+        expiresAt: BigInt(Math.floor(Date.now() / 1000) + 86_400),
+      }),
+      compliance,
+    );
+
+    const pactId = 700n;
+    await send(
+      await sdk.createPact(ctx, {
+        merchant: semanal.publicKey,
+        pactId,
+        invoiceHash: Buffer.alloc(32, 31),
+        supplier: supplier.publicKey,
+        amount: PACT_AMOUNT,
+        termDays: 30,
+        discountBps: DISCOUNT_BPS,
+        repayBps: REPAY_BPS,
+        level: 1,
+        grade: "A",
+        termsAttestor: compliance.publicKey,
+        usdcMint,
+      }),
+      semanal,
+    );
+    const pact = sdk.pactPda(PROGRAM_ID, semanal.publicKey, pactId)[0];
+    await send(await sdk.confirmTerms(ctx, { attestor: compliance.publicKey, pact }), compliance);
+    await send(
+      await sdk.fundPact(ctx, {
+        funder: funder.publicKey,
+        pact,
+        funderAta: account(funder),
+        usdcMint,
+        amount: PACT_AMOUNT,
+      }),
+      funder,
+    );
+    await send(
+      await sdk.paySupplier(ctx, {
+        caller: funder.publicKey,
+        pact,
+        supplier: supplier.publicKey,
+        supplierAta: account(supplier),
+        usdcMint,
+      }),
+      funder,
+    );
+
+    const monday = weekStart(today());
+    // The current business date is not the period date of a weekly close.
+    await expectFailure(
+      send(
+        recordOffchainSaleIx({
+          merchant: semanal.publicKey,
+          pact,
+          nonce: 1n,
+          amount: BigInt(USDC),
+          closeDate: today() === monday ? today() - 7 : today(),
+          method: "cash",
+        }),
+        semanal,
+      ),
+      "WrongCloseDate",
+    );
+
+    await send(
+      recordOffchainSaleIx({
+        merchant: semanal.publicKey,
+        pact,
+        nonce: 1n,
+        amount: BigInt(USDC),
+        closeDate: monday,
+        method: "bankTransfer",
+      }),
+      semanal,
+    );
+    const close = await sdk.fetchDailyClose(reader, pact, monday);
+    assert.isNotNull(close);
+    assert.equal(close!.closeDate, monday);
+    assert.equal(close!.saleCount, 1);
   });
 
   it("daily_close transfers exactly the reserved legs and settles once", async () => {
@@ -1113,7 +1292,7 @@ const readProfileRaw = async (owner: PublicKey) => {
 
     const sale = BigInt(12 * USDC);
     await send(
-      await sdk.recordOffchainSale(ctx, {
+      recordOffchainSaleIx({
         merchant: merchant.publicKey,
         pact,
         nonce: 1n,
