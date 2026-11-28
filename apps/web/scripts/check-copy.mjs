@@ -263,10 +263,15 @@ const REQUIRED_LABELS = [
   { file: join("lib", "honesty-labels.ts"), token: 'export const PILOT = "Piloto"' },
   { file: join("lib", "honesty-labels.ts"), token: 'export const PILOT_MODE = "Modo piloto"' },
   { file: join("lib", "honesty-labels.ts"), token: 'export const DEVNET = "Devnet"' },
+  { file: join("lib", "honesty-labels.ts"), token: 'export const LOCALNET = "Localnet"' },
+  // The caption has to know which cluster was read and which surface renders it,
+  // or a live localnet session would be labelled devnet.
+  { file: join("lib", "honesty-labels.ts"), token: 'export type SurfaceTone = "ops" | "borrower"' },
   { file: join("components", "site-shell.tsx"), token: "clusterChip(" },
   { file: join("app", "borrower", "layout.tsx"), token: "clusterChip(" },
-  { file: join("components", "dynamic", "toast-host.tsx"), token: "DEVNET" },
-  { file: join("components", "dynamic", "money-trail-dock.tsx"), token: "DEVNET" },
+  { file: join("app", "audit", "audit-explorer.tsx"), token: "dataSourceLabel(" },
+  { file: join("components", "dynamic", "toast-host.tsx"), token: "dataSourceLabel(" },
+  { file: join("components", "dynamic", "money-trail-dock.tsx"), token: "dataSourceLabel(" },
 ];
 
 for (const requirement of REQUIRED_LABELS) {

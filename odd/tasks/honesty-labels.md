@@ -43,5 +43,9 @@ Decision (Rafael, 2026-11-28; amends spec 004 §6 and spec 009 §2.6):
 - [x] T6 — `scripts/check-copy.mjs`: new required Coco phrases, keep "dólares
   digitales de prueba", and fail when "simulad" or "datos de prueba" survives in
   the rendered copy of `app/` and `components/`. Commit `0bde668`.
+- [x] T8 — `dataSourceLabel(mode, cluster, surface)` names the cluster that was
+  actually read: live+devnet says `Devnet`, live+localnet says `Localnet` on ops
+  surfaces and `Modo piloto` on a borrower surface, fixture says `Modo piloto`.
+  The toast tag and the dock caption follow the same rule.
 - [x] T7 — Gates observed on the final tree: `typecheck` clean, `check:copy`
   159 files / 0 hits, `build` 21 routes, `test:coco` 78/78.

@@ -474,7 +474,8 @@ export default async function PactDetailPage({ params }: Props) {
           <div className="table-wrap">
             <table>
               <caption>
-                {inventory.sku} · pedido {detail.summary.qty} unidades · {dataSourceLabel(config.mode)}
+                {inventory.sku} · pedido {detail.summary.qty} unidades ·{" "}
+                {dataSourceLabel(config.mode, config.cluster)}
               </caption>
               <thead>
                 <tr>

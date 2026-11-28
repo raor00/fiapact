@@ -189,7 +189,7 @@ export function AuditExplorer({
               <h2 id="pacts-observados">Pacts observados</h2>
             </div>
             <span className="pill">
-              {rails.length} Pact(s) · {dataSourceLabel(mode)}
+              {rails.length} Pact(s) · {dataSourceLabel(mode, cluster.cluster)}
             </span>
           </div>
 
@@ -324,7 +324,8 @@ export function AuditExplorer({
               <table>
                 <caption>
                   {selectedDetail.inventory.sku} ·{" "}
-                  {selectedListing?.title ?? "publicación del piloto"} · {dataSourceLabel(mode)}
+                  {selectedListing?.title ?? "publicación del piloto"} ·{" "}
+                  {dataSourceLabel(mode, cluster.cluster)}
                 </caption>
                 <thead>
                   <tr>
