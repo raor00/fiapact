@@ -2,7 +2,7 @@
 
 **The tab that pays itself back.** · *El fiado que se paga solo.*
 
-> ### `Program upgraded on devnet 2026-11-28 — no live app link, no video, not submitted`
+> ### `Devnet program upgraded 2026-11-28 · web app built and runnable locally · public URL, video and submission still pending`
 >
 > The program carries **23 Anchor instructions and 29 events**, and `tests/fiapact.ts`
 > (**3,129 lines**) runs **31 passing / 0 failing** on a fresh local validator. It is
@@ -11,11 +11,17 @@
 > [`5kjVmPTt…MzSJ6`](https://explorer.solana.com/tx/5kjVmPTtFrfXDk7RmFxGeutHLpc6nRCe9xi1hbXUUYBMipXeVARzGGxZfmQ6AJ41ef1cm5C3qq6r7BgujXMmzSJ6?cluster=devnet),
 > 749,864 bytes, identical to the build at commit `efa19b4` (`md5 fb93c8a2…`).
 >
+> The app in `apps/web` is **built and runs locally**: 23 routes across five roles, the
+> landing showcase (`/`), the 8-step guided pilot flow (`/start`), the daylight
+> borrower UI (`/borrower/*`), an installable PWA shell and **3 lightweight Next.js API
+> routes**. The program is also **seeded on devnet** — test USDC mint, Pact #1 and the
+> Pact #2 level-up — and every signature is in `docs/STATUS.md` § Devnet demo seed.
+>
 > What is **not** there: a public demo URL, a recorded video, the Solana Pay
 > transaction-request endpoint, Pollar / Firecrawl / ElevenLabs, and any on-chain
-> restock instruction. The panels in `apps/web` run on fixtures by default; their
-> live mode is **read-only + unsigned instruction preparation** — it never signs or
-> sends. **Nothing has been submitted.** `docs/STATUS.md` holds every signature.
+> restock instruction. The app reads fixtures by default; its live mode is
+> **read-only + unsigned instruction preparation** — it never signs or sends, and no
+> public deployment exists yet. **Nothing has been submitted.**
 >
 > **Solana devnet only, pilot scope, test data only, no real money.** No mainnet RPC
 > and no mainnet mint may ever appear in this repository.
@@ -23,12 +29,14 @@
 > Built for the **Dev3Pack Global Hackathon (Solana)**, 27–29 November 2026,
 > Caracas (UCV station) and remote.
 
-> **Submission window.** The 27 November kickoff slide states submissions close
-> **Sunday 29 at 07:00 UTC**, with no extension. Rafael's notes say 7AM Paris / 2AM
-> Caracas, which does not agree with the slide or with itself, and the dashboard has
-> not been checked yet — so this repository plans to the earliest plausible instant
-> (**02:00 Caracas**) instead of claiming a confirmed time. Sources and the full list
-> of kickoff facts: `docs/tasks.md` § Kickoff facts
+> **Submission window (not confirmed).** The 27 November kickoff slide states
+> submissions close **Sunday 29 at 07:00 UTC**, with no extension — that is **03:00
+> Caracas** (UTC-4) and **08:00 Paris** (CET, UTC+1). Rafael's notes say 7AM Paris /
+> 2AM Caracas, which is **06:00 UTC**: one hour earlier than the slide and consistent
+> with itself. The submission dashboard has not been checked, so neither time is
+> claimed as confirmed; this repository plans to the earlier one with a **02:00
+> Caracas** internal readiness target. Sources and the full list of kickoff facts:
+> `docs/tasks.md` § Kickoff facts
 > ([video](https://www.youtube.com/watch?v=yqjWEMdvfgg)).
 
 ---
@@ -166,15 +174,16 @@ Full detail: [`docs/architecture.md`](docs/architecture.md) ·
 | Latest upgrade (2026-11-28 17:29 Caracas) | [`5kjVmPTtFrfXDk7RmFxGeutHLpc6nRCe9xi1hbXUUYBMipXeVARzGGxZfmQ6AJ41ef1cm5C3qq6r7BgujXMmzSJ6`](https://explorer.solana.com/tx/5kjVmPTtFrfXDk7RmFxGeutHLpc6nRCe9xi1hbXUUYBMipXeVARzGGxZfmQ6AJ41ef1cm5C3qq6r7BgujXMmzSJ6?cluster=devnet) · slot `527362731` · 749,864 bytes · 23 instructions |
 | Original deploy (2026-11-27) | [`45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D`](https://explorer.solana.com/tx/45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D?cluster=devnet) — v3 binary, 436,912 bytes, 12 instructions |
 | Upgrade authority | `F93B9DZgiWS6mYr5mcjCncMuVqMpAUaHBL6oduRZsSjg` (devnet-only wallet, key kept outside the repo) |
-| Live demo link | **TBD** — panels exist in `apps/web` (fixture mode default; live mode reads devnet, never signs) |
-| Video | **TBD** — storyboard in [`docs/demo-script.md`](docs/demo-script.md) |
+| Live demo link | **TBD** — the app is built and runs locally (`pnpm --filter @fiapact/web dev`); no public URL is deployed yet |
+| Video | **TBD** — storyboard in [`docs/demo-script.md`](docs/demo-script.md); nothing recorded yet |
 | Network | Solana **devnet** |
 | Source | https://github.com/raor00/fiapact (public) |
 | Explorer links | Program and both signatures above |
 
-The program is deployed, upgraded and executable on devnet, and the deployed bytes
-were compared against the local build (`solana program dump` + `cmp`): identical.
-There is still **no public app URL and no video**. The address above is a
+The program is deployed, upgraded, seeded and executable on devnet, and the deployed
+bytes were compared against the local build (`solana program dump` + `cmp`):
+identical. There is still **no public app URL and no video**, and nothing has been
+submitted. The address above is a
 **program** address, not a token mint: 29 of the 30 projects in the May 2026 Top 30
 had a deployed program, and the one that declared a mint instead was the exception.
 
@@ -187,9 +196,9 @@ with a human doing the manual part, on devnet, with test data.
 
 | Piece | Built and tested | Piloto / pilot scope | Roadmap | Status today |
 | --- | --- | --- | --- | --- |
-| Anchor program: catalog + delivery escrow (`create_order`, `escrow_order`, `mark_shipped`, `confirm_delivery`, `expire_order`, `open_dispute`, `resolve_dispute`), `pay_supplier`, `repay_split`, `record_offchain_sale`, `daily_close`, `freeze_line`, `evaluate_pact`, 29 events | ● | — | — | ✅ 23 instructions, 31/0 tests, upgraded on devnet 2026-11-28 |
+| Anchor program: catalog + delivery escrow (`create_order`, `escrow_order`, `mark_shipped`, `confirm_delivery`, `expire_order`, `open_dispute`, `resolve_dispute`), `pay_supplier`, `repay_split`, `record_offchain_sale`, `daily_close`, `freeze_line`, `evaluate_pact`, 29 events | ● | — | — | ✅ 23 instructions, 31/0 tests, upgraded and seeded on devnet 2026-11-28 |
 | Pact lifecycle: `create_pact`, `confirm_terms`, `fund_pact`, human-confirmed terms | ● | — | — | ✅ built and tested |
-| Panels: funder, borrower, supplier, officer, public audit page (`apps/web`) | ● | ● live mode reads devnet and prepares **unsigned** instructions; it never signs or sends | ● signed transactions from the UI | ✅ built; fixture mode by default, demo URL **TBD** |
+| Web app (`apps/web`, 23 routes): landing showcase (`/`), 8-step guided flow (`/start`), funder, borrower, supplier, officer, public audit page, installable PWA shell (`/manifest.webmanifest`, `sw.js`, `/offline`) | ● built and run locally | ● live mode reads devnet and prepares **unsigned** instructions; it never signs or sends | ● signed transactions from the UI | ✅ built; fixture mode by default, public URL **TBD** |
 | Pago Móvil / cash record + `daily_close` (settle or freeze) | ● daily only | ● the cash itself is off-chain and declared by the borrower | ● weekly close (the program rejects it) | ✅ on chain, daily-only |
 | Levels earned by paying (`evaluate_pact`, `Config.level_limits`) | ● ladder US$100 / 250 / 500 as example values | ● levels 4-5 repeat level 3 (TBD design values) | ● real caps signed by the funder | ✅ on chain, values TBD |
 | KYC / KYB / screening screens | — | ● pilot-only: a human reviews, the screens are demo fixtures | ● partner or licensed provider integration | 🟡 pilot |
@@ -217,9 +226,10 @@ claiming anything about them:
   the Pago Móvil rail lives **inside** Fiapact, reconciled manually and off-chain. No
   real bolívares move, no settlement finality is claimed.
 - **Supplier payout, Bolívar Connect sandbox** ([`specs/014-bolivar-connect-payout.md`](specs/014-bolivar-connect-payout.md)):
-  Bolívar Connect is operated by Coco and used in its **sandbox** only, through the
-  minimal serverless route `apps/web/app/api/bolivar/{payout,webhook}`. It is not a
-  live payout.
+  Bolívar Connect is operated by Coco and used in its **sandbox** only, through two
+  lightweight Next API routes, `apps/web/app/api/bolivar/{payout,webhook}`. It is not a
+  live payout, and the third route (`dynamic/events`) only polls decoded events for
+  live mode.
 - **Not built:** funding that bolívar payout from Solana. The bolívar leg and the
   Solana ledger are not joined by any settlement this pilot performs.
 
@@ -237,7 +247,7 @@ claiming anything about them:
 | SDK | `@fiapact/sdk` (`packages/sdk`) | Types, PDAs, split math, 23 instruction builders, account readers, event decoders, no IDL needed |
 | Level suggestion | `services/ai-level` | Placeholder rules stub with outdated caps; the on-chain ladder is `evaluate_pact` |
 | Integrations | None live | Pollar, Firecrawl and ElevenLabs are **not** integrated; Coco is a pilot rail inside Fiapact |
-| Backend | **0 backend para la custodia y la auditoría en Solana**; una ruta serverless mínima solo para el pago en bolívares (sandbox de Bolívar Connect, operado por Coco) | `apps/web/app/api/bolivar/{payout,webhook}` (spec 014). Test USDC custody and every audit proof stay on Solana, browser-direct |
+| Backend | **Zero backend for Solana custody, signing or audit**; **3 lightweight Next.js API routes** in `apps/web/app/api/` | `bolivar/payout` and `bolivar/webhook` (Bolívar Connect sandbox, fail-closed without a key, spec 014) plus `dynamic/events` (live-mode event feed, spec 009). Test USDC custody and every audit proof stay on Solana, browser-direct (`/profile#verificar-nivel`) |
 
 Dependencies are pinned (`Cargo.lock`, `pnpm-lock.yaml`) and installed on this
 machine; nothing was ever installed in CI. `.env.example` ships with every value
@@ -262,7 +272,8 @@ fiapact/
 │   ├── 002-borrower-generalization.md  # v4: borrower kinds, purpose, payee, installments
 │   ├── 003…009                         # catalog escrow, demo experience, Coco rail, dynamic UI
 │   ├── 010-devnet-release-runbook.md   # the 2026-11-28 upgrade, step by step
-│   └── 011…013                         # wow moment, landing showcase, bolívar rail
+│   ├── 011…013                         # wow moment, landing showcase, bolívar rail
+│   └── 014, 014a, 015                  # Bolívar Connect payout, its refutation, commercial PWA flow
 ├── docs/
 │   ├── product-spec.md         # personas, user stories, scope, non-goals
 │   ├── architecture.md         # accounts, PDAs, instruction set, Solana Pay flow
@@ -274,6 +285,8 @@ fiapact/
 │   ├── judging-checklist.md    # Solana qualification + tracks, checkbox by checkbox
 │   ├── tasks.md                # Fri/Sat/Sun plan, owners, dependencies, acceptance
 │   ├── brand.md                # tagline, palette, logo status (v4: 4 directions, pending)
+│   ├── recording-inputs.md     # what may appear on screen, and what must be labelled
+│   ├── storyboard-v2.md        # 16-beat storyboard the recording inputs follow
 │   ├── STATUS.md               # done vs open, as of this pack
 │   └── assets/
 │       ├── fiapact-board-v4.png
@@ -285,7 +298,9 @@ fiapact/
 │   └── events.rs               # 29 events, one per state change, no PII
 ├── tests/fiapact.ts            # 3,129 lines: lifecycle, catalog escrow, negative tests (31 passing)
 ├── apps/
-│   ├── web/                    # funder, borrower, supplier, officer panels + public audit page
+│   ├── web/                    # Next.js app, 23 routes: landing showcase, /start guided flow,
+│   │                           #   funder / borrower / supplier / officer / audit, PWA shell,
+│   │                           #   3 API routes (app/api/bolivar/{payout,webhook}, dynamic/events)
 │   └── merchant/               # legacy v3 borrower skeleton, unused
 ├── packages/sdk/               # types, PDAs, 23 builders, account readers, event decoders
 ├── services/
@@ -334,6 +349,11 @@ solana program deploy target/deploy/fiapact.so \
 
 # 6. Environment (all values empty in the example file)
 cp .env.example .env
+
+# 7. The web app, built and runnable locally (no public URL is deployed yet)
+pnpm --filter @fiapact/web dev        # http://localhost:3000
+pnpm --filter @fiapact/web build      # production build
+pnpm --filter @fiapact/web check:copy # copy gates: jargon, compliance, mandatory phrases
 ```
 
 Devnet USDC for the demo: Circle faucet (`https://faucet.circle.com/?chain=SOL`).
@@ -349,7 +369,8 @@ The devnet USDC mint is a public devnet address documented in
 - No pooling of third-party funds; one funder ↔ one Pact.
 - No promise of return, no yield figure, no projection.
 - No private key, seed phrase, keypair JSON, API key or token in any file.
-- No `git remote`, no push, no submission without a separate GO from Rafael.
+- No push and no submission without a separate GO from Rafael. The public repo
+  exists; pushing further changes stays a deliberate act.
 - No claim of regulatory compliance. **Not legal advice.**
   See [`docs/compliance.md`](docs/compliance.md).
 
