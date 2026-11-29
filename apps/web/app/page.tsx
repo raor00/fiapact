@@ -10,8 +10,9 @@
  *  - every honesty label comes from `lib/honesty-labels.ts`, and the product
  *    facts (23 instructions, 29 events, 5 roles) are the verified counts, never a
  *    market figure. The backend fact is always qualified: custody and audit run
- *    with no server, and one minimal serverless route exists only for the bolívar
- *    payout in the Bolívar Connect sandbox.
+ *    with no server, while three lightweight Next API routes cover the bolívar
+ *    payout and its webhook in the Bolívar Connect sandbox plus the live dynamic
+ *    events feed.
  *  - `<IntroMotion />` stays mounted on this route only, and the hero renders
  *    visible text without JavaScript.
  *
@@ -132,7 +133,7 @@ export default function HomePage() {
     { label: "Instrucciones", value: "23" },
     { label: "Eventos", value: "29" },
     { label: "Roles en pantalla", value: "5" },
-    { label: "Ruta serverless", value: "1", trust: true },
+    { label: "Rutas API", value: "3", trust: true },
   ];
 
   const notes = [
@@ -175,6 +176,9 @@ export default function HomePage() {
               <Link className="button accent" href="/audit">
                 Verificar en auditoría
                 <Icon name="arrow-right" size={16} weight="bold" />
+              </Link>
+              <Link className="button ghost" href="/start">
+                Abrir app piloto
               </Link>
               <Link className="button ghost" href="#pantallas">
                 Ver las pantallas
@@ -280,8 +284,8 @@ export default function HomePage() {
               ))}
             </dl>
             <p className={styles.backendNote}>
-              0 backend para la custodia y la auditoría en Solana · una ruta serverless mínima solo
-              para el pago en bolívares (sandbox de Bolívar Connect)
+              Sin backend para la custodia y la auditoría en Solana · 3 rutas API livianas: pago y
+              webhook del sandbox de Bolívar Connect, y el feed de eventos dinámicos
             </p>
           </ScrollReveal>
 

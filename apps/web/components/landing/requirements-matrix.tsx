@@ -35,7 +35,7 @@ const REQUIREMENTS: Requirement[] = [
     id: "01",
     requirement: "Un programa Anchor en devnet",
     today:
-      "23 instrucciones y 29 eventos; 0 backend para custodia y auditoría, y una ruta serverless para el pago en bolívares.",
+      "23 instrucciones y 29 eventos; sin backend para custodia y auditoría en Solana, y 3 rutas API livianas: pago y webhook del sandbox de Bolívar Connect, y el feed de eventos.",
     route: { label: "/audit", href: "/audit" },
     proofs: [{ kind: "explorer", label: "Explorador" }],
   },
