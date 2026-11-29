@@ -25,8 +25,8 @@
       "viewport": "phone",
       "width": 780,
       "height": 1688,
-      "bytes": 53382,
-      "source": "piloto"
+      "bytes": 56836,
+      "source": "devnet"
     },
     {
       "id": "04-borrower-checkout-coco",
@@ -45,8 +45,8 @@
       "viewport": "phone",
       "width": 780,
       "height": 1688,
-      "bytes": 58356,
-      "source": "piloto"
+      "bytes": 63244,
+      "source": "devnet"
     },
     {
       "id": "06-borrower-restock",
@@ -55,8 +55,8 @@
       "viewport": "phone",
       "width": 780,
       "height": 1688,
-      "bytes": 57554,
-      "source": "piloto"
+      "bytes": 60488,
+      "source": "devnet"
     },
     {
       "id": "07-funder-marketplace",
@@ -119,6 +119,6 @@
       "source": "piloto"
     }
   ],
-  "carriedOver": 10,
-  "totalBytes": 595846
+  "carriedOver": 8,
+  "totalBytes": 607122
 }
