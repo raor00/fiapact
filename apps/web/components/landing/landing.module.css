@@ -254,6 +254,44 @@
   }
 }
 
+.videoCard {
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  align-items: center;
+  padding: clamp(20px, 3vw, 32px);
+  border-radius: 28px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+}
+
+.videoMeta {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.videoFrame {
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--obsidian);
+  box-shadow: 0 16px 36px -16px rgba(14, 14, 16, 0.35);
+}
+
+.videoPlayer {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+
+@media (max-width: 900px) {
+  .videoCard {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ------------------------------------------------------------------ hero --- */
 
 .hero {

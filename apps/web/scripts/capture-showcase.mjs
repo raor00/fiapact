@@ -335,9 +335,7 @@ const SHOTS = [
     expect: ["Tu camino de niveles"],
     alt: "Vista móvil del perfil de Carmen con su nivel actual y la escalera Tu camino de niveles en español claro.",
     async run(page) {
-      await page.click("Negocio · Carmen", '[role="tab"]').catch(() => {});
-      await page.js(`window.__showcase.scrollTo('#camino-niveles', 'start')`);
-      await page.js(`window.__showcase.scrollBy(-40)`);
+      await page.js(`window.scrollTo(0, 0)`);
     },
   },
   {

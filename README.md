@@ -6,7 +6,7 @@
 | --- | --- |
 | **Live demo** | https://fiapact.vercel.app (fixture/demo mode, test data) |
 | **Program ID (Solana devnet)** | [`2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`](https://explorer.solana.com/address/2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G?cluster=devnet) |
-| **Demo video** | [Demo video (2:04, captioned MP4)](https://github.com/raor00/fiapact/blob/main/docs/media/fiapact-demo-master.mp4) |
+| **Demo video** | [Watch 2:04 captioned demo online](https://fiapact.vercel.app/demo) ([Direct MP4](https://fiapact.vercel.app/demo/fiapact-demo-master.mp4)) |
 | **Source** | https://github.com/raor00/fiapact |
 
 > ### `Devnet program upgraded 2026-11-28 · live demo public on Vercel · 2:04 captioned video recorded · submission pending`

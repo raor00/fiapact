@@ -177,11 +177,11 @@ export default function HomePage() {
                 Abrir App PWA
                 <Icon name="arrow-right" size={16} weight="bold" />
               </Link>
-              <Link className={styles.heroSecondaryBtn} href="/profile#verificar-nivel">
-                Verificar en Devnet
+              <Link className={styles.heroSecondaryBtn} href="/demo">
+                Ver video (2:04)
               </Link>
-              <Link className={styles.heroTextLink} href="/start">
-                Recorrido guiado →
+              <Link className={styles.heroTextLink} href="/profile#verificar-nivel">
+                Verificar en Devnet →
               </Link>
             </div>
 
@@ -203,6 +203,40 @@ export default function HomePage() {
 
           <div className={styles.heroRailWrap}>
             <HeroCustodyRail caption="Así viaja cada Pact en custodia." />
+          </div>
+        </section>
+
+        <section className={styles.section} id="video" aria-labelledby="video-title">
+          <div className={styles.videoCard}>
+            <div className={styles.videoMeta}>
+              <p className="eyebrow">Demo en 2 minutos</p>
+              <h2 className={styles.headTitle} id="video-title">
+                Mira el flujo completo ahora
+              </h2>
+              <p className={styles.headLede}>
+                Pedido en custodia, liberación al confirmar entrega, Pago Móvil vía Coco y
+                verificación del programa sin salir de esta pantalla.
+              </p>
+              <div className={styles.actions}>
+                <Link className="button accent" href="/demo">
+                  Abrir reproductor completo
+                </Link>
+                <a className="button ghost" href="/demo/fiapact-demo-master.mp4" download>
+                  Descargar MP4
+                </a>
+              </div>
+            </div>
+            <div className={styles.videoFrame}>
+              <video
+                controls
+                playsInline
+                preload="metadata"
+                poster="/demo/poster.webp"
+                className={styles.videoPlayer}
+              >
+                <source src="/demo/fiapact-demo-master.mp4" type="video/mp4" />
+              </video>
+            </div>
           </div>
         </section>
 

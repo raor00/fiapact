@@ -300,9 +300,10 @@
 
 .receipt {
   margin-top: var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--state-ok) 40%, var(--line));
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--state-ok) 6%, var(--surface));
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
   padding: var(--space-4);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
