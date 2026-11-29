@@ -2,19 +2,27 @@
   "name": "fiapact",
   "private": true,
   "version": "0.1.0",
-  "description": "Fiapact \u2014 the tab that pays itself back. Pre-hackathon skeleton, Solana devnet only.",
-  "license": "UNLICENSED",
+  "description": "Fiapact \u2014 the tab that pays itself back. Solana devnet pilot: Anchor program, TypeScript SDK and the consolidated demo UI.",
+  "license": "MIT",
+  "packageManager": "pnpm@11.10.0",
   "workspaces": [
     "apps/*",
     "packages/*",
     "services/*"
   ],
   "scripts": {
-    "lint": "echo 'TODO: wire eslint after GO' && exit 0",
-    "test": "echo 'TODO: no root test runner yet' && exit 0",
+    "typecheck": "pnpm run typecheck:web && pnpm run typecheck:sdk && pnpm run typecheck:scripts",
+    "typecheck:web": "pnpm --filter @fiapact/web run typecheck",
+    "typecheck:sdk": "pnpm --filter @fiapact/sdk run typecheck",
+    "typecheck:scripts": "pnpm -C scripts run typecheck",
+    "test": "pnpm run check:copy && pnpm run test:web && pnpm run test:restock && pnpm run check:sdk",
+    "test:web": "pnpm run test:coco && pnpm run test:bolivar",
+    "test:coco": "pnpm --filter @fiapact/web run test:coco",
+    "test:bolivar": "pnpm --filter @fiapact/web exec node --import ./lib/rails/bolivar/__tests__/resolve-ts.mjs --test 'lib/rails/bolivar/__tests__/*.test.ts'",
+    "test:restock": "pnpm -C services/restock-agent run test",
     "test:anchor": "anchor test",
-    "build:sdk": "echo 'TODO: tsc build for @fiapact/sdk' && exit 0",
-    "seed:devnet": "echo 'TODO: run scripts/seed-test-data.ts after GO' && exit 0",
+    "check:copy": "pnpm --filter @fiapact/web run check:copy",
+    "check:sdk": "pnpm run check:discriminators && pnpm --filter @fiapact/sdk run check:fixtures && pnpm --filter @fiapact/sdk run check:history",
     "check:discriminators": "pnpm --filter @fiapact/sdk run check:discriminators"
   },
   "engines": {
