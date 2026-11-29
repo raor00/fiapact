@@ -35,7 +35,7 @@
       "viewport": "phone",
       "width": 780,
       "height": 1688,
-      "bytes": 56152,
+      "bytes": 54682,
       "source": "piloto"
     },
     {
@@ -130,5 +130,5 @@
     }
   ],
   "carriedOver": 11,
-  "totalBytes": 663274
+  "totalBytes": 661804
 }
