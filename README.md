@@ -6,10 +6,10 @@
 | --- | --- |
 | **Live demo** | https://fiapact.vercel.app (fixture/demo mode, test data) |
 | **Program ID (Solana devnet)** | [`2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`](https://explorer.solana.com/address/2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G?cluster=devnet) |
-| **Demo video** | VIDEO_URL_PENDING |
+| **Demo video** | [Demo video (2:04, captioned MP4)](https://github.com/raor00/fiapact/blob/main/docs/media/fiapact-demo-master.mp4) |
 | **Source** | https://github.com/raor00/fiapact |
 
-> ### `Devnet program upgraded 2026-11-28 · live demo public on Vercel · video and submission pending`
+> ### `Devnet program upgraded 2026-11-28 · live demo public on Vercel · 2:04 captioned video recorded · submission pending`
 >
 > The program carries **23 Anchor instructions and 29 events**, and `tests/fiapact.ts`
 > (**3,129 lines**) runs **31 passing / 0 failing** on a fresh local validator. It is
@@ -26,7 +26,7 @@
 >
 > The app is **deployed publicly at https://fiapact.vercel.app** in fixture/demo mode.
 >
-> What is **not** there: a recorded video (link pending), the Solana Pay
+> What is **not** there: the Solana Pay
 > transaction-request endpoint, Pollar / Firecrawl / ElevenLabs, and any on-chain
 > restock instruction. The app reads fixtures by default; its live mode is
 > **read-only + unsigned instruction preparation** — it never signs or sends.
@@ -184,7 +184,7 @@ Full detail: [`docs/architecture.md`](docs/architecture.md) ·
 | Original deploy (2026-11-27) | [`45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D`](https://explorer.solana.com/tx/45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D?cluster=devnet) — v3 binary, 436,912 bytes, 12 instructions |
 | Upgrade authority | `F93B9DZgiWS6mYr5mcjCncMuVqMpAUaHBL6oduRZsSjg` (devnet-only wallet, key kept outside the repo) |
 | Live demo link | https://fiapact.vercel.app — fixture/demo mode (test data, labelled pilot); also runs locally with `pnpm --filter @fiapact/web dev` |
-| Video | VIDEO_URL_PENDING — script in [`docs/demo-script.md`](docs/demo-script.md) |
+| Video | [Demo video (2:04, captioned MP4)](https://github.com/raor00/fiapact/blob/main/docs/media/fiapact-demo-master.mp4) — script in [`docs/demo-script.md`](docs/demo-script.md) |
 | Network | Solana **devnet** |
 | Source | https://github.com/raor00/fiapact (public) |
 | Explorer links | Program and both signatures above |

@@ -1,0 +1,80 @@
+{
+  "generatedAt": "2026-11-29T03:22:58.684Z",
+  "server": "https://fiapact.vercel.app",
+  "file": "/Users/oviedo/Documents/GitHub/Dev3Pack/fiapact/docs/media/fiapact-demo-master.mp4",
+  "bytes": 4672433,
+  "fps": 30,
+  "speed": 1,
+  "durationSeconds": 124,
+  "recordedSeconds": 124.006,
+  "frames": 7241,
+  "beats": [
+    {
+      "id": "title",
+      "plannedMs": 10000,
+      "actualMs": 10000,
+      "ok": true
+    },
+    {
+      "id": "hero",
+      "plannedMs": 12000,
+      "actualMs": 12001,
+      "ok": true
+    },
+    {
+      "id": "catalog",
+      "plannedMs": 14000,
+      "actualMs": 14000,
+      "ok": true
+    },
+    {
+      "id": "officer-funder",
+      "plannedMs": 12000,
+      "actualMs": 12000,
+      "ok": true
+    },
+    {
+      "id": "custody-release",
+      "plannedMs": 16000,
+      "actualMs": 16000,
+      "ok": true
+    },
+    {
+      "id": "checkout-close",
+      "plannedMs": 14000,
+      "actualMs": 14000,
+      "ok": true
+    },
+    {
+      "id": "levels",
+      "plannedMs": 12000,
+      "actualMs": 12000,
+      "ok": true
+    },
+    {
+      "id": "proof",
+      "plannedMs": 22000,
+      "actualMs": 22000,
+      "ok": true
+    },
+    {
+      "id": "closing",
+      "plannedMs": 12000,
+      "actualMs": 12001,
+      "ok": true
+    }
+  ],
+  "video": {
+    "codec": "h264",
+    "width": 1280,
+    "height": 720,
+    "pixFmt": "yuv420p",
+    "frameRate": "30/1",
+    "bitRate": 290299
+  },
+  "audio": {
+    "codec": "aac",
+    "bitRate": 2272
+  },
+  "failures": []
+}
