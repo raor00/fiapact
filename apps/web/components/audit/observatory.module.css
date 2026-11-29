@@ -903,19 +903,19 @@
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   background: var(--warn-bg);
   font-size: 0.74rem;
-  color: #f6d9ac;
+  color: var(--warn-text);
 }
 
 .riskBlock[data-tone="alert"] {
   border-left-color: var(--alert);
   background: var(--alert-bg);
-  color: #ffc9c2;
+  color: var(--alert-text);
 }
 
 .riskBlock[data-tone="ok"] {
   border-left-color: var(--state-ok);
-  background: color-mix(in srgb, var(--state-ok) 8%, var(--bg-elevated));
-  color: #a9f5d2;
+  background: var(--ok-bg);
+  color: var(--ok-text);
 }
 
 .riskBlock strong {
@@ -964,7 +964,7 @@
 
 .custodyStep[data-state="blocked"] {
   border-top-color: var(--alert);
-  color: #ffc9c2;
+  color: var(--alert-text);
 }
 
 .custodyLabel {

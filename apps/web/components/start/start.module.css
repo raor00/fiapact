@@ -28,7 +28,7 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--fg-muted);
-  background: #060606;
+  background: var(--chrome-bg);
   border-bottom: 1px solid var(--line);
 }
 
@@ -106,7 +106,7 @@
 
 .footer {
   border-top: 1px solid var(--line);
-  background: #070707;
+  background: var(--footer-bg);
   color: var(--fg-faint);
   font-size: var(--step--1);
 }

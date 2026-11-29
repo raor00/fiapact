@@ -43,12 +43,13 @@ export function OpsDemoBar({
 }
 
 const OPS_LINKS: { href: string; label: string }[] = [
-  { href: "/audit", label: "Auditoría" },
-  { href: "/profile", label: "Perfil y nivel" },
+  { href: "/start", label: "App piloto" },
+  { href: "/borrower", label: "Carmen" },
   { href: "/funder", label: "Fondeador" },
   { href: "/supplier", label: "Proveedor" },
   { href: "/officer", label: "Oficial" },
-  { href: "/borrower", label: "Vista Carmen" },
+  { href: "/profile", label: "Perfil y nivel" },
+  { href: "/audit", label: "Auditoría" },
 ];
 
 export function OpsHeader({ subtitle }: { subtitle: string }) {

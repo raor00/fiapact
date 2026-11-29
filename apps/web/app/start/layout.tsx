@@ -39,12 +39,15 @@ export default function StartLayout({ children }: { children: React.ReactNode })
       </div>
 
       <header className={styles.header}>
-        <Link className="wordmark" href="/start">
+        <Link className="wordmark" href="/">
           Fiapact
         </Link>
         <span className={styles.statusSpacer} />
+        <Link className={styles.headerLink} href="/">
+          Inicio
+        </Link>
         <Link className={styles.headerLink} href="/borrower">
-          Ir a la app de Carmen
+          Ir a Carmen
         </Link>
       </header>
 

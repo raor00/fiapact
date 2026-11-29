@@ -70,7 +70,7 @@ export const SHOWCASE_SHOTS: ShowcaseShot[] = [
     group: "borrower",
     width: 390,
     height: 844,
-    title: "Confirmá lo que llegó",
+    title: "Confirma lo que llegó",
     alt: "Modal móvil de confirmación de entrega con el aviso Confirma solo si revisaste la mercancía antes de liberar el pago al proveedor.",
     source: "pilot",
   },

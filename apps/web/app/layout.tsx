@@ -38,15 +38,15 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "Fiapact",
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
   },
   // A phone number in a pilot about pacts is always a false positive.
   formatDetection: { telephone: false, address: false, email: false },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0a0a",
-  colorScheme: "dark",
+  themeColor: "#faf8f5",
+  colorScheme: "light",
   width: "device-width",
   initialScale: 1,
 };

@@ -173,12 +173,12 @@ export default function HomePage() {
               custodia del programa hasta que la persona confirma que llegó bien.
             </p>
             <div className={styles.actions}>
-              <Link className="button accent" href="/audit">
-                Verificar en auditoría
+              <Link className="button accent" href="/start">
+                Abrir app piloto
                 <Icon name="arrow-right" size={16} weight="bold" />
               </Link>
-              <Link className="button ghost" href="/start">
-                Abrir app piloto
+              <Link className="button ghost" href="/audit">
+                Verificar en auditoría
               </Link>
               <Link className="button ghost" href="#pantallas">
                 Ver las pantallas
@@ -303,9 +303,9 @@ export default function HomePage() {
 
             <ScrollReveal delay={0.06} className={styles.closing}>
               <div>
-                <h2 className={styles.closingTitle}>Empezá por el registro, no por la promesa.</h2>
+                <h2 className={styles.closingTitle}>Empieza por el registro, no por la promesa.</h2>
                 <p className={styles.closingLede}>
-                  {`Verificá el nivel contra ${programCluster} desde tu navegador, sin servidor.`}
+                  {`Verifica el nivel contra ${programCluster} desde tu navegador, sin servidor.`}
                 </p>
               </div>
               <div className={styles.closingActions}>

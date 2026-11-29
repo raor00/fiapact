@@ -42,6 +42,8 @@ export default function BorrowerLayout({ children }: { children: React.ReactNode
         <span>{clusterChip(getConfig().cluster)}</span>
         <span className="demo-bar-spacer" />
         <span>Carmen · Bodega Carmen (persona ficticia)</span>
+        <span aria-hidden="true">·</span>
+        <Link href="/">Inicio</Link>
       </div>
 
       <header className="site-header">
