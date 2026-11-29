@@ -42,38 +42,38 @@ export const HERO_CUSTODY_STOPS: CustodyStop[] = [
     stage: "Fondeado",
     move: "fondeador → custodia",
     amount: "US$80,00",
-    detail: "El fondeador entrega el monto del Pact, no la persona que pide.",
+    detail: "el fondeador entrega el monto",
   },
   {
     stage: "En custodia",
     move: "custodia → pedido",
     amount: "US$80,00",
-    detail: "El dinero queda en una cuenta del programa, atada a ese pedido y a nadie más.",
+    detail: "atado a ese pedido, en una cuenta del programa",
     custody: true,
   },
   {
     stage: "Enviado",
     move: "nota de despacho",
     amount: null,
-    detail: "El proveedor avisa que despachó. Aquí todavía no se mueve dinero.",
+    detail: "aquí no se mueve dinero",
   },
   {
     stage: "Liberado",
     move: "custodia → proveedor",
     amount: "US$80,00",
-    detail: "Se paga al proveedor solo cuando la persona confirma que llegó bien.",
+    detail: "paga al confirmar la entrega",
   },
   {
     stage: "Cobros",
     move: "ventas → devolución",
     amount: "US$33,60",
-    detail: "Cada venta devuelve un porcentaje, sin que haya que acordarse.",
+    detail: "un porcentaje de cada venta",
   },
 ];
 
-/** Vertical centre of each stop inside the 100-unit track. */
+/** Vertical centre of each stop inside the 100-unit track, before measuring. */
 const STOP_Y = [10, 30, 50, 70, 90];
-const PACKET_HEIGHT = 8;
+const PACKET_HEIGHT = 5;
 const ADVANCE_MS = 2800;
 
 export function HeroCustodyRail({ caption }: { caption: string }) {
@@ -83,6 +83,9 @@ export function HeroCustodyRail({ caption }: { caption: string }) {
   const [paused, setPaused] = useState(false);
   const [inView, setInView] = useState(true);
   const frame = useRef<HTMLDivElement | null>(null);
+  const list = useRef<HTMLOListElement | null>(null);
+  /** Where the highlighted row actually sits, in percent of the track. */
+  const [centre, setCentre] = useState(STOP_Y[1]);
 
   useEffect(() => {
     setMounted(true);
@@ -91,6 +94,35 @@ export function HeroCustodyRail({ caption }: { caption: string }) {
   // Only measure and animate after hydration: the first client render has to
   // match the server markup exactly.
   const animate = mounted && reduced === false && DYNAMIC_ENABLED && inView && !paused;
+
+  // Rows have different heights because each one carries its own explanation,
+  // so the packet is placed from the measured row centre instead of a fixed
+  // guess. It stays correct when the copy wraps on a narrow screen.
+  useEffect(() => {
+    if (!mounted) return;
+    const node = list.current;
+    if (!node) return;
+
+    const measure = () => {
+      const rows = Array.from(node.children) as HTMLElement[];
+      const row = rows[active % HERO_CUSTODY_STOPS.length];
+      if (!row) return;
+      const track = node.getBoundingClientRect();
+      const box = row.getBoundingClientRect();
+      if (!track.height) return;
+      const offset = box.top + box.height / 2 - track.top;
+      setCentre((offset / track.height) * 100);
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [active, mounted]);
 
   useEffect(() => {
     if (!mounted) return;
@@ -116,7 +148,8 @@ export function HeroCustodyRail({ caption }: { caption: string }) {
   }, [animate]);
 
   const highlighted = active % HERO_CUSTODY_STOPS.length;
-  const packetY = STOP_Y[highlighted] - PACKET_HEIGHT / 2;
+  const packetY = centre - PACKET_HEIGHT / 2;
+  const progress = Math.min(1, Math.max(0.04, centre / 100));
 
   return (
     <div
@@ -148,17 +181,17 @@ export function HeroCustodyRail({ caption }: { caption: string }) {
               height="100"
               rx="1"
               style={{ transformBox: "fill-box", transformOrigin: "50% 0%" }}
-              initial={{ scaleY: (highlighted + 1) / HERO_CUSTODY_STOPS.length }}
-              animate={{ scaleY: (highlighted + 1) / HERO_CUSTODY_STOPS.length }}
+              initial={{ scaleY: progress }}
+              animate={{ scaleY: progress }}
               transition={{ duration: animate ? 0.5 : 0, ease: [...EASE] }}
             />
             {animate ? (
               <motion.rect
                 className={styles.railPacket}
-                x="1.4"
-                width="5.2"
+                x="2"
+                width="4"
                 height={PACKET_HEIGHT}
-                rx="2.6"
+                rx="2"
                 initial={{ y: packetY }}
                 animate={{ y: packetY }}
                 transition={{ duration: 0.6, ease: [...EASE] }}
@@ -166,17 +199,17 @@ export function HeroCustodyRail({ caption }: { caption: string }) {
             ) : (
               <rect
                 className={styles.railPacketStatic}
-                x="1.4"
+                x="2"
                 y={packetY}
-                width="5.2"
+                width="4"
                 height={PACKET_HEIGHT}
-                rx="2.6"
+                rx="2"
               />
             )}
           </svg>
         </div>
 
-        <ol className={styles.stops}>
+        <ol className={styles.stops} ref={list}>
           {HERO_CUSTODY_STOPS.map((stop, index) => (
             <li
               key={stop.stage}

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "Pago Móvil vía Coco, sin salir de Fiapact" (spec 012 §5).
+ * "Pago Móvil vía Coco, sin salir de Fiapact" (spec 012 §5, corrected by 014a).
  *
  * Two spines, never one:
  *  1. Solana Devnet is the only column for custody, credit and public audit. It
@@ -9,9 +9,11 @@
  *  2. Coco is the Venezuelan edge inside `/borrower/checkout`: the shop's
  *     customer pays with Pago Móvil without leaving the screen.
  *
- * The third fact is the honest one: the supplier payout in bolívares through
- * Coco is blocked until Coco confirms a business disbursement mechanism, so it
- * is drawn dashed and labelled, never implied.
+ * The supplier side in bolívares is the third fact and it stays qualified: the
+ * payout goes through `Bolívar Connect API (operado por Coco)` and only runs in
+ * the provider's sandbox, so it is drawn dashed and labelled `Piloto · sandbox`.
+ * The landing never claims a production rail, never claims a single legal
+ * company behind both rails, and never claims the payout is a judging track.
  *
  * The connector paths draw once when the diagram reaches the viewport; under
  * reduced motion or `NEXT_PUBLIC_FIAPACT_DYNAMIC=off` they are simply drawn, and
@@ -33,22 +35,26 @@ import { shotById, showcaseSrc } from "./showcase-data";
 /** Loose tuple, so the value can travel inside a variant object as well. */
 const EASE_CURVE: [number, number, number, number] = [EASE[0], EASE[1], EASE[2], EASE[3]];
 
+/** The supplier payout label: sandbox only, never a production rail. */
+const PAYOUT_LABEL = "Piloto · sandbox";
+
 const COCO_CARDS = [
   {
     title: "Solana sostiene la custodia",
-    body: "El fondeo nominativo, la custodia de entrega, los abonos por venta, el cierre del día y la auditoría pública viven en el programa. Coco no reemplaza esa custodia.",
+    body: "Fondeo, custodia, abonos, cierre y auditoría viven en el programa.",
   },
   {
-    title: "Coco cobra en el borde venezolano",
-    body: "El cliente del comercio paga con Pago Móvil vía Coco dentro de la pantalla de cobro: sin redirigir a otra aplicación y sin sacar a Carmen de la suya.",
+    title: "Coco cobra en el borde",
+    body: "El cliente paga con Pago Móvil sin salir de Fiapact.",
   },
   {
-    title: "Piloto, sin finalidad inventada",
-    body: "El cobro corre en modo piloto y el comprobante queda En proceso, pendiente de confirmación final. El pago en bolívares al proveedor está bloqueado hasta que Coco confirme un mecanismo empresarial.",
+    title: "Pago al proveedor",
+    body: "En bolívares por Bolívar Connect API (operado por Coco).",
+    tag: PAYOUT_LABEL,
   },
 ];
 
-export function CocoRailSection() {
+export function CocoRailSection({ checkoutAvailable }: { checkoutAvailable: boolean }) {
   const reduced = useReducedMotion();
   const [mounted, setMounted] = useState(false);
   const checkout = shotById("04");
@@ -78,8 +84,8 @@ export function CocoRailSection() {
             Pago Móvil vía Coco, sin salir de Fiapact
           </h2>
           <p className={styles.headLede}>
-            Solana sostiene la custodia, el crédito y la auditoría pública. Coco entra en el cobro
-            venezolano por Pago Móvil dentro de la misma pantalla del comercio.
+            Solana sostiene la custodia, el crédito y la auditoría. Coco cobra en Pago Móvil dentro
+            de la misma pantalla.
           </p>
 
           <ScrollStagger className={styles.cocoCards} stagger={0.05}>
@@ -87,19 +93,23 @@ export function CocoRailSection() {
               <ScrollItem key={card.title} className={styles.cocoCard} y={12}>
                 <h3>{card.title}</h3>
                 <p>{card.body}</p>
+                {card.tag ? <span className={styles.cocoCardTag}>{card.tag}</span> : null}
               </ScrollItem>
             ))}
           </ScrollStagger>
 
           <div className={styles.spineWrap}>
-            <svg className={styles.spineSvg} viewBox="0 0 360 190" role="img">
-              <title>Dos columnas: Solana sostiene la custodia y la auditoría, Coco cobra en el borde venezolano</title>
-
+            <svg
+              className={styles.spineSvg}
+              viewBox="0 0 360 190"
+              role="img"
+              aria-label="Solana sostiene la custodia y la auditoría; Coco cobra el Pago Móvil; el pago al proveedor en bolívares pasa por Bolívar Connect en sandbox"
+            >
               <text className={styles.spineKickerTrust} x="16" y="14">
                 SOLANA DEVNET
               </text>
               <text className={styles.spineSub} x="16" y="28">
-                custodia, crédito y auditoría en una sola columna
+                custodia y auditoría
               </text>
 
               <motion.path className={styles.spineTrust} d="M16 54 H344" {...draw(0)} />
@@ -107,72 +117,47 @@ export function CocoRailSection() {
               <circle className={styles.spineNodeTrust} cx="152" cy="54" r="3.6" />
               <circle className={styles.spineNodeTrust} cx="244" cy="54" r="3.6" />
               <circle className={styles.spineNodeTrust} cx="322" cy="54" r="3.6" />
-              <text className={styles.spineLabel} x="64" y="70" textAnchor="middle">
+              <text className={styles.spineLabel} x="64" y="72" textAnchor="middle">
                 fondeo
               </text>
-              <text className={styles.spineLabel} x="64" y="80" textAnchor="middle">
-                nominativo
-              </text>
-              <text className={styles.spineLabel} x="152" y="70" textAnchor="middle">
-                orden en
-              </text>
-              <text className={styles.spineLabel} x="152" y="80" textAnchor="middle">
+              <text className={styles.spineLabel} x="152" y="72" textAnchor="middle">
                 custodia
               </text>
-              <text className={styles.spineLabel} x="244" y="70" textAnchor="middle">
-                abonos y
+              <text className={styles.spineLabel} x="244" y="72" textAnchor="middle">
+                abonos
               </text>
-              <text className={styles.spineLabel} x="244" y="80" textAnchor="middle">
-                cierre del día
-              </text>
-              <text className={styles.spineLabel} x="322" y="70" textAnchor="middle">
+              <text className={styles.spineLabel} x="322" y="72" textAnchor="middle">
                 auditoría
-              </text>
-              <text className={styles.spineLabel} x="322" y="80" textAnchor="middle">
-                pública
               </text>
 
               <motion.path className={styles.spineJoin} d="M8 54 V150" {...draw(0.2)} />
-              <text className={styles.spineNote} x="16" y="104">
+              <text className={styles.spineNote} x="16" y="112">
                 el pedido viaja con su custodia
-              </text>
-              <text className={styles.spineNote} x="16" y="114">
-                y el comprobante queda en la cadena
               </text>
 
               <text className={styles.spineKickerSignal} x="16" y="138">
-                PAGO MÓVIL VÍA COCO · DENTRO DEL COBRO
+                PAGO MÓVIL VÍA COCO
               </text>
 
-              <motion.path className={styles.spineSignal} d="M16 150 H214" {...draw(0.35)} />
-              <motion.path className={styles.spineBlocked} d="M214 150 H332" {...draw(0.55)} />
+              <motion.path className={styles.spineSignal} d="M16 150 H200" {...draw(0.35)} />
+              <motion.path className={styles.spineBlocked} d="M200 150 H332" {...draw(0.55)} />
               <circle className={styles.spineNodeSignal} cx="96" cy="150" r="3.6" />
-              <circle className={styles.spineNodeSignal} cx="214" cy="150" r="3.6" />
+              <circle className={styles.spineNodeSignal} cx="200" cy="150" r="3.6" />
               <circle className={styles.spineNodeBlocked} cx="332" cy="150" r="3.6" />
-              <text className={styles.spineLabel} x="96" y="166" textAnchor="middle">
-                cobro cliente
+              <text className={styles.spineLabel} x="96" y="168" textAnchor="middle">
+                cobro
               </text>
-              <text className={styles.spineLabel} x="96" y="176" textAnchor="middle">
-                → comercio
-              </text>
-              <text className={styles.spineLabel} x="214" y="166" textAnchor="middle">
+              <text className={styles.spineLabel} x="200" y="168" textAnchor="middle">
                 comprobante
               </text>
-              <text className={styles.spineLabel} x="214" y="176" textAnchor="middle">
-                en piloto
+              <text className={styles.spineBlockedLabel} x="344" y="168" textAnchor="end">
+                Bolívar Connect API
               </text>
-              <text className={styles.spineBlockedLabel} x="344" y="166" textAnchor="end">
-                pago a proveedor
-              </text>
-              <text className={styles.spineBlockedLabel} x="344" y="176" textAnchor="end">
-                en bolívares: bloqueado
+              <text className={styles.spineBlockedLabel} x="344" y="180" textAnchor="end">
+                {PAYOUT_LABEL}
               </text>
             </svg>
           </div>
-
-          <p className={styles.cocoChip}>
-            {`${PILOT} · Cobro cliente → comercio integrado · Pago a proveedor bloqueado`}
-          </p>
 
           <Link className="button accent" href="/borrower/checkout">
             Abrir cobro con Coco
@@ -183,7 +168,7 @@ export function CocoRailSection() {
         <ScrollReveal className={styles.cocoVisual} y={18}>
           <span className={styles.cocoPhone}>
             <PhoneFrame>
-              {checkout ? (
+              {checkout && checkoutAvailable ? (
                 <img
                   className={styles.shotImage}
                   src={showcaseSrc(checkout)}
@@ -193,12 +178,14 @@ export function CocoRailSection() {
                   loading="lazy"
                   decoding="async"
                 />
-              ) : null}
+              ) : (
+                <span className={styles.framePending}>
+                  <span className={styles.framePendingLabel}>Pendiente</span>
+                </span>
+              )}
             </PhoneFrame>
           </span>
-          <p className={styles.note}>
-            {`Cobrar venta · Pago Móvil vía Coco dentro de Fiapact. ${PILOT}.`}
-          </p>
+          <p className={styles.note}>{`Cobro con Pago Móvil vía Coco · ${PILOT}.`}</p>
         </ScrollReveal>
       </div>
     </section>

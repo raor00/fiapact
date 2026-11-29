@@ -27,9 +27,46 @@ Decisions taken while implementing:
 - Studio/Tailwind-free and dependency-free: `motion`, `@radix-ui/react-dialog`
   and `@phosphor-icons/react` were already installed.
 
+Corrections applied during the lane (Rafael + Devin, same day):
+
+- **Density.** The first assembly rendered ~1,650 visible words on `/`. The page was
+  compressed to **847** (measured from the rendered `<main>` of the SSR HTML, words
+  only, tags/scripts stripped): every screenshot keeps a title but loses its
+  explanatory caption, the matrix drops the "screen" column, the Coco cards are one
+  line each, and the notes list is down to three rows.
+- **Backend truth.** No unqualified `0 backend` anywhere. The proof strip carries the
+  exact sentence `0 backend para la custodia y la auditoría en Solana · una ruta
+  serverless mínima solo para el pago en bolívares (sandbox de Bolívar Connect)`, and
+  the matrix row 01 repeats the qualification.
+- **Coco and Bolívar Connect.** Customer side stays `Pago Móvil vía Coco`; the
+  supplier payout is `Bolívar Connect API (operado por Coco)` labelled
+  `Piloto · sandbox`, drawn dashed because no production rail exists. No claim of a
+  single legal company, no claim of a judging track.
+- **Missing captures.** `public/showcase/` files belong to the capture lane. The page
+  checks each file on the server and renders a flat `Pendiente` frame inside the same
+  reserved box (`aspect-ratio`, no `box-shadow`, no fake image) when the file is not
+  there yet, so the 12-shot contract and CLS stay intact while 04/10/11 are produced.
+- **PWA.** `InstallPwaButton` from `components/pwa` is mounted in the honest-scope
+  section, unchanged, so installation is discoverable from `/`.
+
 ## Tasks
 
-- [ ] T1 — landing motion primitives + animated hero custody rail (S1).
-- [ ] T2 — real screenshot gallery (S2), Coco rail (S3), compliance matrix (S4).
-- [ ] T3 — page integration S1–S6: roles (S5), honest scope + closing (S6).
-- [ ] T4 — Gates: `typecheck`, `check:copy` on the final tree.
+- [x] T1 — landing motion primitives + animated hero custody rail (S1).
+  Commit `6af33a5`.
+- [x] T2 — real screenshot gallery (S2), Coco rail (S3), compliance matrix (S4).
+  Commit `1f5e508`.
+- [x] T3 — page integration S1–S6: roles (S5), honest scope + closing (S6), PWA
+  install affordance, compressed copy, qualified backend and Bolívar Connect facts,
+  graceful `Pendiente` frames for captures that do not exist yet.
+- [x] T4 — Gates on the final tree: `node apps/web/scripts/check-copy.mjs` OK (203
+  files, 0 hits); `./node_modules/.bin/tsc --noEmit` OK (0 errors); rendered `/` 847
+  visible words; 9 of 12 captures present, 4 `Pendiente` frames (3 gallery + 1 Coco)
+  and 9 `<img>` — no broken frame, no invented shot.
+
+## Open for other lanes
+
+- Captures 04, 10, 11 still absent; they must be recaptured after the devnet seed
+  (live data visible) and committed by the capture lane. Nothing on `/` changes when
+  they land.
+- O3 Option A (daylight borrower theme) was **not** started: `app/borrower/layout.tsx`
+  was dirty from spec 015 during this lane.

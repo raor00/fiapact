@@ -447,12 +447,11 @@
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  overflow: hidden;
   color: var(--fg);
   font-size: var(--step--1);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  text-wrap: balance;
 }
 
 .chipPilot {
@@ -494,13 +493,6 @@
   outline-offset: 3px;
 }
 
-.frameProves {
-  margin: 0;
-  color: var(--fg-muted);
-  font-size: var(--step--1);
-  line-height: 1.5;
-}
-
 .frameFoot {
   display: flex;
   flex-wrap: wrap;
@@ -527,6 +519,31 @@
   font-family: var(--font-mono);
   font-size: 0.66rem;
   letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* A capture the capture lane has not produced yet: a flat reserved box, never a
+   broken image and never an invented frame. */
+.frameSlot {
+  display: block;
+  width: 100%;
+}
+
+.framePending {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-2);
+}
+
+.framePendingLabel {
+  color: var(--fg-faint);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
@@ -1033,4 +1050,286 @@
   .galleryGrid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* --------------------------------------------------------------- roles --- */
+
+.roleGrid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 1000px) {
+  .roleGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .roleGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.roleCard {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+
+.roleTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--fg-muted);
+}
+
+.roleIndex {
+  color: var(--signal);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.16em;
+}
+
+.roleTitle {
+  margin: 0;
+  font-size: var(--step-0);
+  letter-spacing: -0.01em;
+}
+
+.roleBody {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--step--1);
+  line-height: 1.5;
+}
+
+.roleFoot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+
+.roleLink {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--signal);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.roleTag {
+  padding: 1px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.roleTag[data-trust="true"] {
+  border-color: var(--trust-border);
+  background: var(--trust-bg);
+  color: var(--trust-text);
+}
+
+/* ---------------------------------------------------- honest scope S6 --- */
+
+.truthGrid {
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  align-items: start;
+}
+
+.proofStrip {
+  display: grid;
+  gap: 1px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--line);
+}
+
+.proofCell {
+  padding: var(--space-4);
+  background: var(--bg-elevated);
+}
+
+.proofCell dt {
+  color: var(--fg-faint);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.proofCell dd {
+  margin: var(--space-1) 0 0;
+  color: var(--fg);
+  font-size: var(--step-3);
+  letter-spacing: -0.03em;
+}
+
+.proofCell dd[data-trust="true"] {
+  color: var(--trust);
+}
+
+.notes {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.noteItem {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  color: var(--fg-muted);
+  font-size: var(--step--1);
+  line-height: 1.5;
+}
+
+.noteItem svg {
+  margin-top: 2px;
+  color: var(--trust);
+}
+
+.closing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--trust);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+
+.closingTitle {
+  margin: 0 0 var(--space-2);
+  font-size: var(--step-2);
+  letter-spacing: -0.02em;
+}
+
+.closingLede {
+  margin: 0;
+  max-width: 58ch;
+  color: var(--fg-muted);
+}
+
+.closingActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.provenance {
+  max-width: 80ch;
+  margin: 0;
+  color: var(--fg-faint);
+  font-size: var(--step--1);
+  line-height: 1.5;
+}
+
+.disclosure {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+  color: var(--fg-faint);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.03em;
+  line-height: 1.6;
+}
+
+@media (max-width: 900px) {
+  .truthGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .proofStrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ------------------------------------------------------------ utilities --- */
+
+/* The backend fact is a sentence, never a bare number (spec 014a). */
+.backendNote {
+  margin: var(--space-3) 0 0;
+  color: var(--fg-muted);
+  font-size: var(--step--1);
+  line-height: 1.5;
+}
+
+.installRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-start;
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+  color: var(--fg-muted);
+  font-size: var(--step--1);
+}
+
+.cocoCardTag {
+  display: inline-block;
+  margin-top: var(--space-2);
+  padding: 1px 7px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-pill);
+  color: var(--warn);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.roleCell {
+  display: flex;
+  min-width: 0;
+}
+
+.rolePress {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+
+.roleTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.proofReveal {
+  margin-bottom: var(--space-5);
 }

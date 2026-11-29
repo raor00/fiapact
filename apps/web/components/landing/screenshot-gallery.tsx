@@ -45,18 +45,37 @@ function shotLabel(shot: ShowcaseShot): string {
   return shot.source === "devnet" ? "Devnet" : PILOT;
 }
 
-function ShotFrame({ shot }: { shot: ShowcaseShot }) {
-  const image = (
-    <img
-      className={styles.shotImage}
-      src={showcaseSrc(shot)}
-      alt={shot.alt}
-      width={shot.width}
-      height={shot.height}
-      loading="lazy"
-      decoding="async"
-    />
+/**
+ * A capture that does not exist yet renders a flat `Pendiente` panel inside the
+ * same reserved box: no broken-image icon, no invented screenshot, no layout
+ * shift. `onError` covers a file that disappears after the server check.
+ */
+function PendingFrame() {
+  return (
+    <span className={styles.framePending}>
+      <span className={styles.framePendingLabel}>Pendiente</span>
+    </span>
   );
+}
+
+function ShotFrame({ shot, available }: { shot: ShowcaseShot; available: boolean }) {
+  const [failed, setFailed] = useState(false);
+
+  const image =
+    available && !failed ? (
+      <img
+        className={styles.shotImage}
+        src={showcaseSrc(shot)}
+        alt={shot.alt}
+        width={shot.width}
+        height={shot.height}
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailed(true)}
+      />
+    ) : (
+      <PendingFrame />
+    );
 
   return shot.viewport === "phone" ? (
     <PhoneFrame>{image}</PhoneFrame>
@@ -67,12 +86,13 @@ function ShotFrame({ shot }: { shot: ShowcaseShot }) {
   );
 }
 
-export function ScreenshotGallery() {
+export function ScreenshotGallery({ available }: { available: Record<string, boolean> }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [mounted, setMounted] = useState(false);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   const visible = SHOWCASE_SHOTS.filter((shot) => filter === "all" || shot.group === filter);
+  const captured = (shot: ShowcaseShot) => available[shot.id] !== false;
   const active = openIndex === null ? null : (SHOWCASE_SHOTS[openIndex] ?? null);
 
   useEffect(() => {
@@ -97,18 +117,16 @@ export function ScreenshotGallery() {
     <section className={styles.section} id="pantallas" aria-labelledby="pantallas-title">
       <header className={styles.head}>
         <div>
-          <p className="eyebrow">Doce capturas · cero maquetas</p>
+          <p className="eyebrow">Doce capturas reales</p>
           <h2 className={styles.headTitle} id="pantallas-title">
             Así se ve cada pantalla
           </h2>
           <p className={styles.headLede}>
-            Capturas reales de la aplicación corriendo: seis vistas móviles para quien pide y seis
-            pantallas de operación, perfil y auditoría.
+            La aplicación corriendo: seis vistas móviles y seis pantallas de operación y
+            auditoría.
           </p>
         </div>
-        <p className={styles.note}>
-          {`Capturas tomadas directo de la aplicación en ${PILOT.toLowerCase()} con personas y comercios ficticios.`}
-        </p>
+        <p className={styles.note}>Personas y comercios ficticios.</p>
       </header>
 
       <div className={styles.filters} role="tablist" aria-label="Filtrar capturas">
@@ -138,28 +156,37 @@ export function ScreenshotGallery() {
       >
         <ScrollStagger className={styles.galleryGrid} stagger={0.06}>
           {visible.map((shot) => (
-            <ScrollItem key={shot.id} className={styles.frameCard}>
+            <ScrollItem
+              key={shot.id}
+              className={shot.viewport === "desktop" ? styles.frameCardWide : styles.frameCard}
+            >
               <div className={styles.frameHead}>
                 <span className={styles.frameIndex}>{shot.id}</span>
                 <h3 className={styles.frameTitle}>{shot.title}</h3>
                 <span className={styles.chipPilot}>{shotLabel(shot)}</span>
               </div>
 
-              <button
-                type="button"
-                className={styles.frameButton}
-                onClick={() => setOpenIndex(SHOWCASE_SHOTS.findIndex((entry) => entry.id === shot.id))}
-                aria-label={`Ampliar la captura: ${shot.title}`}
-              >
-                <ShotFrame shot={shot} />
-              </button>
-
-              <p className={styles.frameProves}>{shot.proves}</p>
+              {captured(shot) ? (
+                <button
+                  type="button"
+                  className={styles.frameButton}
+                  onClick={() =>
+                    setOpenIndex(SHOWCASE_SHOTS.findIndex((entry) => entry.id === shot.id))
+                  }
+                  aria-label={`Ampliar la captura: ${shot.title}`}
+                >
+                  <ShotFrame shot={shot} available />
+                </button>
+              ) : (
+                <div className={styles.frameSlot}>
+                  <ShotFrame shot={shot} available={false} />
+                </div>
+              )}
 
               <div className={styles.frameFoot}>
                 <span className={styles.frameRoute}>{shot.route}</span>
                 <Link className={styles.frameLink} href={shot.route}>
-                  Abrir la pantalla
+                  Abrir
                   <Icon name="arrow-up-right" size={12} weight="bold" />
                 </Link>
               </div>
@@ -206,7 +233,7 @@ export function ScreenshotGallery() {
               </div>
 
               <div className={styles.lightboxShot}>
-                <ShotFrame shot={active} />
+                <ShotFrame shot={active} available={captured(active)} />
               </div>
 
               <p className={styles.lightboxAlt}>{active.alt}</p>
