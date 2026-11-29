@@ -208,6 +208,21 @@ Every ✅ row above is checked by something you can run: `target/idl/fiapact.jso
 (23 instructions), `tests/fiapact.ts` (31 passing), the devnet signatures in §4, or
 the code path named in the row. Nothing aspirational is ticked.
 
+### Bordes en bolívares (piloto)
+
+The two bolívar edges are **Piloto**, and each has its own spec — read the spec before
+claiming anything about them:
+
+- **Customer side, Coco Wallet** ([`specs/013-bolivares-coco-solana.md`](specs/013-bolivares-coco-solana.md)):
+  the Pago Móvil rail lives **inside** Fiapact, reconciled manually and off-chain. No
+  real bolívares move, no settlement finality is claimed.
+- **Supplier payout, Bolívar Connect sandbox** ([`specs/014-bolivar-connect-payout.md`](specs/014-bolivar-connect-payout.md)):
+  Bolívar Connect is operated by Coco and used in its **sandbox** only, through the
+  minimal serverless route `apps/web/app/api/bolivar/{payout,webhook}`. It is not a
+  live payout.
+- **Not built:** funding that bolívar payout from Solana. The bolívar leg and the
+  Solana ledger are not joined by any settlement this pilot performs.
+
 ---
 
 ## 6. Stack
@@ -222,6 +237,7 @@ the code path named in the row. Nothing aspirational is ticked.
 | SDK | `@fiapact/sdk` (`packages/sdk`) | Types, PDAs, split math, 23 instruction builders, account readers, event decoders, no IDL needed |
 | Level suggestion | `services/ai-level` | Placeholder rules stub with outdated caps; the on-chain ladder is `evaluate_pact` |
 | Integrations | None live | Pollar, Firecrawl and ElevenLabs are **not** integrated; Coco is a pilot rail inside Fiapact |
+| Backend | **0 backend para la custodia y la auditoría en Solana**; una ruta serverless mínima solo para el pago en bolívares (sandbox de Bolívar Connect, operado por Coco) | `apps/web/app/api/bolivar/{payout,webhook}` (spec 014). Test USDC custody and every audit proof stay on Solana, browser-direct |
 
 Dependencies are pinned (`Cargo.lock`, `pnpm-lock.yaml`) and installed on this
 machine; nothing was ever installed in CI. `.env.example` ships with every value

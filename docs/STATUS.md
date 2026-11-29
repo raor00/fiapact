@@ -37,7 +37,17 @@ Commands, order and evidence: `specs/010-devnet-release-runbook.md` (§1–§8).
 
 ---
 
-## Devnet demo seed (2026-11-28, **pilot**) — partial trail, one step blocked
+## Devnet demo seed (2026-11-28, **pilot**) — Pact #1 rail-A partial, level-up proven on Pact #2
+
+Read this section in order, because it contains three different truths:
+
+- **Pact #1** walked the catalog spine and the rail-B close, then its rail A was
+  rejected (self-buyer fixture) and was later executed **partially** with Aurora as
+  the test buyer: `SaleSplit` on chain, obligation US$78.40 → **US$72.00**.
+- **Pact #2** (second batch of the same SKU) reached a terminal **`Repaid`** and
+  `evaluate_pact` scored it: **that is the level-up proof** (Carmen 1 → 2).
+- **A distinct-buyer rail A does not exist**: Aurora doubled as the test buyer, which
+  is a labelled shortcut for the pilot, not a production flow.
 
 Seeded with `scripts/seed-catalog.ts --send` and driven with
 `scripts/demo-catalog.ts --send` (§8 of the runbook). Everything below is test data
@@ -87,8 +97,8 @@ Pilot Pact #1 (`scripts/demo-catalog.ts`, 40 × US$2.00 = US$80.00, `repayBps` 8
 | 7 `confirm_delivery` | escrow released, US$80.00 to Aurora | `FUydZEXcoH862JJDG14VXoNqm91uoxa3jomxSELScGBdtQ57JxEL7mXMTA81hfvUfjVjDQxDJN8fFtFaV7gBXaM` |
 | 8 `record_offchain_sale` (rail B, business date 20261128, US$20.00) | booked | `4fkVyKx9ktTJJ87Qz5QuaZZk5ETdBykgE5yhMRwiMR4Z9FGaYD166UHgLxib6uKVzs5rp8yvfM57TL18JQR3Veci` |
 | 8 `daily_close` | settled US$1.60, `on_time true` | `4BdQk8jZFgkRiLRo2RG8fU4NNLZdu4Pdnmg4Gsex4ijb7Up4KQYR2Eps2G35Sd2SfnTiFwna8dcr3mYbwBa6HWqY` |
-| — `repay_split` (rail A) | **not executed** — see the blocker below | — |
-| — `evaluate_pact` | **not executed** (the driver stops at the failed rail-A step) | — |
+| — `repay_split` (rail A) on Pact #1 | **not in this first run** (the labelled self-buyer fixture was rejected by the program); executed afterwards with Aurora as the test buyer — see below | `4XfUvTS9yG2gGCc5dctf1GpMT8TtHF1Vdv4Y9C8cbkoZpFM9s6SJTZycfg39Pu9ZhbqkpLMQhazz7Zcbs7e4P5Pu` |
+| — `evaluate_pact` on Pact #1 | executed afterwards: **0 events, no level change** (Pact #1 stays `Repaying` with US$72.00 outstanding) | `5ntnzzqth5TR11U7osbe2uNdoZ4JFYL8haEnzdQchai8RHDTjuL4Vk9gXbUaTkLJeoMemmi1F4PcuVT8jKGHfw3e` |
 
 State read back from devnet after step 8: Aurora settlement **80.00**, Luis
 **1,421.60**, Carmen **1,498.40**, fee vault **0.00** test USDC (fee is 0 bps, TBD);
@@ -173,6 +183,14 @@ Remaining gaps of this seed, stated plainly: no `LevelChanged` was driven twice,
 distinct-buyer rail-A sale exists (Aurora doubles as buyer), the restock agent is
 still off-chain only, and `demo-catalog.ts` needs a `--listing-index` flag before a
 second Pact can be driven by the committed script alone.
+
+**Bordes en bolívares (piloto).** Neither bolívar edge is part of this seed. The
+customer-side Coco rail is `specs/013-bolivares-coco-solana.md`; the supplier payout
+is the Bolívar Connect **sandbox** operated by Coco, `specs/014-bolivar-connect-payout.md`,
+surfaced by the minimal serverless route `apps/web/app/api/bolivar/{payout,webhook}`.
+**The Solana funding of that payout is not built**: the two legs are not joined by any
+settlement this pilot performs. Custody and every audit proof stay on Solana, which is
+why the README says `0 backend` only about custody and audit.
 
 Presenter environment values (public only, for `.env.local`, which is git-ignored):
 `NEXT_PUBLIC_FIAPACT_MODE`, `NEXT_PUBLIC_FIAPACT_PROGRAM_ID=2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`,
