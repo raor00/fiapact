@@ -32,7 +32,7 @@ import { clusterChip } from "../../lib/honesty-labels";
 
 export default function BorrowerLayout({ children }: { children: React.ReactNode }) {
   return (
-    <>
+    <div data-theme="borrower-light" className="borrower-theme">
       <a className="skip-link" href="#contenido">
         Saltar al contenido
       </a>
@@ -75,6 +75,6 @@ export default function BorrowerLayout({ children }: { children: React.ReactNode
           </span>
         </div>
       </footer>
-    </>
+    </div>
   );
 }

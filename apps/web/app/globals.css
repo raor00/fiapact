@@ -26,7 +26,7 @@
   /* ---- ink ------------------------------------------------------------ */
   --fg: #f2efe9;
   --fg-muted: #a49b90;
-  --fg-faint: #6f6862;
+  --fg-faint: #8c847b;
 
   /* ---- signal & states ------------------------------------------------ */
   --signal: #e0a95b;
@@ -38,6 +38,21 @@
   --alert-bg: #2a1210;
   --warn: #e0a95b;
   --warn-bg: #241a0c;
+
+  /* ---- trust blue & semantic text/bg pairs (spec 012 §2.5) ------------ */
+  --trust: #6ea8f7;
+  --trust-bg: #0e1a2b;
+  --trust-border: #4a82cf;
+  --trust-text: #b8d5fc;
+  --trust-ink: #071426;
+  --friendly: #e8925a;
+  --ok-bg: #082019;
+  --ok-text: #a9f5d2;
+  --alert-text: #ffc9c2;
+  --warn-text: #f6d9ac;
+  --chrome-bg: #060606;
+  --footer-bg: #070707;
+  --alert-ink: #1a0705;
 
   /* ---- legacy aliases still referenced by routed screens -------------- */
   --paper: var(--bg);
@@ -271,7 +286,7 @@ hr {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--fg-muted);
-  background: #060606;
+  background: var(--chrome-bg);
   border-bottom: 1px solid var(--line);
 }
 
@@ -446,7 +461,7 @@ hr {
   border-top: 1px solid var(--line);
   color: var(--fg-faint);
   font-size: var(--step--1);
-  background: #070707;
+  background: var(--footer-bg);
 }
 
 .site-footer-inner {
@@ -577,6 +592,13 @@ hr {
   font-weight: 650;
 }
 
+.pill-trust {
+  border-color: var(--trust-border);
+  background: var(--trust-bg);
+  color: var(--trust-text);
+  font-weight: 650;
+}
+
 .pill-agent {
   border-color: var(--fg);
   background: var(--fg);
@@ -610,19 +632,19 @@ hr {
 .notice-alert {
   border-left-color: var(--alert);
   background: var(--alert-bg);
-  color: #ffc9c2;
+  color: var(--alert-text);
 }
 
 .notice-warn {
   border-left-color: var(--warn);
   background: var(--warn-bg);
-  color: #f6d9ac;
+  color: var(--warn-text);
 }
 
 .notice-ok {
   border-left-color: var(--state-ok);
-  background: #082019;
-  color: #a9f5d2;
+  background: var(--ok-bg);
+  color: var(--ok-text);
 }
 
 .notice-accent {
@@ -781,7 +803,7 @@ button.accent:hover,
 
 button.danger {
   --btn-bg: var(--alert);
-  --btn-fg: #1a0705;
+  --btn-fg: var(--alert-ink);
   border-color: var(--alert);
 }
 
@@ -1789,4 +1811,82 @@ legend {
   .site-header-inner {
     padding: var(--space-2) var(--space-3);
   }
+}
+
+/* =====================================================================
+ * Daylight borrower theme (spec 012 §2.3 B / §2.4 Option A).
+ *
+ * Scoped to [data-theme="borrower-light"], applied by app/borrower/layout.tsx
+ * only. The dark landing, funder, supplier, officer and audit surfaces are
+ * untouched: every token below is a local override inside the scope.
+ *
+ * Rationale (spec 012 §2.3 B): a cheap Android read outdoors in Venezuelan
+ * daylight. Warm paper canvas, crisp white cards, AA-verified ink and one
+ * Trust Blue. Flat surfaces only — no gradients, no shadows, no blur.
+ * ===================================================================== */
+
+[data-theme="borrower-light"] {
+  /* ---- surfaces ------------------------------------------------------- */
+  --bg: #faf8f5;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f2eee8;
+  --surface-3: #e8e3db;
+  --line: #d9d4cc;
+  --line-strong: #8a8278;
+  --chrome-bg: #ffffff;
+  --footer-bg: #f2eee8;
+
+  /* ---- ink (AA or better on --bg and --surface) ----------------------- */
+  --fg: #141312;
+  --fg-muted: #57524c;
+  --fg-faint: #666059;
+
+  /* ---- trust blue ----------------------------------------------------- */
+  --trust: #1d4ed8;
+  --trust-bg: #eef4fc;
+  --trust-border: #1d4ed8;
+  --trust-text: #1d4ed8;
+  --trust-ink: #ffffff;
+
+  /* ---- states --------------------------------------------------------- */
+  --state-ok: #067a46;
+  --state-ok-ink: #ffffff;
+  --ok-bg: #eaf8f0;
+  --ok-text: #067a46;
+  --alert: #b91c1c;
+  --alert-bg: #fdecec;
+  --alert-text: #b91c1c;
+  --alert-ink: #ffffff;
+  --warn: #8a5200;
+  --warn-bg: #fdf4e3;
+  --warn-text: #8a5200;
+  --signal: #8f5c0e;
+  --signal-strong: #744a0b;
+  --signal-ink: #ffffff;
+  --friendly: #b84a14;
+
+  color-scheme: light;
+}
+
+/*
+ * The page chrome lives on <body>, outside the scoped wrapper, so the ambient
+ * dark layers have to be switched off from there. `:has()` keeps it scoped:
+ * a page without the borrower wrapper keeps the dark spotlight and grain.
+ */
+body:has([data-theme="borrower-light"]) {
+  background-color: #faf8f5;
+}
+
+body:has([data-theme="borrower-light"])::before,
+body:has([data-theme="borrower-light"])::after {
+  content: none;
+  background: none;
+}
+
+/* The wrapper itself must cover the viewport so no dark canvas leaks through. */
+.borrower-theme {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--fg);
 }

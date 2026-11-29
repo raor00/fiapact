@@ -101,7 +101,7 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--signal);
-  background: #060606;
+  background: var(--chrome-bg);
   border-bottom: 1px solid var(--line);
   text-align: center;
 }
