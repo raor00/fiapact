@@ -9,6 +9,12 @@ The frame-level companion is `docs/storyboard-v2.md` (what is in frame, motion,
 burned captions). Both files carry the same beat numbers and the same timings — if
 one changes, the other changes in the same commit.
 
+The **route-level** companion is `docs/recording-inputs.md`: the ordered surfaces,
+the expected visible text, the guided 8-step path, the per-surface narration that is
+allowed, the degraded-RPC / missing-credential / missing-asset fallbacks and the
+pre-record checklist. This file owns the beats and the voiceover; that file owns
+what is on screen behind them.
+
 Authority for the levels/verifier/intro material: **`specs/011-wow-moment.md`**
 (commit `13e8de0`, status **design spec, not implemented**). Every string quoted
 from it below is accepted spec copy, not my invention. Whether it exists on the
@@ -222,8 +228,11 @@ the spec cuts.
 | Level-up dialog | `/borrower/pact` | `¡Subiste a Nivel 2!` + `Ahora puedes pedir hasta US$250,00 por Pact. Lo calculó el programa cuando devolviste a tiempo y confirmaste que la mercancía llegó bien.` + `Entendido` |
 | Level verification | `/audit` | `Verificar` → `COINCIDE` + `NIVEL VERIFICADO` / `NIVEL NO COINCIDE`; "Nivel: se reconstruye desde los eventos y se compara con el perfil." |
 
-Not built: the ladder, `/profile`, the verifier CTA and simulator, the intro
-motion, the micro-motion.
+Built since that list was written: the ladder (`components/borrower/level-ladder.tsx`),
+`/profile` with the verifier CTA and simulator (`components/profile/`), and the intro
+motion (`components/dynamic/intro-motion.tsx`). "In the tree" is still not "observed
+on the recording machine" — pre-flight step 7 decides, and
+`docs/recording-inputs.md` §2b is the readback.
 
 ### 3c. The two states a take can be in, and the honest fallback
 
