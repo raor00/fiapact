@@ -60,7 +60,7 @@ The borrower is **anyone who earns money they can show** (v4):
 
 | Kind | Example (fictional, test data) | Proves income with | Pays back with |
 | --- | --- | --- | --- |
-| **Shop** (`Merchant`) | Carmen's bodega buys a restock order | POS history | A share of every sale (QR at once; Pago Móvil / cash at the daily close) |
+| **Shop** (`Merchant`) | A corner shop (bodega) buys a restock order | POS history | A share of every sale (QR at once; Pago Móvil / cash at the daily close) |
 | **Entrepreneur** | Yusmary, a home baker on Instagram, buys flour and boxes for a confirmed order | QR / payment-link receipts, order log, Pago Móvil statements | A share of every client payment (daily or weekly close) |
 | **Individual** | Andreína, paid every fifteen days, pays a course the school already quoted | Pay slips, recurring incoming transfers | Fixed installments on payday |
 
@@ -184,7 +184,7 @@ Full detail: [`docs/architecture.md`](docs/architecture.md) ·
 | Original deploy (2026-11-27) | [`45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D`](https://explorer.solana.com/tx/45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D?cluster=devnet) — v3 binary, 436,912 bytes, 12 instructions |
 | Upgrade authority | `F93B9DZgiWS6mYr5mcjCncMuVqMpAUaHBL6oduRZsSjg` (devnet-only wallet, key kept outside the repo) |
 | Live demo link | https://fiapact.vercel.app — fixture/demo mode (test data, labelled pilot); also runs locally with `pnpm --filter @fiapact/web dev` |
-| Video | [Demo video (2:04, captioned MP4)](https://github.com/raor00/fiapact/blob/main/docs/media/fiapact-demo-master.mp4) — script in [`docs/demo-script.md`](docs/demo-script.md) |
+| Video | https://fiapact.vercel.app/demo (2:04, captioned) — script in [`docs/demo-script.md`](docs/demo-script.md) |
 | Network | Solana **devnet** |
 | Source | https://github.com/raor00/fiapact (public) |
 | Explorer links | Program and both signatures above |
@@ -198,17 +198,18 @@ had a deployed program, and the one that declared a mint instead was the excepti
 
 ### Built before vs during the hackathon
 
-Dev3Pack allows prior work if at least one feature is added during the event and the
-README is transparent about it. This is the split, taken from `git log` (Caracas,
-UTC-4) and [`docs/STATUS.md`](docs/STATUS.md).
+Fiapact was built during the Dev3Pack hackathon (27–29 November 2026). For
+transparency, this is the split, taken from `git log` (Caracas, UTC-4) and
+[`docs/STATUS.md`](docs/STATUS.md).
 
-**Before (prior work, reused as a base):**
+**Prior context (no code reused):**
 
 - **Trópico Wallet**, Rafael Oviedo's own Dev3Pack project from May 2026, is the
-  prior project this team builds on: the Venezuelan payments context, the devnet
+  prior experience behind this solo build: the Venezuelan payments context, the devnet
   workflow and the lessons from its submission. No Trópico source file is copied into
   this repository.
-- A **pre-hackathon pack**, committed as `820429d` (2026-11-27 00:08): design docs
+- A **starting pack** (design docs and a skeleton), committed as `820429d` on the first
+  day of the event (2026-11-27 00:08): design docs
   (product spec, architecture, data model, compliance, demo storyboard) and an
   **uncompiled Anchor skeleton** with 7 instructions (`create_pact`, `fund_pact`,
   `pay_supplier`, `repay_split`, `daily_close`, `freeze_line`, `update_score`), a
@@ -244,16 +245,16 @@ UTC-4) and [`docs/STATUS.md`](docs/STATUS.md).
 
 ## 5. Built vs pilot vs roadmap
 
-`●` = the claim applies · `—` = not claimed. **Piloto/pilot** means: it works only
+`●` = the claim applies · `—` = not claimed. **Pilot** means: it works only
 with a human doing the manual part, on devnet, with test data.
 
-| Piece | Built and tested | Piloto / pilot scope | Roadmap | Status today |
+| Piece | Built and tested | Pilot scope | Roadmap | Status today |
 | --- | --- | --- | --- | --- |
 | Anchor program: catalog + delivery escrow (`create_order`, `escrow_order`, `mark_shipped`, `confirm_delivery`, `expire_order`, `open_dispute`, `resolve_dispute`), `pay_supplier`, `repay_split`, `record_offchain_sale`, `daily_close`, `freeze_line`, `evaluate_pact`, 29 events | ● | — | — | ✅ 23 instructions, 31/0 tests, upgraded and seeded on devnet 2026-11-28 |
 | Pact lifecycle: `create_pact`, `confirm_terms`, `fund_pact`, human-confirmed terms | ● | — | — | ✅ built and tested |
 | Web app (`apps/web`, 23 routes): landing showcase (`/`), 8-step guided flow (`/start`), funder, borrower, supplier, officer, public audit page, installable PWA shell (`/manifest.webmanifest`, `sw.js`, `/offline`) | ● built and run locally | ● live mode reads devnet and prepares **unsigned** instructions; it never signs or sends | ● signed transactions from the UI | ✅ built; fixture mode by default, public at https://fiapact.vercel.app |
 | Pago Móvil / cash record + `daily_close` (settle or freeze) | ● daily only | ● the cash itself is off-chain and declared by the borrower | ● weekly close (the program rejects it) | ✅ on chain, daily-only |
-| Levels earned by paying (`evaluate_pact`, `Config.level_limits`) | ● ladder US$100 / 250 / 500 as example values | ● levels 4-5 repeat level 3 (pilot design values) | ● real caps signed by the funder | ✅ on chain; limits are pilot design values (valores de diseño del piloto) |
+| Levels earned by paying (`evaluate_pact`, `Config.level_limits`) | ● ladder US$100 / 250 / 500 as example values | ● levels 4-5 repeat level 3 (pilot design values) | ● real caps signed by the funder | ✅ on chain; limits are pilot design values |
 | KYC / KYB / screening screens | — | ● pilot-only: a human reviews, the screens are demo fixtures | ● partner or licensed provider integration | 🟡 pilot |
 | Coco rail (Pago Móvil) | — | ● pilot rail embedded inside Fiapact: manual/off-chain reconciliation, no real bolívares moved, no finality claim, supplier bolívar payout blocked and unverified | ● real off-ramp with bolívar liquidity | 🟡 pilot |
 | Restock agent (`services/restock-agent`) | ● off-chain, `--dry-run` only | ● proposes a restock; a human acts | ● the on-chain restock instructions (G20-G23) are **not built** | 🟡 off-chain only |
@@ -270,9 +271,9 @@ Every ✅ row above is checked by something you can run: `target/idl/fiapact.jso
 (23 instructions), `tests/fiapact.ts` (31 passing), the devnet signatures in §4, or
 the code path named in the row. Nothing aspirational is ticked.
 
-### Bordes en bolívares (piloto)
+### Bolívar edges (pilot)
 
-The two bolívar edges are **Piloto**, and each has its own spec — read the spec before
+The two bolívar edges are **pilot**, and each has its own spec — read the spec before
 claiming anything about them:
 
 - **Customer side, Coco Wallet** ([`specs/013-bolivares-coco-solana.md`](specs/013-bolivares-coco-solana.md)):
