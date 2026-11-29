@@ -44,12 +44,9 @@ export function OpsDemoBar({
 }
 
 const OPS_LINKS: { href: string; label: string }[] = [
-  { href: "/start", label: "App piloto" },
-  { href: "/borrower", label: "Carmen" },
-  { href: "/funder", label: "Fondeador" },
-  { href: "/supplier", label: "Proveedor" },
-  { href: "/officer", label: "Oficial" },
-  { href: "/profile", label: "Perfil y nivel" },
+  { href: "/borrower", label: "App PWA" },
+  { href: "/start", label: "Recorrido" },
+  { href: "/profile", label: "Verificar" },
   { href: "/audit", label: "Auditoría" },
 ];
 

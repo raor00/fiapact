@@ -22,6 +22,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import Link from "next/link";
+import { FiapactLogo } from "../components/brand/fiapact-logo";
 import { IntroMotion } from "../components/dynamic/intro-motion";
 import { CocoRailSection } from "../components/landing/coco-rail-section";
 import { HeroCustodyRail } from "../components/landing/hero-custody-rail";
@@ -58,48 +59,33 @@ type Role = {
 
 const ROLES: Role[] = [
   {
-    href: "/audit",
-    icon: "search",
-    title: "Auditoría pública",
-    body: "El rastro completo, sin base de datos.",
-    action: "Verificar",
-    trust: true,
-  },
-  {
-    href: "/borrower",
-    icon: "storefront",
-    title: "Carmen · quien pide",
-    body: "Comprar, confirmar la entrega, cobrar sus ventas.",
-    action: "Entrar",
-  },
-  {
     href: "/funder",
     icon: "wallet",
     title: "Luis · fondeador",
-    body: "Pacts con nombre y desglose por producto.",
-    action: "Entrar",
-  },
-  {
-    href: "/profile",
-    icon: "fingerprint",
-    title: "Perfil y nivel",
-    body: "Cada entrada del nivel, verificable en tu navegador.",
-    action: "Verificar",
-    trust: true,
+    body: "Fondea Pacts concretos con nombre y desglose por producto.",
+    action: "Abrir vista web",
   },
   {
     href: "/supplier",
     icon: "cube",
     title: "Distribuidora Aurora",
-    body: "Custodia a la vista antes de despachar.",
-    action: "Entrar",
+    body: "Custodia confirmada antes de despachar y riel en bolívares.",
+    action: "Abrir vista web",
   },
   {
     href: "/officer",
     icon: "shield",
     title: "Oficial de cumplimiento",
-    body: "Confirmar términos, arbitrar disputas, congelar líneas.",
-    action: "Entrar",
+    body: "Confirma términos, arbitra disputas y protege las reglas.",
+    action: "Abrir vista web",
+  },
+  {
+    href: "/audit",
+    icon: "search",
+    title: "Auditoría pública",
+    body: "El rastro completo en cadena, verificable sin servidor.",
+    action: "Verificar",
+    trust: true,
   },
 ];
 
@@ -157,57 +143,67 @@ export default function HomePage() {
       <IntroMotion />
       <div className={styles.landing}>
         <section
-          className={`${styles.section} ${styles.hero}`}
+          className={`${styles.section} ${styles.heroStage}`}
           id="inicio"
           aria-labelledby="hero-title"
         >
           <div className={styles.heroCopy}>
-            <Eyebrow>{`${dataSource} · Solana ${clusterChip(config.cluster)}`}</Eyebrow>
-            <h1 className={styles.title} id="hero-title">
+            <div className={styles.heroBrandRow}>
+              <FiapactLogo size={36} inverted animated />
+              <a
+                className={styles.heroLiveBadge}
+                href={programExplorer}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <span className={styles.heroLiveDot} aria-hidden="true" />
+                {`Solana ${clusterChip(config.cluster)} · ${programShort}`}
+              </a>
+            </div>
+
+            <h1 className={styles.heroStageTitle} id="hero-title">
               El fiado que
               <br />
               <em>se paga solo</em>.
             </h1>
-            <p className={styles.lede}>
-              Cada comercio pide la mercancía que necesita. El dinero va al proveedor y espera en
-              custodia del programa hasta que la persona confirma que llegó bien.
+
+            <p className={styles.heroStageLede}>
+              Financiamos tu mercancía directo al proveedor en custodia. Confirmas que llegó bien y
+              cada venta lo devuelve automáticamente.
             </p>
+
             <div className={styles.actions}>
-              <Link className="button accent" href="/start">
-                Abrir app piloto
+              <Link className={styles.heroPrimaryBtn} href="/borrower">
+                Abrir App PWA
                 <Icon name="arrow-right" size={16} weight="bold" />
               </Link>
-              <Link className="button ghost" href="/audit">
-                Verificar en auditoría
+              <Link className={styles.heroSecondaryBtn} href="/profile#verificar-nivel">
+                Verificar en Devnet
               </Link>
-              <Link className="button ghost" href="#pantallas">
-                Ver las pantallas
-              </Link>
-              <Link className="button ghost" href="/borrower">
-                Entrar como Carmen
+              <Link className={styles.heroTextLink} href="/start">
+                Recorrido guiado →
               </Link>
             </div>
-            <a className={styles.proofPill} href={programExplorer} target="_blank" rel="noreferrer">
-              <Icon name="shield" size={14} weight="bold" />
-              {`${programCluster} · Programa ${programShort} · Ver en explorador`}
-            </a>
-            <dl className={styles.facts}>
-              <div>
-                <dt>Un Pact</dt>
-                <dd>por comercio, nunca una bolsa común</dd>
+
+            <dl className={styles.heroPillars}>
+              <div className={styles.heroPillar} data-tone="cyan">
+                <dt>Custodia verificable</dt>
+                <dd>El proveedor cobra solo al confirmar tu entrega</dd>
               </div>
-              <div>
-                <dt>Liberado al confirmar</dt>
-                <dd>solo con la confirmación de la entrega</dd>
+              <div className={styles.heroPillar} data-tone="mint">
+                <dt>Crece con tus ventas</dt>
+                <dd>Tu nivel y tu tope suben solos al cumplir</dd>
               </div>
-              <div>
-                <dt>Auditoría sin servidor</dt>
-                <dd>se reconstruye desde las firmas</dd>
+              <div className={styles.heroPillar} data-tone="purple">
+                <dt>Abierto en Solana</dt>
+                <dd>23 instrucciones auditables desde el navegador</dd>
               </div>
             </dl>
           </div>
 
-          <HeroCustodyRail caption="Trazado de un pedido del piloto." />
+          <div className={styles.heroRailWrap}>
+            <HeroCustodyRail caption="Así viaja cada Pact en custodia." />
+          </div>
         </section>
 
         <ScreenshotGallery available={availableShots} />

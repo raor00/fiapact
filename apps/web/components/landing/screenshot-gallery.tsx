@@ -35,12 +35,15 @@ import {
   type ShowcaseShot,
 } from "./showcase-data";
 
-type Filter = "all" | "borrower" | "ops";
+type Filter = "core" | "borrower" | "ops" | "all";
+
+const CORE_IDS = new Set(["01", "03", "04", "11"]);
 
 const FILTERS: { id: Filter; label: string }[] = [
+  { id: "core", label: "Principales (4)" },
+  { id: "borrower", label: `App móvil (${SHOWCASE_BORROWER_COUNT})` },
+  { id: "ops", label: `Web y auditoría (${SHOWCASE_OPS_COUNT})` },
   { id: "all", label: `Todas (${SHOWCASE_TOTAL})` },
-  { id: "borrower", label: `Quien pide · móvil (${SHOWCASE_BORROWER_COUNT})` },
-  { id: "ops", label: `Operación y auditoría (${SHOWCASE_OPS_COUNT})` },
 ];
 
 function shotLabel(shot: ShowcaseShot): string {
@@ -89,16 +92,21 @@ function ShotFrame({ shot, available }: { shot: ShowcaseShot; available: boolean
 }
 
 export function ScreenshotGallery({ available }: { available: Record<string, boolean> }) {
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>("core");
   const [mounted, setMounted] = useState(false);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const tabRefs = useRef<Record<Filter, HTMLButtonElement | null>>({
-    all: null,
+    core: null,
     borrower: null,
     ops: null,
+    all: null,
   });
 
-  const visible = SHOWCASE_SHOTS.filter((shot) => filter === "all" || shot.group === filter);
+  const visible = SHOWCASE_SHOTS.filter((shot) => {
+    if (filter === "core") return CORE_IDS.has(shot.id);
+    if (filter === "all") return true;
+    return shot.group === filter;
+  });
   const captured = (shot: ShowcaseShot) => available[shot.id] !== false;
   const active = openIndex === null ? null : (SHOWCASE_SHOTS[openIndex] ?? null);
 
@@ -138,13 +146,13 @@ export function ScreenshotGallery({ available }: { available: Record<string, boo
     <section className={styles.section} id="pantallas" aria-labelledby="pantallas-title">
       <header className={styles.head}>
         <div>
-          <p className="eyebrow">Doce capturas reales</p>
+          <p className="eyebrow">App real en vivo</p>
           <h2 className={styles.headTitle} id="pantallas-title">
-            Así se ve cada pantalla
+            Lo esencial en cuatro pantallas
           </h2>
           <p className={styles.headLede}>
-            La aplicación corriendo: seis vistas móviles y seis pantallas de operación y
-            auditoría.
+            Nivel, custodia al confirmar entrega, cobro por Pago Móvil y verificación directa en
+            Solana Devnet.
           </p>
         </div>
         <p className={styles.note}>Personas y comercios ficticios.</p>
