@@ -60,3 +60,6 @@ TREE.txt
 !.vscode/extensions.json
 *.log
 tmp/
+
+# Local design-skill tool state (not product)
+.taste-skill/
