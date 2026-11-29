@@ -43,6 +43,46 @@ export default async function BorrowerCheckoutPage({ searchParams }: BorrowerChe
         </div>
       </div>
 
+      <section
+        className="card"
+        aria-label="Cómo se mueven los bolívares en este piloto"
+        style={{ marginBottom: "var(--space-4)" }}
+      >
+        <div className="card-head">
+          <h2>Cómo se usan los bolívares aquí</h2>
+          <span className="pill pill-trust">Piloto · Pago Móvil</span>
+        </div>
+        <div className="grid grid-3" style={{ gap: "var(--space-3)" }}>
+          <div style={{ padding: "12px 14px", borderRadius: "16px", background: "var(--surface-2)" }}>
+            <strong style={{ display: "block", marginBottom: "4px", color: "var(--trust-text)" }}>
+              1 · Tu cliente paga en Bs
+            </strong>
+            <span style={{ fontSize: "var(--step--1)", color: "var(--fg-muted)" }}>
+              Cobra con Pago Móvil vía Coco dentro de Fiapact. En piloto la conciliación es manual y
+              no mueve bolívares reales.
+            </span>
+          </div>
+          <div style={{ padding: "12px 14px", borderRadius: "16px", background: "var(--surface-2)" }}>
+            <strong style={{ display: "block", marginBottom: "4px", color: "var(--ok-text)" }}>
+              2 · Se abona a tu Pact
+            </strong>
+            <span style={{ fontSize: "var(--step--1)", color: "var(--fg-muted)" }}>
+              El cierre del día (hora de Caracas) liquida el porcentaje acordado en dólares digitales
+              de prueba.
+            </span>
+          </div>
+          <div style={{ padding: "12px 14px", borderRadius: "16px", background: "var(--surface-2)" }}>
+            <strong style={{ display: "block", marginBottom: "4px", color: "var(--brand-text)" }}>
+              3 · Proveedor cobra en Bs
+            </strong>
+            <span style={{ fontSize: "var(--step--1)", color: "var(--fg-muted)" }}>
+              Cuando confirmas la entrega, el proveedor solicita su pago en bolívares desde su portal
+              en modo prueba.
+            </span>
+          </div>
+        </div>
+      </section>
+
       <CheckoutPanel
         listings={listings}
         initialMode={initialMode}

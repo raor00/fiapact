@@ -24,6 +24,7 @@
 
 import Link from "next/link";
 import { Suspense } from "react";
+import { BorrowerLoginPill } from "../../components/auth/login-button";
 import { FiapactLogo } from "../../components/brand/fiapact-logo";
 import { BorrowerBottomNav, BorrowerInlineNav } from "../../components/borrower/nav";
 import { BorrowerPageTransition } from "../../components/borrower/page-transition";
@@ -55,6 +56,7 @@ export default function BorrowerLayout({ children }: { children: React.ReactNode
           </Link>
           <span className="wordmark-sub">El fiado que se paga solo</span>
           <BorrowerInlineNav />
+          <BorrowerLoginPill />
         </div>
       </header>
 

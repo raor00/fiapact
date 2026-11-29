@@ -194,7 +194,7 @@ export const SHOWCASE_OPS_COUNT = SHOWCASE_SHOTS.filter((shot) => shot.group ===
 
 /** Public path for a shot; the file itself is produced by the capture lane. */
 export function showcaseSrc(shot: ShowcaseShot): string {
-  return `/showcase/${shot.file}?v=4`;
+  return `/showcase/${shot.file}?v=5`;
 }
 
 /** Catalog lookup, so a section can reuse a shot without retyping its filename. */

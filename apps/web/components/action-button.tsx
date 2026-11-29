@@ -41,8 +41,17 @@ import { PILOT } from "../lib/honesty-labels";
 const STATUS_BADGE: Record<string, string> = {
   simulated: PILOT,
   unsigned: "Preparado, sin firma",
-  submitted: "Enviado",
+  submitted: "Confirmado · Devnet",
   rejected: "Rechazado",
+};
+
+const LIVE_STEP_MAP: Partial<Record<ChainAction["type"], string>> = {
+  "request-catalog-order": "create-and-order",
+  "confirm-terms": "confirm-terms",
+  "fund-and-escrow": "fund-and-escrow",
+  "mark-shipped": "mark-shipped",
+  "confirm-delivery": "confirm-delivery",
+  "daily-close": "daily-close",
 };
 
 export function ActionButton({
@@ -55,6 +64,7 @@ export function ActionButton({
   onResult,
 }: Props) {
   const [result, setResult] = useState<ActionResult | null>(null);
+  const [liveProof, setLiveProof] = useState<{ url: string; slot: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -70,7 +80,46 @@ export function ActionButton({
   async function run() {
     setBusy(true);
     setError(null);
+    setLiveProof(null);
     try {
+      const mappedStep = LIVE_STEP_MAP[action.type];
+      if (mappedStep === "create-and-order") {
+        const res = await fetch("/api/devnet/execute", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            step: mappedStep,
+            qty: "quantity" in action ? action.quantity : 10,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            ok?: boolean;
+            explorerUrl?: string;
+            slot?: number;
+            summary?: string;
+            instructions?: string[];
+          };
+          if (data.ok && data.explorerUrl) {
+            const liveNext: ActionResult = {
+              action,
+              status: "submitted",
+              simulated: false,
+              signingRequired: false,
+              instructions: data.instructions ?? [],
+              prepared: [],
+              message:
+                audience === "borrower"
+                  ? "Pedido creado y confirmado en Devnet. Queda listo para revisión y custodia."
+                  : (data.summary ?? "Confirmado en Devnet."),
+            };
+            setLiveProof({ url: data.explorerUrl, slot: data.slot ?? 0 });
+            setResult(liveNext);
+            onResult?.(liveNext);
+            return;
+          }
+        }
+      }
       const adapter = getChainAdapter();
       const next = await adapter.submit(action);
       setResult(next);
@@ -124,6 +173,13 @@ export function ActionButton({
                     : result.message
                 : result.message}
             </p>
+            {liveProof && audience === "ops" ? (
+              <p className="tiny" style={{ margin: "6px 0 0" }}>
+                <a href={liveProof.url} target="_blank" rel="noreferrer">
+                  Ver comprobante en Solana Explorer (Devnet) ↗
+                </a>
+              </p>
+            ) : null}
             {audience === "ops" && result.instructions.length > 0 ? (
               <p className="tiny muted" style={{ margin: 0 }}>
                 Instrucciones de esta acción:{" "}

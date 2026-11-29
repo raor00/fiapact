@@ -11,6 +11,7 @@ packages:
 # Written by hand: these three stay unbuilt on purpose (optional native
 # accelerators, pure-JS fallbacks). false is a decision, not an omission.
 allowBuilds:
+  '@reown/appkit': set this to true or false
   bigint-buffer: false
   bufferutil: false
   utf-8-validate: false

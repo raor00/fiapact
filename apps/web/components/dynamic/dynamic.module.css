@@ -114,7 +114,7 @@
   border: 1px solid color-mix(in srgb, var(--warn) 55%, var(--line));
   border-radius: var(--radius-sm);
   padding: 1px 6px;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.68rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -126,7 +126,7 @@
   border: 1px solid color-mix(in srgb, var(--state-ok) 45%, var(--line));
   border-radius: var(--radius-sm);
   padding: 1px 6px;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.68rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -353,13 +353,13 @@
 }
 
 .dockStage {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--step--1);
   color: var(--fg-muted);
 }
 
 .dockSimulated {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.68rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -553,7 +553,7 @@
 }
 
 .releaseNodeAmount {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--step--1);
   font-variant-numeric: tabular-nums;
   display: inline-block;
@@ -655,7 +655,7 @@
 }
 
 .hopperLabel {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.66rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;

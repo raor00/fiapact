@@ -1,26 +1,5 @@
 "use client";
 
-/**
- * Hero custody rail (spec 012 §1 S1).
- *
- * One Pact moving stop by stop through program custody, because that is the
- * whole claim: the money is somewhere specific and anyone can check it.
- *
- * Motion contract:
- *  - every stop is rendered as readable text in the server HTML; the rail adds
- *    emphasis, never content;
- *  - the travelling packet and the progress rule are SVG geometry plus
- *    `transform`/`opacity` only — never a layout property;
- *  - the sequence pauses on hover, focus and click so a visitor can read each
- *    stage, and it pauses when the rail scrolls out of view (at most two animated
- *    regions are ever active);
- *  - `prefers-reduced-motion` or `NEXT_PUBLIC_FIAPACT_DYNAMIC=off` parks the
- *    packet on the highlighted stop and leaves every stop clickable.
- *
- * Trust Blue marks the custody stop and nothing else: green stays a state
- * (`Pagado`, `Liberado`), brass stays interaction.
- */
-
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { DYNAMIC_ENABLED } from "../../lib/dynamic/event-bus";
@@ -33,7 +12,7 @@ export type CustodyStop = {
   move: string;
   amount: string | null;
   detail: string;
-  /** The custody vault itself: the only stop that wears Trust Blue. */
+  accent: string;
   custody?: boolean;
 };
 
@@ -42,38 +21,40 @@ export const HERO_CUSTODY_STOPS: CustodyStop[] = [
     stage: "Fondeado",
     move: "fondeador → custodia",
     amount: "US$80,00",
-    detail: "el fondeador entrega el monto",
+    detail: "El fondeador deposita el monto exacto",
+    accent: "#9945FF",
   },
   {
     stage: "En custodia",
-    move: "custodia → pedido",
+    move: "custodia → pedido PDA",
     amount: "US$80,00",
-    detail: "atado a ese pedido, en una cuenta del programa",
+    detail: "Bloqueado en el programa hasta confirmar entrega",
+    accent: "#19C3D6",
     custody: true,
   },
   {
     stage: "Enviado",
-    move: "nota de despacho",
-    amount: null,
-    detail: "aquí no se mueve dinero",
+    move: "despacho verificado",
+    amount: "En ruta",
+    detail: "El proveedor despacha protegido por la custodia",
+    accent: "#3B82F6",
   },
   {
     stage: "Liberado",
     move: "custodia → proveedor",
     amount: "US$80,00",
-    detail: "paga al confirmar la entrega",
+    detail: "Pago automático al confirmar la mercancía",
+    accent: "#14F195",
   },
   {
     stage: "Cobros",
     move: "ventas → devolución",
     amount: "US$33,60",
-    detail: "un porcentaje de cada venta",
+    detail: "Cada venta abona el porcentaje acordado",
+    accent: "#14F195",
   },
 ];
 
-/** Vertical centre of each stop inside the 100-unit track, before measuring. */
-const STOP_Y = [10, 30, 50, 70, 90];
-const PACKET_HEIGHT = 5;
 const ADVANCE_MS = 2800;
 
 export function HeroCustodyRail({ caption }: { caption: string }) {
@@ -83,46 +64,12 @@ export function HeroCustodyRail({ caption }: { caption: string }) {
   const [paused, setPaused] = useState(false);
   const [inView, setInView] = useState(true);
   const frame = useRef<HTMLDivElement | null>(null);
-  const list = useRef<HTMLOListElement | null>(null);
-  /** Where the highlighted row actually sits, in percent of the track. */
-  const [centre, setCentre] = useState(STOP_Y[1]);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  // Only measure and animate after hydration: the first client render has to
-  // match the server markup exactly.
   const animate = mounted && reduced === false && DYNAMIC_ENABLED && inView && !paused;
-
-  // Rows have different heights because each one carries its own explanation,
-  // so the packet is placed from the measured row centre instead of a fixed
-  // guess. It stays correct when the copy wraps on a narrow screen.
-  useEffect(() => {
-    if (!mounted) return;
-    const node = list.current;
-    if (!node) return;
-
-    const measure = () => {
-      const rows = Array.from(node.children) as HTMLElement[];
-      const row = rows[active % HERO_CUSTODY_STOPS.length];
-      if (!row) return;
-      const track = node.getBoundingClientRect();
-      const box = row.getBoundingClientRect();
-      if (!track.height) return;
-      const offset = box.top + box.height / 2 - track.top;
-      setCentre((offset / track.height) * 100);
-    };
-
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    window.addEventListener("resize", measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [active, mounted]);
 
   useEffect(() => {
     if (!mounted) return;
@@ -148,8 +95,8 @@ export function HeroCustodyRail({ caption }: { caption: string }) {
   }, [animate]);
 
   const highlighted = active % HERO_CUSTODY_STOPS.length;
-  const packetY = centre - PACKET_HEIGHT / 2;
-  const progress = Math.min(1, Math.max(0.04, centre / 100));
+  const activeStop = HERO_CUSTODY_STOPS[highlighted];
+  const progressPct = ((highlighted + 1) / HERO_CUSTODY_STOPS.length) * 100;
 
   return (
     <div
@@ -163,84 +110,114 @@ export function HeroCustodyRail({ caption }: { caption: string }) {
       onBlurCapture={() => setPaused(false)}
     >
       <div className={styles.railHead}>
-        <p className={styles.railHeadTitle}>Trazado de un Pact</p>
-        <span className={styles.railHeadState}>
-          {highlighted === 1 ? "En custodia del programa" : "Un tramo a la vez"}
+        <p className={styles.railHeadTitle}>Trazado en vivo</p>
+        <span
+          className={styles.railHeadState}
+          style={{
+            borderColor: `${activeStop.accent}66`,
+            background: `${activeStop.accent}1f`,
+            color: activeStop.accent === "#9945FF" ? "#d8b4fe" : activeStop.accent,
+          }}
+        >
+          <span
+            style={{
+              width: 7,
+              height: 7,
+              borderRadius: 999,
+              background: activeStop.accent,
+              boxShadow: `0 0 10px ${activeStop.accent}`,
+            }}
+            aria-hidden="true"
+          />
+          {activeStop.stage}
         </span>
       </div>
 
-      <div className={styles.railColumns}>
-        <div className={styles.railGutter} aria-hidden="true">
-          <svg className={styles.railSvg} viewBox="0 0 8 100" preserveAspectRatio="none">
-            <line className={styles.railTrack} x1="4" y1="0" x2="4" y2="100" />
-            <motion.rect
-              className={styles.railProgress}
-              x="3"
-              y="0"
-              width="2"
-              height="100"
-              rx="1"
-              style={{ transformBox: "fill-box", transformOrigin: "50% 0%" }}
-              initial={{ scaleY: progress }}
-              animate={{ scaleY: progress }}
-              transition={{ duration: animate ? 0.5 : 0, ease: [...EASE] }}
-            />
-            {animate ? (
-              <motion.rect
-                className={styles.railPacket}
-                x="2"
-                width="4"
-                height={PACKET_HEIGHT}
-                rx="2"
-                initial={{ y: packetY }}
-                animate={{ y: packetY }}
-                transition={{ duration: 0.6, ease: [...EASE] }}
-              />
-            ) : (
-              <rect
-                className={styles.railPacketStatic}
-                x="2"
-                y={packetY}
-                width="4"
-                height={PACKET_HEIGHT}
-                rx="2"
-              />
-            )}
-          </svg>
-        </div>
+      {/* Luminous horizontal progress rail */}
+      <div className={styles.railTopBar} aria-hidden="true">
+        <motion.div
+          className={styles.railTopFill}
+          animate={{ width: `${progressPct}%` }}
+          transition={{ duration: 0.45, ease: [...EASE] }}
+        />
+      </div>
 
-        <ol className={styles.stops} ref={list}>
-          {HERO_CUSTODY_STOPS.map((stop, index) => (
+      <ol className={styles.stops}>
+        {HERO_CUSTODY_STOPS.map((stop, index) => {
+          const isActive = index === highlighted;
+          const isDone = index < highlighted;
+          return (
             <li
               key={stop.stage}
               className={styles.stop}
-              data-active={index === highlighted ? "true" : "false"}
+              data-active={isActive ? "true" : "false"}
+              data-done={isDone ? "true" : "false"}
               data-custody={stop.custody ? "true" : "false"}
             >
+              {isActive ? (
+                <motion.span
+                  layoutId="hero-rail-glow"
+                  className={styles.stopActiveBg}
+                  style={{
+                    borderColor: `${stop.accent}88`,
+                    background: `linear-gradient(135deg, ${stop.accent}22 0%, rgba(255,255,255,0.04) 100%)`,
+                  }}
+                  transition={{ type: "spring", stiffness: 320, damping: 28 }}
+                />
+              ) : null}
+
               <button
                 type="button"
                 className={styles.stopButton}
                 onClick={() => setActive(index)}
-                aria-pressed={index === highlighted}
+                aria-pressed={isActive}
                 aria-label={`${stop.stage}: ${stop.detail}`}
               >
-                <span className={styles.stopIndex} aria-hidden="true">
-                  {String(index + 1).padStart(2, "0")}
+                <span
+                  className={styles.stopIndex}
+                  style={
+                    isActive
+                      ? {
+                          background: stop.accent,
+                          color: stop.accent === "#14F195" ? "#0e0e10" : "#ffffff",
+                          boxShadow: `0 0 16px ${stop.accent}80`,
+                        }
+                      : isDone
+                        ? {
+                            background: "rgba(20, 241, 149, 0.16)",
+                            color: "#14F195",
+                          }
+                        : undefined
+                  }
+                  aria-hidden="true"
+                >
+                  {isDone ? "✓" : String(index + 1).padStart(2, "0")}
                 </span>
+
                 <span className={styles.stopBody}>
                   <span className={styles.stopStage}>
-                    {stop.custody ? <Icon name="lock" size={13} weight="bold" /> : null}
+                    {stop.custody ? <Icon name="lock" size={14} weight="bold" /> : null}
                     {stop.stage}
                   </span>
                   <span className={styles.stopMove}>{stop.move}</span>
                   <span className={styles.stopDetail}>{stop.detail}</span>
                 </span>
-                <span className={styles.stopAmount}>{stop.amount ?? "—"}</span>
+
+                <span
+                  className={styles.stopAmount}
+                  style={
+                    isActive
+                      ? { color: stop.accent === "#9945FF" ? "#e9d5ff" : stop.accent }
+                      : undefined
+                  }
+                >
+                  {stop.amount ?? "—"}
+                </span>
               </button>
             </li>
-          ))}
-        </ol>
-      </div>
+          );
+        })}
+      </ol>
 
       <p className={styles.railCaption}>{caption}</p>
     </div>

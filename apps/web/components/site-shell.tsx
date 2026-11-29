@@ -7,6 +7,7 @@
  */
 
 import Link from "next/link";
+import { HeaderLoginButton } from "./auth/login-button";
 import { FiapactLogo } from "./brand/fiapact-logo";
 import { NavLinks } from "./nav-links";
 import { RoleHopper } from "./dynamic/role-hopper";
@@ -44,21 +45,34 @@ export function OpsDemoBar({
 }
 
 const OPS_LINKS: { href: string; label: string }[] = [
-  { href: "/borrower", label: "App PWA" },
-  { href: "/start", label: "Recorrido" },
+  { href: "/#como-funciona", label: "Cómo funciona" },
   { href: "/profile", label: "Verificar" },
   { href: "/audit", label: "Auditoría" },
 ];
 
-export function OpsHeader({ subtitle }: { subtitle: string }) {
+export function OpsHeader({
+  subtitle,
+  cluster,
+}: {
+  subtitle: string;
+  cluster?: ClusterName;
+}) {
   return (
-    <header className="site-header">
-      <div className="site-header-inner">
+    <header className="site-header site-header-floating">
+      <div className="site-header-inner site-header-floating-inner">
         <Link className="wordmark" href="/" aria-label="Fiapact — Inicio">
-          <FiapactLogo size={30} />
+          <FiapactLogo size={32} inverted animated />
         </Link>
-        <span className="wordmark-sub">{subtitle}</span>
+        {cluster ? (
+          <span className="header-cluster-pill" title={subtitle}>
+            <span className="header-cluster-dot" aria-hidden="true" />
+            Solana {clusterChip(cluster)}
+          </span>
+        ) : (
+          <span className="wordmark-sub">{subtitle}</span>
+        )}
         <NavLinks links={OPS_LINKS} label="Secciones del piloto" />
+        <HeaderLoginButton />
       </div>
     </header>
   );
@@ -103,13 +117,7 @@ export function OpsShell({
       <a className="skip-link" href="#contenido">
         Saltar al contenido
       </a>
-      <OpsDemoBar
-        cluster={config.cluster}
-        rpcUrl={config.rpcUrl}
-        mode={config.mode}
-        programId={config.programId}
-      />
-      <OpsHeader subtitle={subtitle} />
+      <OpsHeader subtitle={subtitle} cluster={config.cluster} />
       <main id="contenido" className="page">
         {showProvenance ? <ProvenanceBar /> : null}
         {children}

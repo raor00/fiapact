@@ -8,16 +8,17 @@
  */
 
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Outfit } from "next/font/google";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
+import { FiapactAuthProvider } from "../components/auth/fiapact-auth-provider";
 import { DynamicProvider } from "../components/dynamic/dynamic-provider";
 import { ServiceWorkerRegistration } from "../components/pwa/register-service-worker";
 import "./globals.css";
 
-const plusJakarta = Plus_Jakarta_Sans({
+const outfit = Outfit({
   subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
+  weight: ["400", "500", "600", "700", "800", "900"],
   variable: "--font-display",
   display: "swap",
 });
@@ -61,11 +62,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={`${plusJakarta.variable} ${GeistSans.variable} ${GeistMono.variable}`}>
+    <html lang="es" className={`${outfit.variable} ${GeistSans.variable} ${GeistMono.variable}`}>
       <body>
-        {/* Spec 009: the dynamic layer is one wrapper. `NEXT_PUBLIC_FIAPACT_DYNAMIC=off`
-            renders the children only, which is the pre-009 behaviour. */}
-        <DynamicProvider>{children}</DynamicProvider>
+        <FiapactAuthProvider>
+          {/* Spec 009: the dynamic layer is one wrapper. `NEXT_PUBLIC_FIAPACT_DYNAMIC=off`
+              renders the children only, which is the pre-009 behaviour. */}
+          <DynamicProvider>{children}</DynamicProvider>
+        </FiapactAuthProvider>
         {/* Installable shell: production-only service worker registration,
             rendered as nothing. */}
         <ServiceWorkerRegistration />

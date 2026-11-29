@@ -26,11 +26,10 @@ export function PhoneFrame({ children }: { children: ReactNode }) {
 export function DesktopFrame({
   children,
   route,
-  badge,
 }: {
   children: ReactNode;
   route: string;
-  badge: string;
+  badge?: string;
 }) {
   return (
     <span className={styles.desktopFrame}>
@@ -41,7 +40,6 @@ export function DesktopFrame({
           <span />
         </span>
         <span className={styles.desktopRoute}>{route}</span>
-        <span className={styles.desktopBadge}>{badge}</span>
       </span>
       <span className={styles.desktopScreen}>{children}</span>
     </span>

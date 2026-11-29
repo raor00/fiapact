@@ -94,7 +94,7 @@
 
   /* ---- type ----------------------------------------------------------- */
   --font-display-ui: var(--font-display), var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-ui: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-ui: var(--font-display), var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   --step--1: clamp(0.78rem, 0.76rem + 0.1vw, 0.84rem);
   --step-0: clamp(0.95rem, 0.92rem + 0.15vw, 1.02rem);
@@ -207,27 +207,30 @@ h4,
 h5 {
   font-family: var(--font-display-ui);
   margin: 0 0 var(--space-3);
-  line-height: 1.08;
-  letter-spacing: -0.032em;
-  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+  font-weight: 800;
   text-wrap: balance;
 }
 
 h1 {
   font-size: var(--step-3);
+  font-weight: 900;
 }
 
 h2 {
   font-size: var(--step-2);
+  font-weight: 800;
 }
 
 h3 {
   font-size: var(--step-1);
+  font-weight: 800;
 }
 
 h4 {
   font-size: var(--step-0);
-  font-weight: 650;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 
@@ -277,7 +280,7 @@ hr {
   align-items: center;
   gap: var(--space-1) var(--space-3);
   padding: 6px var(--space-4);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.7rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -299,10 +302,19 @@ hr {
 .site-header {
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: 30;
   background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(10px) saturate(120%);
+  backdrop-filter: blur(12px) saturate(125%);
   border-bottom: 1px solid var(--line);
+}
+
+.site-header-floating {
+  top: 12px;
+  padding: 0 16px;
+  background: transparent;
+  backdrop-filter: none;
+  border-bottom: 0;
+  margin-top: 10px;
 }
 
 .site-header-inner {
@@ -314,6 +326,79 @@ hr {
   align-items: center;
   gap: var(--space-2) var(--space-4);
   min-height: var(--header-h);
+}
+
+.site-header-floating-inner {
+  max-width: 1140px;
+  padding: 10px 14px 10px 20px;
+  border-radius: 999px;
+  background: rgba(14, 14, 16, 0.9);
+  backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 20px 44px -16px rgba(14, 14, 16, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  min-height: 60px;
+}
+
+.header-cluster-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(20, 241, 149, 0.12);
+  border: 1px solid rgba(20, 241, 149, 0.34);
+  color: var(--mint);
+  font-family: var(--font-ui);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.header-cluster-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--mint);
+  box-shadow: 0 0 10px rgba(20, 241, 149, 0.85);
+}
+
+.site-header-floating .site-nav a {
+  color: #e2e8f0;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.site-header-floating .site-nav a:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.site-header-floating .site-nav a[aria-current="page"] {
+  background: rgba(153, 69, 255, 0.22);
+  color: #ffffff;
+  border: 1px solid rgba(153, 69, 255, 0.5);
+}
+
+.site-header-floating .nav-toggle {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+@media (max-width: 720px) {
+  .site-header-floating {
+    top: 8px;
+    padding: 0 10px;
+  }
+  .site-header-floating-inner {
+    border-radius: 26px;
+    padding: 10px 14px;
+  }
+  .header-cluster-pill {
+    display: none;
+  }
 }
 
 .wordmark {
@@ -495,7 +580,7 @@ hr {
   color: var(--fg);
   border-radius: var(--radius-sm);
   padding: 6px 10px;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.7rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -647,13 +732,13 @@ hr {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   border-radius: var(--radius-pill);
-  padding: 2px 10px;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  padding: 4px 12px;
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   color: var(--fg-muted);
   background: var(--surface-2);
   white-space: nowrap;
@@ -751,7 +836,7 @@ hr {
 
 .label {
   display: block;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.7rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -801,7 +886,7 @@ td {
 }
 
 th {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.68rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -970,7 +1055,7 @@ fieldset {
 }
 
 legend {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.68rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1047,7 +1132,7 @@ legend {
   border: 1px solid var(--line-strong);
   display: grid;
   place-items: center;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.68rem;
   font-weight: 700;
   color: var(--fg-faint);
@@ -1137,7 +1222,7 @@ legend {
 
 .role-card a {
   margin-top: auto;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.74rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1216,7 +1301,7 @@ legend {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.7rem;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -1455,7 +1540,7 @@ legend {
 }
 
 .hero-facts dt {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.68rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -1607,7 +1692,7 @@ legend {
 }
 
 .rail-index {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.62rem;
   letter-spacing: 0.1em;
   color: var(--fg-faint);
@@ -1638,7 +1723,7 @@ legend {
 }
 
 .rail-move {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.62rem;
   letter-spacing: 0.05em;
   color: var(--fg-faint);
@@ -1709,7 +1794,7 @@ legend {
 }
 
 .role-index {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.7rem;
   letter-spacing: 0.16em;
   color: var(--signal);
@@ -1720,7 +1805,7 @@ legend {
   align-items: center;
   gap: 6px;
   margin-top: auto;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.72rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1838,7 +1923,7 @@ legend {
   gap: var(--space-4);
   margin: var(--space-7) 0 var(--space-5);
   color: var(--fg-faint);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.7rem;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -1965,7 +2050,7 @@ body:has([data-theme="borrower-light"]) {
   background: rgba(20, 241, 149, 0.14);
   border: 1px solid rgba(20, 241, 149, 0.36);
   color: var(--mint);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.08em;
