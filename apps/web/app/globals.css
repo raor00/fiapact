@@ -1820,12 +1820,19 @@ legend {
  * only. The dark landing, funder, supplier, officer and audit surfaces are
  * untouched: every token below is a local override inside the scope.
  *
+ * The `body:has(...)` half of the selector list exists because Radix dialogs
+ * portal their content under <body>, outside the scoped wrapper. Without it a
+ * delivery-confirmation dialog opened on a daylight page inherits the dark
+ * `:root` tokens and renders dark on light. `:has()` keeps the scope honest:
+ * a page without the wrapper still matches neither selector.
+ *
  * Rationale (spec 012 §2.3 B): a cheap Android read outdoors in Venezuelan
  * daylight. Warm paper canvas, crisp white cards, AA-verified ink and one
  * Trust Blue. Flat surfaces only — no gradients, no shadows, no blur.
  * ===================================================================== */
 
-[data-theme="borrower-light"] {
+[data-theme="borrower-light"],
+body:has([data-theme="borrower-light"]) {
   /* ---- surfaces ------------------------------------------------------- */
   --bg: #faf8f5;
   --bg-elevated: #ffffff;
