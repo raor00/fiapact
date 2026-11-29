@@ -29,6 +29,16 @@
       "source": "devnet"
     },
     {
+      "id": "03-borrower-pact-confirm-modal",
+      "file": "03-borrower-pact-confirm-modal.webp",
+      "route": "/borrower/pact?stage=shipped",
+      "viewport": "phone",
+      "width": 780,
+      "height": 1688,
+      "bytes": 56152,
+      "source": "piloto"
+    },
+    {
       "id": "04-borrower-checkout-coco",
       "file": "04-borrower-checkout-coco.webp",
       "route": "/borrower/checkout?tab=coco",
@@ -119,6 +129,6 @@
       "source": "piloto"
     }
   ],
-  "carriedOver": 8,
-  "totalBytes": 607122
+  "carriedOver": 11,
+  "totalBytes": 663274
 }
