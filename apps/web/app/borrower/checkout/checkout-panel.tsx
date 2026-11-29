@@ -41,7 +41,13 @@ type Mode = CheckoutMode;
 
 const MODES: Mode[] = ["qr", "movil", "coco"];
 
-/** Tab order and labels, so the tablist and the panels cannot drift apart. */
+/**
+ * Tab order and labels, so the tablist and the panels cannot drift apart.
+ *
+ * The panel remounts per mode, so an unselected tab must not advertise an
+ * `aria-controls` target that does not exist: only the selected tab names the
+ * panel it actually controls.
+ */
 const TABS: readonly { mode: Mode; label: string }[] = [
   { mode: "qr", label: "Cobro con QR" },
   { mode: "movil", label: "Pago Móvil o efectivo" },
@@ -178,7 +184,7 @@ export function CheckoutPanel({
               id={`tab-${tab.mode}`}
               className={styles.tabButton}
               aria-selected={mode === tab.mode}
-              aria-controls={`panel-${tab.mode}`}
+              aria-controls={mode === tab.mode ? `panel-${tab.mode}` : undefined}
               tabIndex={mode === tab.mode ? 0 : -1}
               onClick={() => setMode(tab.mode)}
               onKeyDown={(event) => {

@@ -24,7 +24,7 @@
  */
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PILOT, PILOT_MODE } from "../../lib/honesty-labels";
 import {
   GUIDED_STEP_COUNT,
@@ -39,6 +39,22 @@ import styles from "./start.module.css";
 /** The subset of `BeforeInstallPromptEvent` this screen actually uses. */
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
+};
+
+/**
+ * The step announcement rides in the DOM without touching the layout: every
+ * pixel of this screen is reserved, so the live region is out of the flow.
+ */
+const VISUALLY_HIDDEN: React.CSSProperties = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  margin: -1,
+  padding: 0,
+  border: 0,
+  overflow: "hidden",
+  clipPath: "inset(50%)",
+  whiteSpace: "nowrap",
 };
 
 /**
@@ -101,6 +117,11 @@ function StepHead({ step }: { step: 1 | 2 }) {
 
 export function StartFlow() {
   const [step, setStep] = useState<1 | 2>(1);
+  /** Step announcement for the polite live region; empty until the first move. */
+  const [announcement, setAnnouncement] = useState("");
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  /** Last step already announced, so first paint stays silent (StrictMode-safe). */
+  const announcedStep = useRef<1 | 2>(step);
 
   /** Arm guided mode for the rest of the tab; also parks the step breadcrumb. */
   const arm = useCallback((next: 1 | 2 | 3) => {
@@ -121,13 +142,30 @@ export function StartFlow() {
     [arm],
   );
 
+  // A step change replaces the whole panel, so the previous focus target is
+  // gone. Focus the new title and say where the person landed. `preventScroll`
+  // keeps the existing scroll reset as the only scroll, so nothing shifts.
+  useEffect(() => {
+    if (announcedStep.current === step) return;
+    announcedStep.current = step;
+    headingRef.current?.focus({ preventScroll: true });
+    setAnnouncement(
+      step === 1
+        ? `Paso 1 de ${GUIDED_STEP_COUNT}: Empieza sin clave ni papeleo`
+        : `Paso 2 de ${GUIDED_STEP_COUNT}: Pide mercancía, no efectivo`,
+    );
+  }, [step]);
+
   return (
     <div className={styles.shell}>
+      <p role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
+        {announcement}
+      </p>
       {step === 1 ? (
         <section aria-labelledby="acceso-titulo" className={styles.shell}>
           <StepHead step={1} />
           <div className={styles.shell}>
-            <h1 className={styles.h1} id="acceso-titulo">
+            <h1 className={styles.h1} id="acceso-titulo" ref={headingRef} tabIndex={-1}>
               Empieza sin clave ni papeleo
             </h1>
             <p className={styles.helper}>
@@ -197,7 +235,7 @@ export function StartFlow() {
         <section aria-labelledby="proposito-titulo" className={styles.shell}>
           <StepHead step={2} />
           <div className={styles.shell}>
-            <h1 className={styles.h1} id="proposito-titulo">
+            <h1 className={styles.h1} id="proposito-titulo" ref={headingRef} tabIndex={-1}>
               Pide mercancía, no efectivo
             </h1>
             <p className={styles.helper}>

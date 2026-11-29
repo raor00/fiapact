@@ -5,9 +5,11 @@
  *
  * Twelve captures of the running app, never a mockup: six phone frames for the
  * person who asks, six browser frames for operations, profile and audit. The
- * filter tabs only change what is visible; a switch fades through `opacity`, and
- * a frame opens a flat dialog lightbox with `Esc`, the arrow keys and a focus
- * trap owned by Radix.
+ * filter tabs only change what is visible, through the APG tablist pattern: one
+ * tab in the tab order, ArrowLeft/ArrowRight to walk them, Home/End for the ends,
+ * selection following focus. A switch fades through `opacity`, and a frame opens
+ * a flat dialog lightbox with `Esc`, the arrow keys and a focus trap owned by
+ * Radix.
  *
  * Every image is a plain `<img>` with explicit `width`, `height`,
  * `loading="lazy"` and `decoding="async"` inside a fixed `aspect-ratio` box, so
@@ -17,7 +19,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { motion } from "motion/react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DURATION } from "../../lib/motion/tokens";
 import { PILOT } from "../../lib/honesty-labels";
 import { Icon } from "../ui/icons";
@@ -90,6 +92,11 @@ export function ScreenshotGallery({ available }: { available: Record<string, boo
   const [filter, setFilter] = useState<Filter>("all");
   const [mounted, setMounted] = useState(false);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const tabRefs = useRef<Record<Filter, HTMLButtonElement | null>>({
+    all: null,
+    borrower: null,
+    ops: null,
+  });
 
   const visible = SHOWCASE_SHOTS.filter((shot) => filter === "all" || shot.group === filter);
   const captured = (shot: ShowcaseShot) => available[shot.id] !== false;
@@ -113,6 +120,20 @@ export function ScreenshotGallery({ available }: { available: Record<string, boo
     ? { initial: { opacity: 0 }, animate: { opacity: 1 } }
     : { initial: false as const };
 
+  // APG tablist, automatic activation: one tab is in the tab order, the arrows
+  // move focus and selection together, Home and End jump to the ends. The mouse
+  // path is unchanged; every tab still selects on click.
+  function focusFilter(next: Filter) {
+    setFilter(next);
+    tabRefs.current[next]?.focus();
+  }
+
+  function moveFilter(delta: number) {
+    const index = FILTERS.findIndex((entry) => entry.id === filter);
+    const next = FILTERS[(index + delta + FILTERS.length) % FILTERS.length];
+    focusFilter(next.id);
+  }
+
   return (
     <section className={styles.section} id="pantallas" aria-labelledby="pantallas-title">
       <header className={styles.head}>
@@ -133,13 +154,32 @@ export function ScreenshotGallery({ available }: { available: Record<string, boo
         {FILTERS.map((entry) => (
           <button
             key={entry.id}
+            ref={(node) => {
+              tabRefs.current[entry.id] = node;
+            }}
             type="button"
             role="tab"
             id={`filtro-${entry.id}`}
             aria-selected={filter === entry.id}
             aria-controls="galeria-pantallas"
+            tabIndex={filter === entry.id ? 0 : -1}
             className={styles.filterTab}
             onClick={() => setFilter(entry.id)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowRight") {
+                event.preventDefault();
+                moveFilter(1);
+              } else if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                moveFilter(-1);
+              } else if (event.key === "Home") {
+                event.preventDefault();
+                focusFilter(FILTERS[0].id);
+              } else if (event.key === "End") {
+                event.preventDefault();
+                focusFilter(FILTERS[FILTERS.length - 1].id);
+              }
+            }}
           >
             {entry.label}
           </button>

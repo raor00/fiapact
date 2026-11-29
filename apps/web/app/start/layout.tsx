@@ -26,7 +26,11 @@ export default function StartLayout({ children }: { children: React.ReactNode })
         Saltar al contenido
       </a>
 
-      <div className={styles.statusBar} role="status" aria-label="Modo del piloto">
+      {/* A plain strip, never `role="status"`: it holds the install button, and an
+          interactive control inside a live region is announced as if it were
+          state. Pilot mode and cluster are static text, so nothing here needs to
+          be live; the button announces itself when it gets focus. */}
+      <div className={styles.statusBar}>
         <strong>{PILOT_MODE.toUpperCase()}</strong>
         <span aria-hidden="true">·</span>
         <span className={styles.statusMode}>{clusterChip(getConfig().cluster)}</span>
