@@ -1,16 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Fiapact">
-  <!--
-    Maskable variant: the same provisional mark, scaled into the central safe
-    zone (80% circle) so an aggressive Android mask never clips the rail stops.
-    Background stays full-bleed because a maskable icon is cropped, not padded.
-  -->
-  <rect width="512" height="512" fill="#0a0a0a"/>
-  <g transform="translate(256 256) scale(0.82) translate(-256 -256)">
-    <g fill="#9945ff">
-      <rect x="104" y="114" width="44" height="44" rx="4"/>
-      <rect x="104" y="234" width="44" height="44" rx="4"/>
-      <rect x="104" y="336" width="44" height="44" rx="4"/>
-    </g>
-    <path fill="#f2efe9" d="M192 114h216v56H248v50h120v56H248v122h-56z"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" role="img" aria-label="Fiapact">
+  <rect width="512" height="512" fill="#0E0E10"/>
+  <path d="M210 382V190C210 148 244 114 286 114C328 114 362 148 362 190V232" stroke="#9945FF" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M318 198L362 242L406 198" stroke="#9945FF" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="132" y="226" width="146" height="36" rx="18" fill="#19C3D6"/>
+  <rect x="132" y="286" width="146" height="36" rx="18" fill="#14F195"/>
 </svg>

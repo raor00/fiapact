@@ -14,6 +14,7 @@
  */
 
 import Link from "next/link";
+import { FiapactLogo } from "../../components/brand/fiapact-logo";
 import { StartInstallButton } from "../../components/start/start-flow";
 import styles from "../../components/start/start.module.css";
 import { getConfig } from "../../lib/chain/cluster";
@@ -39,8 +40,8 @@ export default function StartLayout({ children }: { children: React.ReactNode })
       </div>
 
       <header className={styles.header}>
-        <Link className="wordmark" href="/">
-          Fiapact
+        <Link className="wordmark" href="/" aria-label="Fiapact — Inicio">
+          <FiapactLogo size={28} />
         </Link>
         <span className={styles.statusSpacer} />
         <Link className={styles.headerLink} href="/">

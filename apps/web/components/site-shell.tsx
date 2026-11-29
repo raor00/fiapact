@@ -7,6 +7,7 @@
  */
 
 import Link from "next/link";
+import { FiapactLogo } from "./brand/fiapact-logo";
 import { NavLinks } from "./nav-links";
 import { RoleHopper } from "./dynamic/role-hopper";
 import { ProvenanceBar } from "./provenance-bar";
@@ -56,8 +57,8 @@ export function OpsHeader({ subtitle }: { subtitle: string }) {
   return (
     <header className="site-header">
       <div className="site-header-inner">
-        <Link className="wordmark" href="/">
-          Fiapact
+        <Link className="wordmark" href="/" aria-label="Fiapact — Inicio">
+          <FiapactLogo size={30} />
         </Link>
         <span className="wordmark-sub">{subtitle}</span>
         <NavLinks links={OPS_LINKS} label="Secciones del piloto" />

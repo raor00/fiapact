@@ -11,13 +11,7 @@
 /* --------------------------------------------------------------- shell --- */
 
 .pageWithNav {
-  padding-bottom: calc(var(--space-8) + 76px);
-}
-
-@media (min-width: 861px) {
-  .pageWithNav {
-    padding-bottom: var(--space-8);
-  }
+  padding-bottom: calc(var(--space-8) + 96px);
 }
 
 .nav {
@@ -28,7 +22,7 @@
   .nav {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
     margin-left: auto;
   }
 }
@@ -36,12 +30,13 @@
 .navLink {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-sm);
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
   border: 1px solid transparent;
   color: var(--fg-muted);
   font-size: var(--step--1);
+  font-weight: 500;
   white-space: nowrap;
   text-decoration: none;
   transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
@@ -54,34 +49,33 @@
 }
 
 .navLink[aria-current="page"] {
-  color: var(--fg);
-  background: var(--surface-2);
-  border-color: var(--line);
+  color: #ffffff;
+  background: var(--obsidian);
+  border-color: var(--obsidian);
+  font-weight: 600;
 }
 
 /*
- * Viewport-fixed tab bar for phones. It must not be rendered inside
- * `.site-header`: that element's `backdrop-filter` makes it the containing block
- * of `position: fixed` descendants, which would pin this bar under the header.
- * The borrower shell mounts it as a sibling of the header for that reason.
+ * Floating rounded pill dock ("ventana flotante") across the PWA experience.
+ * Visible on mobile and desktop as a sleek centered floating capsule so the
+ * borrower shell feels like one cohesive native-style PWA.
  */
 .bottomNav {
   position: fixed;
-  inset: auto 0 0 0;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   z-index: 40;
+  width: min(calc(100% - 20px), 480px);
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 2px;
-  padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
-  backdrop-filter: blur(12px);
-}
-
-@media (min-width: 861px) {
-  .bottomNav {
-    display: none;
-  }
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(14, 14, 16, 0.94);
+  backdrop-filter: blur(18px);
+  box-shadow: var(--shadow-float);
 }
 
 .bottomItem {
@@ -91,30 +85,33 @@
   justify-content: center;
   gap: 3px;
   min-height: 48px;
-  padding: 4px 2px;
-  border-radius: var(--radius-sm);
-  color: var(--fg-faint);
-  font-size: 0.61rem;
+  padding: 5px 4px;
+  border-radius: var(--radius-pill);
+  color: #a1a1aa;
+  font-size: 0.62rem;
+  font-weight: 500;
   line-height: 1.1;
   letter-spacing: 0.01em;
   text-align: center;
   text-decoration: none;
-  transition: color 140ms ease, background-color 140ms ease;
+  transition: color 140ms ease, background-color 140ms ease, transform 140ms ease;
 }
 
 .bottomItem:hover {
-  color: var(--fg-muted);
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
   text-decoration: none;
 }
 
 .bottomItem[aria-current="page"] {
-  color: var(--signal);
-  background: color-mix(in srgb, var(--signal) 10%, transparent);
+  color: #ffffff;
+  background: var(--brand);
+  font-weight: 600;
 }
 
 .bottomItem svg {
-  width: 20px;
-  height: 20px;
+  width: 19px;
+  height: 19px;
 }
 
 /* -------------------------------------------------------------- shared --- */

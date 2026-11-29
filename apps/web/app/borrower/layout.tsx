@@ -24,6 +24,7 @@
 
 import Link from "next/link";
 import { Suspense } from "react";
+import { FiapactLogo } from "../../components/brand/fiapact-logo";
 import { BorrowerBottomNav, BorrowerInlineNav } from "../../components/borrower/nav";
 import { GuidedBar } from "../../components/start/guided-bar";
 import styles from "../../components/borrower/borrower.module.css";
@@ -48,8 +49,8 @@ export default function BorrowerLayout({ children }: { children: React.ReactNode
 
       <header className="site-header">
         <div className="site-header-inner">
-          <Link className="wordmark" href="/borrower">
-            Fiapact
+          <Link className="wordmark" href="/borrower" aria-label="Fiapact">
+            <FiapactLogo size={28} />
           </Link>
           <span className="wordmark-sub">El fiado que se paga solo</span>
           <BorrowerInlineNav />

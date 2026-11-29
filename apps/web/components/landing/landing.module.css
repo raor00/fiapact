@@ -44,7 +44,7 @@
 
 .title em {
   font-style: normal;
-  color: var(--signal);
+  color: var(--brand-deep);
   white-space: nowrap;
 }
 
@@ -570,39 +570,41 @@
 .phoneFrame {
   position: relative;
   display: block;
-  padding: 10px 8px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 26px;
-  background: var(--bg-elevated);
+  padding: 12px 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 34px;
+  background: var(--obsidian);
+  box-shadow: 0 18px 36px -14px rgba(14, 14, 16, 0.34);
 }
 
 .phoneNotch {
   position: absolute;
-  top: 4px;
+  top: 5px;
   left: 50%;
   display: block;
-  width: 52px;
+  width: 56px;
   height: 4px;
-  margin-left: -26px;
+  margin-left: -28px;
   border-radius: var(--radius-pill);
-  background: var(--line-strong);
+  background: rgba(255, 255, 255, 0.24);
 }
 
 .phoneScreen {
   display: block;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--surface-2);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 24px;
+  background: var(--bg);
   aspect-ratio: 390 / 844;
 }
 
 .desktopFrame {
   display: block;
   overflow: hidden;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
 }
 
 .desktopChrome {

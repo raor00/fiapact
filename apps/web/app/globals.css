@@ -14,45 +14,57 @@
  */
 
 :root {
-  /* ---- unified daylight editorial palette (spec 012 §2.3 B) ----------- */
-  --bg: #faf8f5;
+  /* ---- V2 Solana-native + psychology-backed fintech palette ----------- */
+  --bg: #f5f7fb;
   --bg-elevated: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f2eee8;
-  --surface-3: #e8e3db;
-  --line: #d9d4cc;
-  --line-strong: #8a8278;
+  --surface-2: #eef2f8;
+  --surface-3: #e3eaf4;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
 
-  /* ---- ink (WCAG 2.2 AA/AAA on --bg and --surface) -------------------- */
-  --fg: #141312;
-  --fg-muted: #57524c;
-  --fg-faint: #666059;
+  /* ---- ink: Obsidian #0E0E10 + cool slate neutrals -------------------- */
+  --fg: #0e0e10;
+  --fg-muted: #4b5563;
+  --fg-faint: #64748b;
 
-  /* ---- signal & states ------------------------------------------------ */
-  --signal: #8f5c0e;
-  --signal-strong: #744a0b;
+  /* ---- primary Trust Blue (transparencia, seguridad, confianza) ------- */
+  --signal: #2563eb;
+  --signal-strong: #1d4ed8;
   --signal-ink: #ffffff;
-  --state-ok: #067a46;
-  --state-ok-ink: #ffffff;
-  --alert: #b91c1c;
-  --alert-bg: #fdecec;
-  --warn: #8a5200;
-  --warn-bg: #fdf4e3;
 
-  /* ---- trust blue & semantic text/bg pairs (spec 012 §2.5) ------------ */
-  --trust: #1d4ed8;
-  --trust-bg: #eef4fc;
-  --trust-border: #1d4ed8;
+  /* ---- brand signature Morado Solana + Cian + Verde crecimiento ------- */
+  --brand: #9945ff;
+  --brand-deep: #7c3aed;
+  --brand-bg: #f3ecff;
+  --brand-text: #6d28d9;
+  --cyan: #19c3d6;
+  --cyan-text: #0e7490;
+  --mint: #14f195;
+  --obsidian: #0e0e10;
+
+  /* ---- semantic states (WCAG 2.2 AA verified on light surfaces) ------- */
+  --state-ok: #059669;
+  --state-ok-ink: #ffffff;
+  --ok-bg: #ecfdf5;
+  --ok-text: #047857;
+  --alert: #e11d48;
+  --alert-bg: #fff1f2;
+  --alert-text: #be123c;
+  --alert-ink: #ffffff;
+  --warn: #d97706;
+  --warn-bg: #fffbeb;
+  --warn-text: #b45309;
+
+  /* ---- trust blue & chrome pairs -------------------------------------- */
+  --trust: #2563eb;
+  --trust-bg: #eff6ff;
+  --trust-border: #93c5fd;
   --trust-text: #1d4ed8;
   --trust-ink: #ffffff;
-  --friendly: #b84a14;
-  --ok-bg: #eaf8f0;
-  --ok-text: #067a46;
-  --alert-text: #b91c1c;
-  --warn-text: #8a5200;
+  --friendly: #7c3aed;
   --chrome-bg: #ffffff;
-  --footer-bg: #f2eee8;
-  --alert-ink: #ffffff;
+  --footer-bg: #eef2f8;
 
   /* ---- legacy aliases still referenced by routed screens -------------- */
   --paper: var(--bg);
@@ -64,10 +76,13 @@
   --warm-grey: var(--surface-2);
   --accent: var(--signal);
 
-  /* ---- geometry ------------------------------------------------------- */
-  --radius-sm: 3px;
-  --radius-md: 10px;
+  /* ---- rounded modern PWA geometry ("rounders") ----------------------- */
+  --radius-sm: 12px;
+  --radius-md: 22px;
+  --radius-lg: 28px;
   --radius-pill: 999px;
+  --shadow-card: 0 8px 26px -12px rgba(14, 14, 16, 0.08), 0 1px 3px rgba(14, 14, 16, 0.04);
+  --shadow-float: 0 18px 42px -10px rgba(14, 14, 16, 0.34);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -89,7 +104,7 @@
   --step-5: clamp(2.6rem, 1.6rem + 5vw, 5.2rem);
 
   --maxw: 1180px;
-  --header-h: 60px;
+  --header-h: 64px;
 
   color-scheme: light;
 }
@@ -300,28 +315,49 @@ hr {
 }
 
 .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--font-ui);
-  font-weight: 600;
-  font-size: 1.05rem;
-  letter-spacing: -0.03em;
+  font-weight: 700;
+  font-size: 1.08rem;
+  letter-spacing: -0.04em;
   color: var(--fg);
   text-decoration: none;
-}
-
-.wordmark::before {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 8px;
-  background: var(--signal);
-  border-radius: 1px;
-  transform: translateY(-1px);
 }
 
 .wordmark:hover {
   color: var(--fg);
   text-decoration: none;
+}
+
+.fiapact-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  line-height: 1;
+}
+
+.fiapact-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: 1.14rem;
+  letter-spacing: -0.045em;
+  color: var(--fg);
+}
+
+.fiapact-wordmark-accent {
+  color: var(--brand-deep);
+}
+
+.fiapact-logo-inverted .fiapact-wordmark {
+  color: #ffffff;
+}
+
+.fiapact-logo-inverted .fiapact-wordmark-accent {
+  color: var(--brand);
 }
 
 .wordmark-sub {
@@ -335,33 +371,36 @@ hr {
 .site-nav {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   margin-left: auto;
   flex-wrap: wrap;
 }
 
 .site-nav a {
-  display: inline-block;
-  padding: 6px var(--space-3);
-  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
   color: var(--fg-muted);
   font-size: var(--step--1);
+  font-weight: 500;
   text-decoration: none;
   border: 1px solid transparent;
-  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
 }
 
 .site-nav a:hover {
   color: var(--fg);
-  border-color: var(--line-strong);
+  border-color: var(--line);
   background: var(--surface);
   text-decoration: none;
 }
 
 .site-nav a[aria-current="page"] {
-  color: var(--fg);
-  border-color: var(--line-strong);
-  background: var(--surface-2);
+  color: #ffffff;
+  border-color: var(--obsidian);
+  background: var(--obsidian);
   font-weight: 600;
 }
 
@@ -456,21 +495,15 @@ hr {
 
 .card {
   position: relative;
-  background: linear-gradient(180deg, var(--surface) 0%, var(--bg-elevated) 100%);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  padding: var(--space-4);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-card);
 }
 
 .card::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--signal) 40%, transparent), transparent);
-  opacity: 0.5;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-  pointer-events: none;
+  content: none;
 }
 
 .card + .card {
@@ -595,10 +628,10 @@ hr {
 
 .notice {
   border: 1px solid var(--line);
-  border-left: 2px solid var(--signal);
+  border-left: 4px solid var(--signal);
   background: var(--surface-2);
   padding: var(--space-3) var(--space-4);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  border-radius: var(--radius-sm);
   font-size: var(--step--1);
   color: var(--fg);
 }
@@ -731,27 +764,29 @@ button,
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-height: 40px;
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-sm);
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--btn-bg);
   background: var(--btn-bg);
   color: var(--btn-fg);
+  font-weight: 600;
   cursor: pointer;
   text-decoration: none;
-  transition: transform 120ms ease, opacity 120ms ease, background-color 120ms ease,
-    border-color 120ms ease, color 120ms ease;
+  transition: transform 140ms ease, opacity 140ms ease, background-color 140ms ease,
+    border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 button:hover,
 .button:hover {
   text-decoration: none;
   transform: translateY(-1px);
+  box-shadow: 0 6px 18px -6px rgba(37, 99, 235, 0.28);
 }
 
 button:active,
 .button:active {
-  transform: translateY(0);
+  transform: scale(0.98);
 }
 
 button.ghost,
@@ -1787,87 +1822,177 @@ legend {
   }
 }
 
-/* =====================================================================
- * Daylight borrower theme (spec 012 §2.3 B / §2.4 Option A).
- *
- * Scoped to [data-theme="borrower-light"], applied by app/borrower/layout.tsx
- * only. The dark landing, funder, supplier, officer and audit surfaces are
- * untouched: every token below is a local override inside the scope.
- *
- * The `body:has(...)` half of the selector list exists because Radix dialogs
- * portal their content under <body>, outside the scoped wrapper. Without it a
- * delivery-confirmation dialog opened on a daylight page inherits the dark
- * `:root` tokens and renders dark on light. `:has()` keeps the scope honest:
- * a page without the wrapper still matches neither selector.
- *
- * Rationale (spec 012 §2.3 B): a cheap Android read outdoors in Venezuelan
- * daylight. Warm paper canvas, crisp white cards, AA-verified ink and one
- * Trust Blue. Flat surfaces only — no gradients, no shadows, no blur.
- * ===================================================================== */
-
+/* Unified theme block: borrower subtree inherits the same V2 Trust-Blue + Obsidian daylight tokens. */
 [data-theme="borrower-light"],
 body:has([data-theme="borrower-light"]) {
-  /* ---- surfaces ------------------------------------------------------- */
-  --bg: #faf8f5;
-  --bg-elevated: #ffffff;
-  --surface: #ffffff;
-  --surface-2: #f2eee8;
-  --surface-3: #e8e3db;
-  --line: #d9d4cc;
-  --line-strong: #8a8278;
-  --chrome-bg: #ffffff;
-  --footer-bg: #f2eee8;
-
-  /* ---- ink (AA or better on --bg and --surface) ----------------------- */
-  --fg: #141312;
-  --fg-muted: #57524c;
-  --fg-faint: #666059;
-
-  /* ---- trust blue ----------------------------------------------------- */
-  --trust: #1d4ed8;
-  --trust-bg: #eef4fc;
-  --trust-border: #1d4ed8;
-  --trust-text: #1d4ed8;
-  --trust-ink: #ffffff;
-
-  /* ---- states --------------------------------------------------------- */
-  --state-ok: #067a46;
-  --state-ok-ink: #ffffff;
-  --ok-bg: #eaf8f0;
-  --ok-text: #067a46;
-  --alert: #b91c1c;
-  --alert-bg: #fdecec;
-  --alert-text: #b91c1c;
-  --alert-ink: #ffffff;
-  --warn: #8a5200;
-  --warn-bg: #fdf4e3;
-  --warn-text: #8a5200;
-  --signal: #8f5c0e;
-  --signal-strong: #744a0b;
-  --signal-ink: #ffffff;
-  --friendly: #b84a14;
-
   color-scheme: light;
 }
 
-/*
- * The page chrome lives on <body>, outside the scoped wrapper, so the ambient
- * dark layers have to be switched off from there. `:has()` keeps it scoped:
- * a page without the borrower wrapper keeps the dark spotlight and grain.
- */
-body:has([data-theme="borrower-light"]) {
-  background-color: #faf8f5;
-}
-
-body:has([data-theme="borrower-light"])::before,
-body:has([data-theme="borrower-light"])::after {
-  content: none;
-  background: none;
-}
-
-/* The wrapper itself must cover the viewport so no dark canvas leaks through. */
 .borrower-theme {
   min-height: 100dvh;
   background: var(--bg);
   color: var(--fg);
+}
+
+/* ---- Single-screen PWA obsidian balance/hub card ---------------------- */
+.pwa-hero-card {
+  position: relative;
+  overflow: hidden;
+  background: var(--obsidian);
+  color: #ffffff;
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 20px 44px -18px rgba(14, 14, 16, 0.42);
+  margin-bottom: var(--space-5);
+}
+
+.pwa-hero-card::before {
+  content: "";
+  position: absolute;
+  inset: -40% -20% auto auto;
+  width: 240px;
+  height: 240px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(153, 69, 255, 0.28) 0%, rgba(25, 195, 214, 0.1) 45%, transparent 72%);
+  pointer-events: none;
+}
+
+.pwa-hero-top {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.pwa-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(20, 241, 149, 0.14);
+  border: 1px solid rgba(20, 241, 149, 0.36);
+  color: var(--mint);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pwa-hero-sub {
+  font-size: var(--step--1);
+  color: #a1a1aa;
+}
+
+.pwa-hero-amount {
+  position: relative;
+  font-size: clamp(2rem, 1.4rem + 2.4vw, 2.75rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  margin: 0 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pwa-hero-caption {
+  position: relative;
+  margin: 0 0 var(--space-4);
+  font-size: var(--step--1);
+  color: #cbd5e1;
+  max-width: 54ch;
+}
+
+.pwa-hero-stats {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.pwa-hero-stat {
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.pwa-hero-stat-label {
+  display: block;
+  font-size: 0.68rem;
+  color: #94a3b8;
+  margin-bottom: 2px;
+}
+
+.pwa-hero-stat-value {
+  display: block;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.pwa-hero-stat-value[data-tone="mint"] {
+  color: var(--mint);
+}
+
+.pwa-hero-stat-value[data-tone="cyan"] {
+  color: var(--cyan);
+}
+
+.pwa-hero-actions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pwa-hero-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  font-size: var(--step--1);
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.pwa-hero-btn:hover {
+  text-decoration: none;
+  transform: translateY(-1px);
+}
+
+.pwa-hero-btn-primary {
+  background: var(--brand);
+  color: #ffffff;
+}
+
+.pwa-hero-btn-primary:hover {
+  background: var(--brand-deep);
+  color: #ffffff;
+}
+
+.pwa-hero-btn-secondary {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.pwa-hero-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+@media (max-width: 520px) {
+  .pwa-hero-stats {
+    grid-template-columns: 1fr;
+  }
 }

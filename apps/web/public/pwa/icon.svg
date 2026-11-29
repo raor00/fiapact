@@ -1,16 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Fiapact">
-  <!--
-    Provisional app mark, not a brand decision. The logo is still open (see
-    docs/brand.md §2), so this is the neutral placeholder the install prompt
-    needs: an "F" wordmark next to the custody rail — money stopped at a known
-    station — on the near-black ground of the product. Palette is the documented
-    one: near-black neutral, warm paper ink, Solana purple as a small mark only.
-  -->
-  <rect width="512" height="512" fill="#0a0a0a"/>
-  <g fill="#9945ff">
-    <rect x="104" y="114" width="44" height="44" rx="4"/>
-    <rect x="104" y="234" width="44" height="44" rx="4"/>
-    <rect x="104" y="336" width="44" height="44" rx="4"/>
-  </g>
-  <path fill="#f2efe9" d="M192 114h216v56H248v50h120v56H248v122h-56z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" role="img" aria-label="Fiapact">
+  <rect width="512" height="512" rx="144" fill="#0E0E10"/>
+  <rect x="6" y="6" width="500" height="500" rx="138" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="12"/>
+  <path d="M200 400V176C200 127.4 239.4 88 288 88C336.6 88 376 127.4 376 176V224" stroke="#9945FF" stroke-width="52" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M324 188L376 240L428 188" stroke="#9945FF" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="112" y="220" width="168" height="40" rx="20" fill="#19C3D6"/>
+  <rect x="112" y="288" width="168" height="40" rx="20" fill="#14F195"/>
 </svg>
