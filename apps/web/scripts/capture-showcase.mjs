@@ -362,7 +362,10 @@ const SHOTS = [
       // A level-up celebration can already be open on this route. It is a real
       // dialog but the wrong one, so it is dismissed first and the shutter only
       // fires once the delivery-confirmation copy itself is on screen.
-      const deliveryDialog = `Array.from(document.querySelectorAll('[role="dialog"]')).some((node) => node.innerText.includes('¿Llegó tu pedido?'))`;
+      // `page.js` wraps every snippet as `(() => { ... })()`, so this predicate
+      // needs its own `return`: as a bare expression it evaluates to `undefined`
+      // and the loop below reports a closed dialog even while one is open.
+      const deliveryDialog = `return Array.from(document.querySelectorAll('[role="dialog"]')).some((node) => node.innerText.includes('¿Llegó tu pedido?'));`;
       // The level-up celebration opens on its own timer, so it can land before or
       // after this recipe starts. Each round clears it if present and then tries
       // the delivery button, until the delivery dialog itself is on screen.
@@ -382,6 +385,13 @@ const SHOTS = [
         opened = await page.js(deliveryDialog);
       }
       if (!opened) throw new Error("the delivery-confirmation dialog never opened (level-up dialog or a disabled button blocked it)");
+      // The celebration timer can still land after the delivery dialog opened.
+      // Both are real dialogs, but only one belongs in this shot, so a late
+      // level-up is dismissed before the shutter fires.
+      if (await page.js(`return window.__showcase.seen('Subiste a Nivel');`)) {
+        await page.js(`window.__showcase.click('Entendido', 'button')`).catch(() => {});
+        await sleep(600);
+      }
       await page.tap(`Array.from(document.querySelectorAll('[role="dialog"]')).find((node) => node.innerText.includes('¿Llegó tu pedido?')).scrollIntoView({block:'center',behavior:'instant'})`);
     },
   },
