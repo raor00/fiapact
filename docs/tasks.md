@@ -1,7 +1,13 @@
 # Tasks — Fri 27 / Sat 28 / Sun 29 (Caracas, UTC-4)
 
-**Pre-hackathon skeleton. No task here is started.** This file is the plan of
-record; check items off only when the acceptance criterion is observed.
+**Status as of 2026-11-28 22:40 Caracas: the plan below is no longer a skeleton.**
+The 23-instruction program is built, its suite is green (31 passing / 0 failing), it
+is upgraded and seeded on devnet, and the web app (landing showcase, `/start` guided
+flow, daylight borrower UI, PWA shell, 3 API routes) is built and runs locally. Read
+`README.md` §5 for built vs pilot vs roadmap and `docs/STATUS.md` for the signatures.
+**Still open: the public app URL, the demo video, the final doc sync and the
+submission itself.** This file stays as the plan of record; check items off only
+when the acceptance criterion is observed in the repository, not when it is planned.
 
 Owner handles are **placeholders**. Rafael assigns real people.
 
@@ -41,12 +47,18 @@ an escrow, pays the supplier, splits a sale and freezes a line.
 | F10 | **Deploy to devnet**, paste the program ID in `Anchor.toml` + `lib.rs` | `@program` | 1h | F9, **GO** | ✅ done 2026-11-27: `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` in both files and on the devnet explorer |
 | F11 | Coco questions at UCV (13:30–17:30): KYC for residents, mini-app qualification, Solana signing, Bs liquidity | `@pitch` + whoever attends | 2h | — | Four answers written down; nothing invented if unanswered |
 
-### Program task status (2026-11-27)
+### Program task status (2026-11-27) — **historical, superseded 2026-11-28**
 
-Code exists for F1–F8 and for most of F9's cases. **No acceptance criterion in the
-table above is observed yet**, because nothing has been built or run: there is no
-Rust toolchain on the development machine and dependency installation has not been
-authorized. "Implemented" below means reviewed source, not working software.
+> Read the third column as history. On 2026-11-28 the toolchain was installed (with
+> GO), `anchor build` ran, the suite reached **31 passing / 0 failing** and the
+> 23-instruction build was upgraded and seeded on devnet. Current evidence:
+> `docs/STATUS.md` § Devnet upgrade and § Devnet demo seed.
+
+Code for F1–F8 existed on 2026-11-27 and no acceptance criterion was observable
+then, because nothing had been built or run: there was no Rust toolchain on the
+development machine and dependency installation had not been authorized.
+"Implemented" in the table below means reviewed source on that date, not working
+software.
 
 | Task | Code | Acceptance observed |
 | --- | --- | --- |
@@ -61,8 +73,9 @@ authorized. "Implemented" below means reviewed source, not working software.
 | F9 `anchor test` suite | ✅ written: lifecycle + negative cases | ❌ never executed |
 | F10 devnet deploy | ✅ deployed at `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` | ✅ `solana program show` reports it executable on devnet |
 
-The test file is a real suite, not skipped shells, so F9 is blocked only on the
-toolchain and dependencies. See `docs/STATUS.md` for the exact blockers.
+The test file was a real suite, not skipped shells, so F9 was blocked only on the
+toolchain and dependencies on 2026-11-27. Both landed on 2026-11-28 and the suite
+is green; see `docs/STATUS.md` for the evidence.
 
 **Friday risk gate at 16:00:** if F4 and F5 are not green, cut to one rail and
 finish `daily_close` on Saturday (proposal v3 §12). Do not spend Friday night on
@@ -172,11 +185,11 @@ below is authoritative.
 
 | Fact | What the kickoff said | What we do with it |
 | --- | --- | --- |
-| Submissions close | **Sunday 29 November, 07:00 UTC** per the slide. No extension and no second deadline was announced. | Target the earliest plausible instant, not the latest. |
-| Deadline discrepancy | Rafael's notes say "7AM Paris / 2AM Caracas". 07:00 in Paris (CET, UTC+1 in November) is 06:00 UTC = **03:00 Caracas**, so the notes disagree with the slide **and** with themselves (7AM Paris is not 2AM Caracas). | **Do not claim any single timezone as confirmed.** Internal readiness deadline: **02:00 Caracas**, the earliest of the candidate times, until the dashboard settles it. |
+| Submissions close | **Sunday 29 November, 07:00 UTC** per the slide = **03:00 Caracas** (UTC-4) = **08:00 Paris** (CET, UTC+1 in November). No extension and no second deadline was announced. | Target the earliest plausible instant, not the latest. |
+| Deadline discrepancy | Rafael's notes say "7AM Paris / 2AM Caracas", which is **06:00 UTC** — one hour earlier than the slide and consistent with itself (7AM Paris = 2AM Caracas when Paris is UTC+1 and Caracas is UTC-4). | **Do not claim any single timezone as confirmed.** Internal readiness deadline: **02:00 Caracas**, the earlier of the two candidate times, until the dashboard settles it. |
 | Winners announced | Sunday 14:00 Paris / 09:00 Caracas, per notes. | Not a dependency; nothing is scheduled after submission. |
 | Judging split | **60 % AI code and product review, 40 % local judges.** | The repository is read by a model: README, code and docs must stand alone without a narrator. |
-| Public repo | An **open-source public GitHub repo is mandatory**; a missing or private repo is a common failure mode. | Publishing still needs Rafael's GO (Rule 3). It is the highest-risk gate on this list. |
+| Public repo | An **open-source public GitHub repo is mandatory**; a missing or private repo is a common failure mode. | Satisfied on 2026-11-27: `https://github.com/raor00/fiapact` is public and MIT-licensed. Further pushes still need a GO (Rule 3). |
 | Team size | 1–4 people. | — |
 | Language | Submissions may be written in Spanish. | Team docs stay English; the pitch may be Spanish. |
 | Prior projects | Allowed only if they are built on Solana and new features are added. | Fiapact is new; do not resubmit an old project. |
@@ -188,15 +201,16 @@ below is authoritative.
 
 ## Submission-day checklist
 
-- [x] Program deployed on **devnet**, address `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` in `README.md` **and** in `Anchor.toml` / `declare_id!` (2026-11-27).
+- [x] Program deployed on **devnet**, address `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` in `README.md` **and** in `Anchor.toml` / `declare_id!` (2026-11-27), upgraded in place 2026-11-28 and seeded (Pact #1, Pact #2 level-up).
 - [x] Repo has a **remote and is public** (authorized 2026-11-27). Pushing further changes still stays a deliberate act.
-- [ ] README: pitch, problem with sources, how it works, stack, setup, built/demo/roadmap.
-- [ ] Live demo link works on a phone with mobile data.
-- [ ] Video ≤ 3:00, or ≤ 2:00 with the Pollar cut, captions on, devnet visible.
+- [x] Web app built and runnable locally: 23 routes, landing showcase, `/start` guided flow, daylight borrower UI, PWA shell, 3 API routes; copy gate and typecheck exit 0.
+- [x] README: pitch, problem with sources, how it works, stack, setup, built/pilot/roadmap (`README.md` §5).
+- [ ] Public live demo URL (none deployed yet).
+- [ ] Video ≤ 3:00, or ≤ 2:00 with the Pollar cut, captions on, devnet visible (nothing recorded yet).
 - [ ] Only the tracks in `docs/judging-checklist.md` §3 marked **Yes** are claimed.
 - [ ] No secrets: no keypair, no `.env`, no API key, no seed phrase anywhere in history.
 - [ ] `docs/compliance.md` read once more: pilot disclaimers present, no forbidden words.
-- [ ] Submitted **with margin**. The exact closing time is not published.
+- [ ] Submitted **with margin** before the internal readiness deadline (**02:00 Caracas**): the slide says 07:00 UTC = 03:00 Caracas and Rafael's notes say 06:00 UTC = 02:00 Caracas; the dashboard has not confirmed either.
 
 ---
 

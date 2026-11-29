@@ -2,8 +2,10 @@
 
 Derived from `hackathon-judging-excerpt.md` (the published Dev3Pack material,
 reviewed 26 Nov 2026). **Only publish claims that are true at submission time.**
-Rows are updated to the 2026-11-28 devnet state: the program is built, tested and
-upgraded on devnet, while the app URL, the video and the seeding are still open.
+Rows are updated to the 2026-11-28 devnet state: the program is built, tested,
+upgraded **and seeded** on devnet, and the web app (landing showcase, guided flow,
+PWA shell) is built and runs locally — while the **public app URL, the demo video
+and the submission itself are still open**.
 
 > Rule we hold ourselves to: a checkbox is only ticked when someone can click a
 > link and see the thing. "We plan to" is not a tick.
@@ -24,7 +26,7 @@ libraries and SDKs.
 | S2 | Single Rust program, Anchor | `programs/fiapact/` — **23 instructions**, `anchor build` (anchor-cli 1.2.2) clean, `target/idl/fiapact.json` | ✅ built |
 | S3 | Deployed at least on devnet | program `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`; **upgraded in place 2026-11-28 17:29 Caracas**, slot `527362731`, signature `5kjVmPTtFrfXDk7RmFxGeutHLpc6nRCe9xi1hbXUUYBMipXeVARzGGxZfmQ6AJ41ef1cm5C3qq6r7BgujXMmzSJ6`; original deploy 2026-11-27 `45J8Fjs3…` — see `docs/STATUS.md` § Devnet upgrade | ✅ deployed, bytes verified against the local build (`cmp -n 749864`) |
 | S4 | Program address in the README | `README.md` §4 → `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` (explorer link included) | ✅ done |
-| S5 | Public GitHub repo | https://github.com/raor00/fiapact (public, main pushed 2026-11-27) | ✅ done |
+| S5 | Public GitHub repo | https://github.com/raor00/fiapact (public since 2026-11-27) | ✅ done; later commits still wait for their own push GO |
 | S6 | README with install/setup steps | `README.md` §8 + `scripts/setup-devnet.sh` | ✅ written and executed on this machine 2026-11-27/28 (build, 31-test suite, devnet upgrade) |
 | S7 | Demo video under 3:00 | `docs/demo-script.md` | ⛔ not recorded |
 | S8 | Live demo link | `README.md` §4, `TBD` | ⛔ TBD |
@@ -51,7 +53,7 @@ criterion is **not published**.
 | Product clarity | One sentence, one diagram, one flow: concrete purpose → named funder → payee → own income repays | `README.md` §2 | ✅ written |
 | Real-world impact | Credit gap for people who earn (shops, entrepreneurs, earners), sourced Findex + ENCOVI numbers, three fictional pilot personas | `docs/product-spec.md` §1 | ✅ written |
 | Demo quality | Shot-by-shot storyboard with an on-chain proof per claim | `docs/demo-script.md` | ⛔ not recorded |
-| Deployment | Devnet deploy + address in README | program `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` | ✅ deployed, app link still missing |
+| Deployment | Devnet deploy + address in README | program `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`, seeded with Pact #1 and the Pact #2 level-up | ✅ deployed and seeded; the app is built and runs locally, public URL still missing |
 | Repo quality | Monorepo, no fake code, an executable test suite, rules in `AGENTS.md` | repo root | ✅ suite **executes**: 31 passing / 0 failing (`tests/fiapact.ts`, 3,129 lines) |
 | Depth in Solana and SDKs | PDA escrow, atomic split, SPL transfer with mint check, order escrow with dispute windows, level evaluation | `docs/architecture.md` §4, §7, `packages/sdk` | ✅ on chain; Solana Pay transaction request and Pollar: **not implemented** |
 
@@ -73,11 +75,13 @@ yet, and the deadline below is deliberately not pinned to a timezone.
   tests and docs have to stand on their own, with no narrator and no demo to lean on.
 - **A public open-source GitHub repo is mandatory**, and "the repo was missing or
   private" is called out as a common failure mode. This is the gate that can cost
-  everything, and it is also the one that still needs Rafael's GO (Rule 3).
-- **Submissions are due Sunday 29 November.** The slide says **07:00 UTC**; the notes
-  say 7AM Paris / 2AM Caracas, and those three do not agree with each other (07:00
-  Paris is 03:00 Caracas). Treat none of them as confirmed; the internal readiness
-  deadline is **02:00 Caracas** until the dashboard says otherwise.
+  everything, and it is also the one that was resolved on 2026-11-27 (public, MIT).
+- **Submissions are due Sunday 29 November.** The kickoff slide says **07:00 UTC**,
+  which is **03:00 Caracas** (UTC-4) and **08:00 Paris** (CET, UTC+1). Rafael's notes
+  say 7AM Paris / 2AM Caracas, which is **06:00 UTC** — one hour earlier than the
+  slide, and consistent with itself. Neither is confirmed while the dashboard is
+  unchecked, so the internal readiness deadline stays at the earlier of the two:
+  **02:00 Caracas**.
 - Teams of **1–4**; the submission **may be in Spanish**; **prior projects are
   allowed only if built on Solana with new features added** (not our case: Fiapact is
   new); **multiple tracks are allowed but focus is better**; a **separate devnet
@@ -125,19 +129,30 @@ is used, and use it where it is natural.
 
 ## 5. Submission-day checklist
 
-Two boxes are already true and dated; everything else below needs an explicit GO and
-none of it happens automatically.
+Five boxes are already true and dated; everything still open below needs an explicit
+GO and none of it happens automatically. Everything that is checked is checked
+against the repository, not against a plan.
 
 - [x] Program deployed on devnet; address in `README.md` §4 and in `Anchor.toml`.
       Upgraded in place 2026-11-28 (slot `527362731`), bytes compared against the build.
-- [x] Public repo exists: `origin` = https://github.com/raor00/fiapact, `main` pushed
-      2026-11-27 (the 2026-11-28 upgrade commit still needs its own push GO).
-- [ ] README spells out **built vs demo vs roadmap** and every number's source.
+- [x] Public repo exists: `origin` = https://github.com/raor00/fiapact, public since
+      2026-11-27 (later commits, including the 2026-11-28 upgrade, still need their
+      own push GO).
+- [x] Devnet demo seed run: test USDC mint, Pact #1 (partial rail A, US$72.00 left)
+      and Pact #2 (`Repaid` → `EvaluatePact` → level 1 → 2). Signatures in
+      `docs/STATUS.md` § Devnet demo seed.
+- [x] Web app built and runnable locally: 23 routes, landing showcase, `/start`
+      guided flow, daylight borrower UI, PWA shell, 3 API routes.
+- [x] README spells out **built vs pilot vs roadmap** (`README.md` §5) and every
+      number's source (`§2`).
 - [ ] Live demo link reachable from a phone on mobile data (not the venue Wi-Fi).
+      **No public URL is deployed yet.**
 - [ ] Video ≤ 3:00 (≤ 2:00 if Pollar is claimed), captions on, devnet visible.
+      **Nothing recorded yet.**
 - [ ] Track buttons pressed: **only** the tracks in §3 marked Yes.
 - [ ] `docs/compliance.md` read once more out loud: no "bank", no "yield", no
       "we are compliant".
 - [ ] No secret in the repo: `git grep` for key material returns nothing.
-- [ ] Submission time: the exact closing time is **not published** — submit with
-      margin, in the morning if possible.
+- [ ] Submission time: the exact closing time is **not published/confirmed** — submit
+      before the internal readiness deadline (**02:00 Caracas**, the earlier of the
+      slide's 07:00 UTC = 03:00 Caracas and Rafael's 06:00 UTC = 02:00 Caracas).

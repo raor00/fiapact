@@ -1,9 +1,13 @@
-# Status — pre-hackathon pack
+# Status — pilot pack
 
 Snapshot of what this pack delivered and what is still open. **The program is
-built, the suite is green (31 passing / 0 failing) and the 23-instruction build is
-upgraded on devnet (2026-11-28).** Nothing is seeded on devnet yet, and nothing has
-been submitted. Solana devnet only, **pilot scope**, test data only, no real money.
+built, the suite is green (31 passing / 0 failing), the 23-instruction build is
+upgraded on devnet (2026-11-28) and the devnet demo seed has already run (§ Devnet
+demo seed below).** The web app in `apps/web` — landing showcase, 8-step guided
+flow, daylight borrower UI, installable PWA shell and 3 lightweight API routes — is
+built and runs locally. **Still open: no public app URL, no recorded video, and
+nothing has been submitted.** Solana devnet only, **pilot scope**, test data only,
+no real money.
 
 ---
 
@@ -187,10 +191,12 @@ second Pact can be driven by the committed script alone.
 **Bordes en bolívares (piloto).** Neither bolívar edge is part of this seed. The
 customer-side Coco rail is `specs/013-bolivares-coco-solana.md`; the supplier payout
 is the Bolívar Connect **sandbox** operated by Coco, `specs/014-bolivar-connect-payout.md`,
-surfaced by the minimal serverless route `apps/web/app/api/bolivar/{payout,webhook}`.
-**The Solana funding of that payout is not built**: the two legs are not joined by any
-settlement this pilot performs. Custody and every audit proof stay on Solana, which is
-why the README says `0 backend` only about custody and audit.
+surfaced by the two Bolívar API routes `apps/web/app/api/bolivar/{payout,webhook}`
+(the third route, `apps/web/app/api/dynamic/events`, only serves the live-mode event
+feed). **The Solana funding of that payout is not built**: the two legs are not
+joined by any settlement this pilot performs. Custody and every audit proof stay on
+Solana, which is why the README says "zero backend" only about custody, signing and
+audit — and names the 3 API routes explicitly.
 
 Presenter environment values (public only, for `.env.local`, which is git-ignored):
 `NEXT_PUBLIC_FIAPACT_MODE`, `NEXT_PUBLIC_FIAPACT_PROGRAM_ID=2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`,
@@ -276,10 +282,12 @@ see the section at the top of this file.
 | ~~Build, test and deploy the program~~ **Done (devnet)** | Toolchain installed and authorized, build and 18 tests green, program deployed at `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G` | § Devnet deployment below |
 | ~~`anchor deploy` to devnet + real program ID~~ **Done** | Program id `2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`, deploy signature `45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D` | § Devnet deployment below |
 | `solana-keygen new`, `solana airdrop` | Rule 6; creates key material | `scripts/setup-devnet.sh` (prints only) |
-| `npm install` / pin dependency versions | Rule 6; network-heavy | every `package.json` says `TODO_PIN_BEFORE_INSTALL` |
-| GitHub remote, public repo, push | Rule 3 | `README.md` §4, `docs/judging-checklist.md` S5 |
+| `npm install` / pin dependency versions | Resolved on 2026-11-28: dependencies are pinned (`Cargo.lock` + `pnpm-lock.yaml`) and installed on this machine; the earlier `TODO_PIN_BEFORE_INSTALL` placeholders are gone | `apps/web/package.json`, `packages/sdk/package.json`, `pnpm-lock.yaml` |
+| Push of further changes; hackathon submission | Rule 3. The repository is public at `https://github.com/raor00/fiapact`; each push and the submission itself are still separate GO decisions | `README.md` §4, `docs/judging-checklist.md` S5 |
+| ~~GitHub remote, public repo~~ **Done** | Repo created and public on 2026-11-27; later commits still need their own push GO | `README.md` §4 |
 | Hackathon submission | Rule 3. Time per the 27 Nov kickoff: Sunday 29, 07:00 UTC on the slide; internal readiness deadline 02:00 Caracas until the dashboard confirms | `docs/tasks.md` D6 and § Kickoff facts |
-| Record the video | Needs a deployed program and fixtures | `docs/demo-script.md` |
+| Record the video | Program, seed and a runnable app exist; what is missing is the recording itself and a public host | `docs/demo-script.md`, `docs/recording-inputs.md` |
+| Public URL for `apps/web` | Needs the host decision and explicit env vars (`NEXT_PUBLIC_SOLANA_CLUSTER=devnet`); none is deployed yet | `README.md` §4 |
 | Logo pick (5 proposals) | Rafael decides | `docs/brand.md` §2 |
 | Name lock: Fiapact vs **Cornerpact** | Instagram handle unverified | `docs/brand.md` §1 |
 | Level caps above level 1 and demo basis points | Level 1 = US$100 (v4, every kind); levels 2+ still open | `docs/onboarding-borrower.md` §4, `services/ai-level/src/rules.ts` |
