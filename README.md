@@ -2,7 +2,14 @@
 
 **The tab that pays itself back.** · *El fiado que se paga solo.*
 
-> ### `Devnet program upgraded 2026-11-28 · web app built and runnable locally · public URL, video and submission still pending`
+| | |
+| --- | --- |
+| **Live demo** | https://fiapact.vercel.app (fixture/demo mode, test data) |
+| **Program ID (Solana devnet)** | [`2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G`](https://explorer.solana.com/address/2mNnRw6uqzn9fvJMkUAVoUgpzEiKpork9EM6zzBnHD3G?cluster=devnet) |
+| **Demo video** | VIDEO_URL_PENDING |
+| **Source** | https://github.com/raor00/fiapact |
+
+> ### `Devnet program upgraded 2026-11-28 · live demo public on Vercel · video and submission pending`
 >
 > The program carries **23 Anchor instructions and 29 events**, and `tests/fiapact.ts`
 > (**3,129 lines**) runs **31 passing / 0 failing** on a fresh local validator. It is
@@ -17,11 +24,13 @@
 > routes**. The program is also **seeded on devnet** — test USDC mint, Pact #1 and the
 > Pact #2 level-up — and every signature is in `docs/STATUS.md` § Devnet demo seed.
 >
-> What is **not** there: a public demo URL, a recorded video, the Solana Pay
+> The app is **deployed publicly at https://fiapact.vercel.app** in fixture/demo mode.
+>
+> What is **not** there: a recorded video (link pending), the Solana Pay
 > transaction-request endpoint, Pollar / Firecrawl / ElevenLabs, and any on-chain
 > restock instruction. The app reads fixtures by default; its live mode is
-> **read-only + unsigned instruction preparation** — it never signs or sends, and no
-> public deployment exists yet. **Nothing has been submitted.**
+> **read-only + unsigned instruction preparation** — it never signs or sends.
+> **Nothing has been submitted yet.**
 >
 > **Solana devnet only, pilot scope, test data only, no real money.** No mainnet RPC
 > and no mainnet mint may ever appear in this repository.
@@ -124,9 +133,9 @@ Supporting context, each with its own source, never blended into one figure:
   holding the largest gap, plus **US$2.3 trillion** of demand from informal
   enterprises (IFC, *MSME Finance Gap*, 2026).
 
-**TBD:** the dollar size of the working-capital gap of shops, entrepreneurs and
-earners *specifically in Venezuela* has no published official figure, so it is not stated anywhere in this
-repository.
+**Not quantified on purpose:** there is no published official figure for the dollar size of the
+working-capital gap of shops, entrepreneurs and earners *specifically in Venezuela*, so this
+repository does not state one. The sourced indicators above are the evidence used.
 
 ---
 
@@ -174,18 +183,62 @@ Full detail: [`docs/architecture.md`](docs/architecture.md) ·
 | Latest upgrade (2026-11-28 17:29 Caracas) | [`5kjVmPTtFrfXDk7RmFxGeutHLpc6nRCe9xi1hbXUUYBMipXeVARzGGxZfmQ6AJ41ef1cm5C3qq6r7BgujXMmzSJ6`](https://explorer.solana.com/tx/5kjVmPTtFrfXDk7RmFxGeutHLpc6nRCe9xi1hbXUUYBMipXeVARzGGxZfmQ6AJ41ef1cm5C3qq6r7BgujXMmzSJ6?cluster=devnet) · slot `527362731` · 749,864 bytes · 23 instructions |
 | Original deploy (2026-11-27) | [`45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D`](https://explorer.solana.com/tx/45J8Fjs3Hkc2p3AA2WaSoLRXyuCjy9YUNXaWhS5K5QPrtA2G4rwMqE5Nz7dUfYHMsUR6Qy8u47pCujSLsHnqWa4D?cluster=devnet) — v3 binary, 436,912 bytes, 12 instructions |
 | Upgrade authority | `F93B9DZgiWS6mYr5mcjCncMuVqMpAUaHBL6oduRZsSjg` (devnet-only wallet, key kept outside the repo) |
-| Live demo link | **TBD** — the app is built and runs locally (`pnpm --filter @fiapact/web dev`); no public URL is deployed yet |
-| Video | **TBD** — storyboard in [`docs/demo-script.md`](docs/demo-script.md); nothing recorded yet |
+| Live demo link | https://fiapact.vercel.app — fixture/demo mode (test data, labelled pilot); also runs locally with `pnpm --filter @fiapact/web dev` |
+| Video | VIDEO_URL_PENDING — script in [`docs/demo-script.md`](docs/demo-script.md) |
 | Network | Solana **devnet** |
 | Source | https://github.com/raor00/fiapact (public) |
 | Explorer links | Program and both signatures above |
 
 The program is deployed, upgraded, seeded and executable on devnet, and the deployed
 bytes were compared against the local build (`solana program dump` + `cmp`):
-identical. There is still **no public app URL and no video**, and nothing has been
-submitted. The address above is a
+identical. The web app is public at https://fiapact.vercel.app (fixture/demo mode).
+The address above is a
 **program** address, not a token mint: 29 of the 30 projects in the May 2026 Top 30
 had a deployed program, and the one that declared a mint instead was the exception.
+
+### Built before vs during the hackathon
+
+Dev3Pack allows prior work if at least one feature is added during the event and the
+README is transparent about it. This is the split, taken from `git log` (Caracas,
+UTC-4) and [`docs/STATUS.md`](docs/STATUS.md).
+
+**Before (prior work, reused as a base):**
+
+- **Trópico Wallet**, Rafael Oviedo's own Dev3Pack project from May 2026, is the
+  prior project this team builds on: the Venezuelan payments context, the devnet
+  workflow and the lessons from its submission. No Trópico source file is copied into
+  this repository.
+- A **pre-hackathon pack**, committed as `820429d` (2026-11-27 00:08): design docs
+  (product spec, architecture, data model, compliance, demo storyboard) and an
+  **uncompiled Anchor skeleton** with 7 instructions (`create_pact`, `fund_pact`,
+  `pay_supplier`, `repay_split`, `daily_close`, `freeze_line`, `update_score`), a
+  types/PDA SDK stub and an 80-line test file that had never run.
+
+**During the hackathon (27–29 November 2026, ~220 commits):**
+
+- **Anchor program made real:** compiled, tested and extended from 7 to **23
+  instructions and 29 events**; **31 passing / 0 failing** on a local validator.
+- **Escrow per Pact:** one named funder funds one Pact into a program-owned vault
+  (`fund_pact`); money goes to the payee, never to the borrower (`pay_supplier`).
+- **Catalog and delivery escrow:** `create_order`, `escrow_order`, `mark_shipped`,
+  `confirm_delivery`, `expire_order`, `open_dispute`, `resolve_dispute`, with refund
+  to the funder if the supplier does not ship.
+- **Repayment split:** atomic `repay_split` (funder + platform fee in the same
+  transaction) and the Pago Móvil/cash rail (`record_offchain_sale` + `daily_close`).
+- **Levels earned by paying and the freeze:** `evaluate_pact` on chain with
+  `Config.level_limits` (pilot design values), `freeze_line` on a missed close.
+- **Devnet:** first deploy 2026-11-27, in-place upgrade to the 23-instruction build
+  2026-11-28, and a devnet demo seed (Pact #1, Pact #2 level-up); signatures in
+  `docs/STATUS.md`.
+- **Web app (`apps/web`, Next.js, 23 routes), public at https://fiapact.vercel.app:**
+  landing, 8-step guided flow (`/start`), funder (`/funder`, `/portfolio`), borrower
+  (`/borrower/*`: catalog, Pact and delivery, checkout, daily close, restock),
+  supplier, compliance officer, public audit page with browser-side verification,
+  level verifier (`/profile`), PWA shell.
+- **Coco / Pago Móvil pilot rail** (`/coco/*`) and the bolívar edges (pilot, no real
+  bolívares moved).
+- **Off-chain restock agent** (`services/restock-agent`, `--dry-run`, a human acts).
+- **SDK:** PDAs, 23 instruction builders, account readers and event decoders.
 
 ---
 
@@ -198,9 +251,9 @@ with a human doing the manual part, on devnet, with test data.
 | --- | --- | --- | --- | --- |
 | Anchor program: catalog + delivery escrow (`create_order`, `escrow_order`, `mark_shipped`, `confirm_delivery`, `expire_order`, `open_dispute`, `resolve_dispute`), `pay_supplier`, `repay_split`, `record_offchain_sale`, `daily_close`, `freeze_line`, `evaluate_pact`, 29 events | ● | — | — | ✅ 23 instructions, 31/0 tests, upgraded and seeded on devnet 2026-11-28 |
 | Pact lifecycle: `create_pact`, `confirm_terms`, `fund_pact`, human-confirmed terms | ● | — | — | ✅ built and tested |
-| Web app (`apps/web`, 23 routes): landing showcase (`/`), 8-step guided flow (`/start`), funder, borrower, supplier, officer, public audit page, installable PWA shell (`/manifest.webmanifest`, `sw.js`, `/offline`) | ● built and run locally | ● live mode reads devnet and prepares **unsigned** instructions; it never signs or sends | ● signed transactions from the UI | ✅ built; fixture mode by default, public URL **TBD** |
+| Web app (`apps/web`, 23 routes): landing showcase (`/`), 8-step guided flow (`/start`), funder, borrower, supplier, officer, public audit page, installable PWA shell (`/manifest.webmanifest`, `sw.js`, `/offline`) | ● built and run locally | ● live mode reads devnet and prepares **unsigned** instructions; it never signs or sends | ● signed transactions from the UI | ✅ built; fixture mode by default, public at https://fiapact.vercel.app |
 | Pago Móvil / cash record + `daily_close` (settle or freeze) | ● daily only | ● the cash itself is off-chain and declared by the borrower | ● weekly close (the program rejects it) | ✅ on chain, daily-only |
-| Levels earned by paying (`evaluate_pact`, `Config.level_limits`) | ● ladder US$100 / 250 / 500 as example values | ● levels 4-5 repeat level 3 (TBD design values) | ● real caps signed by the funder | ✅ on chain, values TBD |
+| Levels earned by paying (`evaluate_pact`, `Config.level_limits`) | ● ladder US$100 / 250 / 500 as example values | ● levels 4-5 repeat level 3 (pilot design values) | ● real caps signed by the funder | ✅ on chain; limits are pilot design values (valores de diseño del piloto) |
 | KYC / KYB / screening screens | — | ● pilot-only: a human reviews, the screens are demo fixtures | ● partner or licensed provider integration | 🟡 pilot |
 | Coco rail (Pago Móvil) | — | ● pilot rail embedded inside Fiapact: manual/off-chain reconciliation, no real bolívares moved, no finality claim, supplier bolívar payout blocked and unverified | ● real off-ramp with bolívar liquidity | 🟡 pilot |
 | Restock agent (`services/restock-agent`) | ● off-chain, `--dry-run` only | ● proposes a restock; a human acts | ● the on-chain restock instructions (G20-G23) are **not built** | 🟡 off-chain only |
@@ -350,7 +403,7 @@ solana program deploy target/deploy/fiapact.so \
 # 6. Environment (all values empty in the example file)
 cp .env.example .env
 
-# 7. The web app, built and runnable locally (no public URL is deployed yet)
+# 7. The web app (public demo: https://fiapact.vercel.app)
 pnpm --filter @fiapact/web dev        # http://localhost:3000
 pnpm --filter @fiapact/web build      # production build
 pnpm --filter @fiapact/web check:copy # copy gates: jargon, compliance, mandatory phrases
