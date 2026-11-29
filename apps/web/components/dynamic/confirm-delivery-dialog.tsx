@@ -67,8 +67,7 @@ export function ConfirmDeliveryDialog({
         <Dialog.Content className={styles.dialogContent}>
           <Dialog.Title className={styles.dialogTitle}>¿Llegó tu pedido?</Dialog.Title>
           <Dialog.Description className={styles.dialogDescription}>
-            Revisa la mercancía antes de confirmar. Hasta que confirmes, el dinero sigue en{" "}
-            {CUSTODY}.
+            Revisa la mercancía antes de confirmar. El dinero sigue en {CUSTODY}.
           </Dialog.Description>
 
           <div className={styles.dialogBody}>
