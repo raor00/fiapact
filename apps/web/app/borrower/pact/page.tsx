@@ -6,13 +6,40 @@ import Link from "next/link";
 import { LevelUpDialog } from "../../../components/dynamic/level-up-dialog";
 import { MoneyTrailDock } from "../../../components/dynamic/money-trail-dock";
 import { getChainAdapter } from "../../../lib/chain/adapter";
+import type { PactDetail } from "../../../lib/chain/types";
 import { PactPanel } from "./pact-panel";
 
 export const metadata = {
   title: "Mi Pact y entrega — Fiapact",
 };
 
-export default async function BorrowerPactPage() {
+type BorrowerPactPageProps = {
+  searchParams?: Promise<{ stage?: string }>;
+};
+
+/**
+ * Fixture-only preview hook (spec 012 §3.2, shot 03). `?stage=shipped` renders
+ * the fixture Pact's order as shipped so the M1 delivery-confirmation dialog is
+ * genuinely triggerable for captures and for the live demo. It is ignored in
+ * live mode and for any other value, so the route keeps its real state for
+ * anyone reading the cluster. Only the order state changes; the amounts stay the
+ * ones the adapter returned.
+ */
+function previewShippedDelivery(
+  detail: PactDetail | null,
+  stage: string | undefined,
+): PactDetail | null {
+  if (!detail || stage !== "shipped" || detail.fixture !== true || !detail.order) return detail;
+  return {
+    ...detail,
+    summary: { ...detail.summary, state: "Funded", orderState: "Shipped" },
+    order: { ...detail.order, state: "Shipped", releasedByConfirmation: false },
+    releasedToSupplierBaseUnits: "0",
+  };
+}
+
+export default async function BorrowerPactPage({ searchParams }: BorrowerPactPageProps) {
+  const stage = (await searchParams)?.stage;
   const adapter = getChainAdapter();
   const [pacts, nowUnix, profile, listings] = await Promise.all([
     adapter.listPacts(),
@@ -23,7 +50,7 @@ export default async function BorrowerPactPage() {
   const active =
     pacts.find((pact) => ["Repaying", "SupplierPaid", "Funded", "Frozen"].includes(pact.state)) ??
     pacts[0];
-  const detail = active ? await adapter.getPact(active.pactRef) : null;
+  const detail = previewShippedDelivery(active ? await adapter.getPact(active.pactRef) : null, stage);
 
   // Borrower dock (spec 009 D3): three plain stops, never a reference or a link.
   const orderState = detail?.order?.state;
