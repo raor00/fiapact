@@ -7,10 +7,11 @@
  */
 
 .ladder {
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
-  padding: var(--space-4);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-card);
 }
 
 .head {
@@ -57,17 +58,21 @@
   gap: var(--space-3);
   align-items: start;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  padding: var(--space-3);
+  border-radius: 18px;
+  padding: 14px 16px;
   background: var(--bg-elevated);
+  transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
 }
 
 .rung[data-state="done"] {
-  border-color: color-mix(in srgb, var(--state-ok) 45%, var(--line));
+  border-color: color-mix(in srgb, var(--state-ok) 35%, var(--line));
+  background: var(--ok-bg);
 }
 
 .rung[data-state="active"] {
   border-color: var(--signal);
+  background: var(--trust-bg);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
 
 .rung[data-state="locked"],

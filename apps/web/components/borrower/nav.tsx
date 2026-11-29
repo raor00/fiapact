@@ -15,6 +15,7 @@
  * header and `BorrowerBottomNav` outside it, and both read `BORROWER_LINKS`.
  */
 
+import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType } from "react";
@@ -79,20 +80,36 @@ export function BorrowerInlineNav() {
  */
 export function BorrowerBottomNav() {
   const pathname = usePathname() ?? "";
+  const reduced = useReducedMotion();
 
   return (
     <nav className={styles.bottomNav} aria-label="Secciones principales">
       {BORROWER_LINKS.map((link) => {
         const Icon = link.icon;
+        const active = isActive(pathname, link.href);
         return (
           <Link
             key={link.href}
             href={link.href}
             className={styles.bottomItem}
-            aria-current={isActive(pathname, link.href) ? "page" : undefined}
+            aria-current={active ? "page" : undefined}
           >
-            <Icon />
-            <span>{link.short}</span>
+            {active ? (
+              <motion.span
+                layoutId="fiapact-dock-active"
+                className={styles.bottomActivePill}
+                transition={
+                  reduced
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 420, damping: 32 }
+                }
+                aria-hidden="true"
+              />
+            ) : null}
+            <span className={styles.bottomItemInner}>
+              <Icon />
+              <span>{link.short}</span>
+            </span>
           </Link>
         );
       })}

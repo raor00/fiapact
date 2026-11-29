@@ -93,6 +93,7 @@
   --space-8: 72px;
 
   /* ---- type ----------------------------------------------------------- */
+  --font-display-ui: var(--font-display), var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-ui: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   --step--1: clamp(0.78rem, 0.76rem + 0.1vw, 0.84rem);
@@ -204,10 +205,11 @@ h2,
 h3,
 h4,
 h5 {
+  font-family: var(--font-display-ui);
   margin: 0 0 var(--space-3);
-  line-height: 1.1;
-  letter-spacing: -0.022em;
-  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.032em;
+  font-weight: 700;
   text-wrap: balance;
 }
 
@@ -341,11 +343,91 @@ hr {
 .fiapact-wordmark {
   display: inline-flex;
   align-items: baseline;
-  font-family: var(--font-ui);
-  font-weight: 700;
-  font-size: 1.14rem;
+  font-family: var(--font-display-ui);
+  font-weight: 800;
+  font-size: 1.2rem;
   letter-spacing: -0.045em;
   color: var(--fg);
+}
+
+.fiapact-mark {
+  flex: none;
+  display: block;
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center;
+}
+
+.fiapact-logo:hover .fiapact-mark {
+  transform: rotate(360deg) scale(1.06);
+}
+
+.fiapact-mark-spin-in {
+  animation: fiapact-spin-in 760ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fiapact-loop-flow {
+  stroke-dasharray: 22 78;
+  stroke-dashoffset: 100;
+  animation: fiapact-loop-flow 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.fiapact-bar-top {
+  animation: fiapact-bar-pulse 2.8s ease-in-out infinite;
+}
+
+.fiapact-bar-bottom {
+  animation: fiapact-bar-pulse 2.8s ease-in-out 0.45s infinite;
+}
+
+@keyframes fiapact-spin-in {
+  from {
+    transform: rotate(-180deg) scale(0.75);
+    opacity: 0;
+  }
+  to {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes fiapact-loop-flow {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0.2;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -100;
+    opacity: 0.2;
+  }
+}
+
+@keyframes fiapact-bar-pulse {
+  0%, 100% {
+    opacity: 0.86;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fiapact-mark,
+  .fiapact-mark-spin-in,
+  .fiapact-loop-flow,
+  .fiapact-bar-top,
+  .fiapact-bar-bottom {
+    animation: none !important;
+    transition: none !important;
+  }
+  .fiapact-logo:hover .fiapact-mark {
+    transform: none;
+  }
 }
 
 .fiapact-wordmark-accent {
@@ -902,31 +984,37 @@ legend {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
-  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  padding: 4px;
   margin-bottom: var(--space-4);
 }
 
 .tabs button {
   background: transparent;
   border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+  border-radius: var(--radius-pill);
   color: var(--fg-muted);
-  padding: var(--space-2) var(--space-3);
+  padding: 8px 16px;
   min-height: 40px;
+  font-weight: 500;
+  box-shadow: none;
   transform: none;
 }
 
 .tabs button:hover {
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
   color: var(--fg);
+  box-shadow: none;
   transform: none;
 }
 
 .tabs button[aria-selected="true"] {
+  background: var(--surface);
   color: var(--fg);
-  border-bottom-color: var(--signal);
-  font-weight: 600;
+  font-weight: 700;
+  box-shadow: 0 2px 10px -2px rgba(14, 14, 16, 0.1);
 }
 
 /* ------------------------------------------------------------ stepper --- */

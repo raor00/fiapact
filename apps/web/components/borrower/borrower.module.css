@@ -79,34 +79,53 @@
 }
 
 .bottomItem {
+  position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
   min-height: 48px;
   padding: 5px 4px;
   border-radius: var(--radius-pill);
   color: #a1a1aa;
   font-size: 0.62rem;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.1;
   letter-spacing: 0.01em;
   text-align: center;
   text-decoration: none;
-  transition: color 140ms ease, background-color 140ms ease, transform 140ms ease;
+  transition: color 140ms ease, transform 140ms ease;
+}
+
+.bottomItemInner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.bottomActivePill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  box-shadow: 0 6px 16px -4px rgba(153, 69, 255, 0.55);
 }
 
 .bottomItem:hover {
   color: #ffffff;
-  background: rgba(255, 255, 255, 0.08);
   text-decoration: none;
+}
+
+.bottomItem:active {
+  transform: scale(0.95);
 }
 
 .bottomItem[aria-current="page"] {
   color: #ffffff;
-  background: var(--brand);
-  font-weight: 600;
 }
 
 .bottomItem svg {

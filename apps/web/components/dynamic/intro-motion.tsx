@@ -26,6 +26,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FiapactLogo, FiapactMark } from "../brand/fiapact-logo";
 import { DYNAMIC_ENABLED } from "../../lib/dynamic/event-bus";
 import { DURATION, EASE } from "../../lib/motion/tokens";
 import styles from "./dynamic.module.css";
@@ -162,6 +163,15 @@ export function IntroMotion() {
       </button>
 
       <div className={styles.introBody}>
+        <motion.div
+          initial={{ scale: 0.72, rotate: -180, opacity: 0 }}
+          animate={{ scale: 1, rotate: 0, opacity: 1 }}
+          transition={{ duration: 0.65, ease: EASE_CURVE }}
+          style={{ marginBottom: "8px" }}
+        >
+          <FiapactMark size={64} animated spinOnMount />
+        </motion.div>
+
         <svg
           className={styles.introRail}
           viewBox={`0 0 320 ${RAIL.packetHeight + RAIL.y + 8}`}
@@ -225,7 +235,7 @@ export function IntroMotion() {
           ))}
         </div>
 
-        <motion.p
+        <motion.div
           className={styles.introWordmark}
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
@@ -235,8 +245,8 @@ export function IntroMotion() {
             ease: EASE_CURVE,
           }}
         >
-          Fiapact
-        </motion.p>
+          <FiapactLogo size={32} animated={false} />
+        </motion.div>
 
         <motion.p
           className={styles.introTagline}

@@ -26,6 +26,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { FiapactLogo } from "../../components/brand/fiapact-logo";
 import { BorrowerBottomNav, BorrowerInlineNav } from "../../components/borrower/nav";
+import { BorrowerPageTransition } from "../../components/borrower/page-transition";
 import { GuidedBar } from "../../components/start/guided-bar";
 import styles from "../../components/borrower/borrower.module.css";
 import { getConfig } from "../../lib/chain/cluster";
@@ -58,7 +59,7 @@ export default function BorrowerLayout({ children }: { children: React.ReactNode
       </header>
 
       <main id="contenido" className={`page ${styles.pageWithNav}`}>
-        {children}
+        <BorrowerPageTransition>{children}</BorrowerPageTransition>
       </main>
 
       <Suspense fallback={null}>
